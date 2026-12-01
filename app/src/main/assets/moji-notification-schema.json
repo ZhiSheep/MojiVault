@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "墨记通知规则 v1",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "modules": {
+      "type": "object",
+      "properties": {
+        "notifications": {
+          "type": "object",
+          "properties": {
+            "apps": {
+              "type": "object",
+              "maxProperties": 500,
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^(android|[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+)$"
+              },
+              "additionalProperties": {
+                "enum": [
+                  "full",
+                  "count",
+                  "off"
+                ]
+              }
+            },
+            "ads": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "apps": {
+                  "type": "array",
+                  "maxItems": 500,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "pattern": "^(android|[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+)$"
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            }
+          },
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "notifications"
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "modules"
+  ]
+}

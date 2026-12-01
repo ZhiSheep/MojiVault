@@ -1,0 +1,369 @@
+package app.moji.vault;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ClipData;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupMenu;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    private static final String[][] NAV={{"home","home","首页"},{"tools","grid","工具"},{"settings","settings","设置"}};
+    private static final String[][] COMMANDS={
+        {"vault","密码库","账号与历史版本","账号 账户 主密码 vault"},
+        {"inbox","通知助手","统计与通知记录","消息 统计 广告 推广 通知"},
+        {"web","网页","打开网址与常用网站","网页 浏览 网站 网址 收藏"},
+        {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
+        {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
+        {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
+        {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
+        {"shield","密码库验证","选择进入密码库的方式","安全 验证 解锁 主密码 免密"},
+        {"backup","加密备份","WebDAV 与本地文件","备份 恢复 网盘 webdav"}
+    };
+    private String page="home";
+    private int lastTheme;
+    private int previousTab=-1;
+    private boolean previewVault;
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final Handler main=new Handler(Looper.getMainLooper());
+    private TextView count,sources,webCaption;
+    private DayChart chart;
+    private FrameLayout statsCard;
+    private EditText query;
+    private LinearLayout results,homeBody;
+    private int searchRevision,refreshRevision;
+    private final Runnable lookup=this::updateSearch;
+    private final Runnable notificationChanged=this::refresh;
+
+    @Override protected void onCreate(Bundle saved){
+        super.onCreate(saved);
+        if(saved!=null)page=saved.getString("page","home");
+        draw();
+        if(saved==null)sharedImage(getIntent());
+    }
+    private void sharedImage(Intent incoming){
+        if(incoming==null||!Intent.ACTION_SEND.equals(incoming.getAction())||incoming.getType()==null||!incoming.getType().startsWith("image/"))return;
+        Object value=incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+        Uri uri=value instanceof Uri?(Uri)value:null;
+        if(uri==null&&incoming.getClipData()!=null&&incoming.getClipData().getItemCount()>0)uri=incoming.getClipData().getItemAt(0).getUri();
+        if(uri==null||!"content".equals(uri.getScheme()))return;
+        Intent to=new Intent(this,VaultActivity.class).setAction(Intent.ACTION_SEND).setType(incoming.getType());
+        to.putExtra("startAction","import").putExtra(Intent.EXTRA_STREAM,uri).setClipData(ClipData.newRawUri("image",uri));
+        to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
+    }
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
+    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this))draw();refresh();}
+    @Override protected void onPause(){NotificationStore.unwatch(notificationChanged);super.onPause();}
+    @Override protected void onDestroy(){searchRevision++;refreshRevision++;main.removeCallbacks(lookup);io.shutdownNow();super.onDestroy();}
+    private void start(Class<?> screen,String action){
+        Intent i=new Intent(this,screen);if(action!=null)i.putExtra("startAction",action);startActivity(i);
+    }
+    private void go(String key){
+        switch(key){
+            case "home":case "tools":case "settings":case "appearance":route(key);break;
+            case "vault": start(VaultActivity.class,null);break;
+            case "history":start(VaultActivity.class,"history");break;
+            case "scan":start(VaultActivity.class,"import");break;
+            case "add":start(VaultActivity.class,"add");break;
+            case "web":start(WebActivity.class,null);break;
+            case "address":start(WebActivity.class,"address");break;
+            case "bookmarks":startActivity(new Intent(this,WebActivity.class).putExtra(WebActivity.EXTRA_MANAGE,true));break;
+            case "inbox":start(NotificationsActivity.class,null);break;
+            case "sources":start(NotificationsActivity.class,"settings");break;
+            case "backup":start(BackupActivity.class,null);break;
+            case "config":start(ConfigActivity.class,null);break;
+            case "palette":route("appearance");break;
+            case "shield":start(VaultAccessSettingsActivity.class,null);break;
+        }
+    }
+    private int navIndex(String route){
+        for(int i=0;i<NAV.length;i++)if(NAV[i][0].equals(route))return i;
+        return -1;
+    }
+    private void route(String next){hideKeyboard();previousTab=navIndex(page);page=next;draw();refresh();}
+    private int d(int x){return Ui.dp(this,x);}
+    private LinearLayout.LayoutParams lp(int width,int height){return new LinearLayout.LayoutParams(width>=0?d(width):width,height>=0?d(height):height);}
+    private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,-2,1);}
+    private TextView small(String text,int size){TextView t=Ui.label(this,text,size,false);t.setTextColor(Ui.mutedColor(this));return t;}
+    private ToolIcon glyph(String name,int color,int size){return new ToolIcon(this,name,color,size);}
+    private void draw(){
+        main.removeCallbacks(lookup);searchRevision++;refreshRevision++;
+        count=null;sources=null;chart=null;statsCard=null;query=null;results=null;homeBody=null;webCaption=null;lastTheme=Ui.theme(this);
+        if("appearance".equals(page)){appearance();return;}
+        FrameLayout root=new FrameLayout(this);
+        LinearLayout outer=Ui.column(this);
+        root.addView(outer,new FrameLayout.LayoutParams(-1,-1));
+        outer.addView(topBar(),lp(-1,50));
+        LinearLayout body=Ui.contentScroll(this,outer);
+        View scrollLayer=outer.getChildAt(outer.getChildCount()-1);
+        Ui.pad(body,17,12,17,88);
+        if("home".equals(page))home(body);else if("tools".equals(page))tools(body);else settings(body);
+        LinearLayout bottom=dock(scrollLayer);
+        root.addView(bottom,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
+        // Reserve content padding but keep the floating glass surface over the scrolling area.
+        root.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
+            android.view.WindowInsets insets=view.getRootWindowInsets();
+            boolean keyboard=insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime());
+            int desired=keyboard?View.GONE:View.VISIBLE;
+            if(bottom.getVisibility()!=desired)bottom.setVisibility(desired);
+        });
+        Ui.window(this,root);
+    }
+    private FrameLayout topBar(){
+        FrameLayout bar=new FrameLayout(this);
+        TextView title=Ui.label(this,"墨记",17,true);title.setGravity(Gravity.CENTER);
+        bar.addView(title,new FrameLayout.LayoutParams(-1,-1));
+        addToolbarButton(bar,"menu","打开导航菜单",Gravity.LEFT,this::drawer);
+        addToolbarButton(bar,"shield","密码库安全设置",Gravity.RIGHT,()->go("shield"));
+        return bar;
+    }
+    private void addToolbarButton(FrameLayout bar,String icon,String label,int gravity,Runnable act){
+        FrameLayout hit=new FrameLayout(this);hit.setContentDescription(label);hit.setFocusable(true);hit.setOnClickListener(v->act.run());
+        ToolIcon button=glyph(icon,Ui.fg(this),17);button.setBackground(Glass.control(this,Ui.surface(this),28));button.setFocusable(false);
+        hit.addView(button,new FrameLayout.LayoutParams(d(35),d(35),Gravity.CENTER));FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(d(48),d(48),gravity|Gravity.CENTER_VERTICAL);
+        p.leftMargin=d(9);p.rightMargin=d(9);bar.addView(hit,p);
+    }
+    private LinearLayout dock(View scrollLayer){
+        LinearLayout wrap=Ui.row(this);wrap.setGravity(Gravity.CENTER);Ui.pad(wrap,0,4,0,9);
+        int cellWidth=d(60),cellHeight=d(48),edge=d(4);
+        FrameLayout nav=new FrameLayout(this);nav.setElevation(d(7));
+        Glass.dock(nav,scrollLayer,Ui.mix(Ui.surface(this),Ui.raised(this),.34f),33);
+        int selectedIndex=navIndex(page);
+        View lens=new View(this);
+        lens.setBackground(Glass.surface(this,Ui.mix(Ui.tint(this),Ui.accent(this),.16f),26));
+        FrameLayout.LayoutParams lensParams=new FrameLayout.LayoutParams(cellWidth,cellHeight,Gravity.LEFT|Gravity.TOP);
+        lensParams.leftMargin=edge;lensParams.topMargin=edge;nav.addView(lens,lensParams);
+        lens.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        int start=previousTab<0?selectedIndex:previousTab;
+        lens.setTranslationX(cellWidth*start);
+        if(start!=selectedIndex&&android.animation.ValueAnimator.areAnimatorsEnabled()){
+            lens.animate().translationX(cellWidth*selectedIndex).setDuration(250)
+                .setInterpolator(new android.view.animation.PathInterpolator(.18f,.8f,.25f,1f)).start();
+        }else lens.setTranslationX(cellWidth*selectedIndex);
+        previousTab=selectedIndex;
+        LinearLayout tabs=Ui.row(this);
+        FrameLayout.LayoutParams tabsParams=new FrameLayout.LayoutParams(cellWidth*NAV.length,cellHeight,Gravity.LEFT|Gravity.TOP);
+        tabsParams.leftMargin=edge;tabsParams.topMargin=edge;nav.addView(tabs,tabsParams);
+        for(String[] item:NAV){
+            boolean selected=item[0].equals(page);
+            LinearLayout cell=Ui.column(this);cell.setGravity(Gravity.CENTER);cell.setSelected(selected);
+            cell.setContentDescription(item[2]);Ui.interactive(cell,Color.TRANSPARENT,24);
+            cell.setOnClickListener(v->{if(!selected)route(item[0]);});
+            cell.addView(glyph(item[1],selected?Ui.accent(this):Ui.mutedColor(this),21),lp(27,26));
+            TextView title=Ui.label(this,item[2],10,selected);title.setGravity(Gravity.CENTER);
+            title.setTextColor(selected?Ui.accent(this):Ui.mutedColor(this));cell.addView(title,lp(-1,-2));
+            tabs.addView(cell,new LinearLayout.LayoutParams(cellWidth,cellHeight));
+        }
+        wrap.addView(nav,new LinearLayout.LayoutParams(cellWidth*NAV.length+edge*2,cellHeight+edge*2));
+        ToolIcon add=glyph("plus",Color.WHITE,25);add.setContentDescription("快捷操作");
+        add.setBackground(Glass.control(this,Ui.action(this),30));add.setElevation(d(5));add.setFocusable(true);
+        add.setOnClickListener(this::quick);LinearLayout.LayoutParams ap=lp(54,54);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
+    }
+    private void quick(View anchor){
+        PopupMenu p=new PopupMenu(this,anchor,Gravity.END);
+        String[][] items={{"scan","从截图保存账号"},{"add","手动添加账号"},{"address","打开网址"}};
+        for(String[] i:items)p.getMenu().add(i[1]).setOnMenuItemClickListener(v->{go(i[0]);return true;});p.show();
+    }
+    private void drawer(){
+        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel=Ui.column(this);Ui.pad(panel,15,24,15,20);panel.setBackgroundColor(Ui.bg(this));
+        TextView word=Ui.label(this,"墨记",24,true);Ui.add(panel,word,0);
+        groupLabel(panel,"工作台");
+        for(String[] n:NAV)drawerItem(panel,n[1],n[2],()->{dialog.dismiss();go(n[0]);});
+        groupLabel(panel,"我的工具");
+        for(int i=0;i<4;i++){String[] cmd=COMMANDS[i];drawerItem(panel,cmd[0],cmd[1],()->{dialog.dismiss();go(cmd[0]);});}
+        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.bg(this));scroll.addView(panel);dialog.setContentView(scroll);
+        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Ui.bg(this)));w.setGravity(Gravity.LEFT|Gravity.TOP);
+            int width=Math.min(d(325),Math.round(getResources().getDisplayMetrics().widthPixels*.82f));w.setLayout(width,-1);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.54f);}
+        dialog.show();
+    }
+    private void drawerItem(LinearLayout parent,String glyph,String label,Runnable action){LinearLayout row=Ui.row(this);Ui.interactive(row,Ui.bg(this),13);Ui.pad(row,11,0,11,0);
+        row.addView(glyph(glyph,Ui.accent(this),19),lp(30,32));TextView t=Ui.label(this,label,16,false);Ui.pad(t,9,0,0,0);
+        row.addView(t,weight());row.setOnClickListener(v->action.run());parent.addView(row,lp(-1,46));}
+    private void heading(LinearLayout p,String text){TextView h=Ui.label(this,text,31,true);h.setAccessibilityHeading(true);Ui.add(p,h,0);}
+    private void groupLabel(LinearLayout p,String text){TextView h=Ui.label(this,text,17,true);h.setAccessibilityHeading(true);Ui.add(p,h,20);}
+    private void home(LinearLayout body){
+        heading(body,"工作台");searchBar(body);
+        homeBody=Ui.column(this);Ui.add(body,homeBody,0);
+        summary(homeBody);
+        LinearLayout tiles=Ui.row(this);tiles.setBaselineAligned(false);
+        compactTile(tiles,"vault","密码库","账号与历史",false);
+        webCaption=compactTile(tiles,"web","网页","常用网站",true);Ui.add(homeBody,tiles,10);
+        groupLabel(homeBody,"快捷操作");LinearLayout list=group(homeBody);
+        item(list,"history","查找历史密码","按服务、时间或密码线索查找",()->go("history"));
+        item(list,"settings","通知记录范围","选择应用与记录方式",()->go("sources"));
+        item(list,"web","打开网址","直接输入或粘贴链接",()->go("address"));
+    }
+    private void summary(LinearLayout parent){
+        FrameLayout card=new FrameLayout(this){
+            private final android.graphics.Paint face=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override protected void dispatchDraw(android.graphics.Canvas canvas){
+                float w=getWidth(),h=getHeight();face.setColor(Ui.mix(Ui.surface(getContext()),Ui.action(getContext()),.18f));
+                canvas.drawOval(w*.40f,-h*1.44f,w*1.57f,h*1.72f,face);super.dispatchDraw(canvas);
+            }
+        };
+        statsCard=card;Ui.interactive(card,Ui.surface(this),24);card.setClipToOutline(true);
+        card.setOnClickListener(v->go("inbox"));card.setContentDescription("通知概览，查看统计");
+        LinearLayout content=Ui.column(this);Ui.pad(content,18,15,18,16);card.addView(content,new FrameLayout.LayoutParams(-1,-2));
+        LinearLayout header=Ui.row(this);header.addView(glyph("bell",Ui.fg(this),17),lp(18,21));TextView title=Ui.label(this,"通知概览",14,true);
+        Ui.pad(title,6,0,0,0);header.addView(title,weight());header.addView(small(LocalDate.now().format(DateTimeFormatter.ofPattern("M 月 d 日")),12));content.addView(header);
+        LinearLayout numbers=Ui.row(this);numbers.setBaselineAligned(false);
+        count=Ui.label(this,"—",48,true);numbers.addView(count,lp(-2,-2));TextView unit=small("条通知",12);Ui.pad(unit,6,15,0,0);numbers.addView(unit,lp(-2,-2));numbers.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        chart=new DayChart(this);
+        boolean stack=getResources().getConfiguration().fontScale>=1.35f||getResources().getConfiguration().screenWidthDp<320;
+        if(!stack)numbers.addView(chart,new LinearLayout.LayoutParams(0,d(52),3));
+        Ui.add(content,numbers,12);if(stack)Ui.add(content,chart,3);
+        if(stack)chart.setLayoutParams(new LinearLayout.LayoutParams(-1,d(48)));
+        LinearLayout foot=Ui.row(this);sources=small("正在读取",12);foot.addView(sources,weight());
+        LinearLayout cta=Ui.row(this);cta.setBackground(Ui.shape(this,Ui.action(this),18));Ui.pad(cta,11,6,9,6);
+        TextView open=Ui.label(this,"查看统计",12,true);open.setTextColor(Color.WHITE);cta.addView(open);cta.addView(glyph("arrow",Color.WHITE,13),lp(19,16));
+        foot.addView(cta);Ui.add(content,foot,13);Ui.add(parent,card,13);
+    }
+    private TextView compactTile(LinearLayout row,String glyph,String title,String sub,boolean second){
+        LinearLayout cell=Ui.row(this);Ui.pad(cell,11,12,8,12);Ui.interactive(cell,Ui.surface(this),24);cell.setMinimumHeight(d(84));
+        iconBox(cell,glyph,second?Ui.mix(Ui.accent(this),0xff72c38e,.74f):Ui.accent(this),36,19);
+        LinearLayout labels=Ui.column(this);Ui.pad(labels,8,0,0,0);labels.addView(Ui.label(this,title,15,true));
+        TextView caption=small(sub,11);Ui.add(labels,caption,3);cell.addView(labels,weight());
+        cell.setOnClickListener(v->go(glyph));LinearLayout.LayoutParams cp=weight();if(second)cp.leftMargin=d(9);row.addView(cell,cp);return caption;
+    }
+    private void iconBox(LinearLayout row,String name,int color,int size,int iconSize){
+        ToolIcon icon=glyph(name,color,iconSize);icon.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),color,.13f),size/3));row.addView(icon,lp(size,size));
+    }
+    private void tools(LinearLayout body){
+        heading(body,"工具");
+        for(int rowIndex=0;rowIndex<2;rowIndex++){
+            LinearLayout pair=Ui.row(this);pair.setBaselineAligned(false);
+            for(int j=0;j<2;j++){
+                String[] cmd=COMMANDS[rowIndex*2+j];LinearLayout tile=Ui.column(this);Ui.interactive(tile,Ui.surface(this),24);Ui.pad(tile,16,16,14,16);
+                iconBox(tile,cmd[0].equals("inbox")?"bell":cmd[0],Ui.accent(this),44,25);tile.addView(new View(this),lp(1,17));
+                tile.addView(Ui.label(this,cmd[1],16,true));TextView cap=small(cmd[2],12);Ui.add(tile,cap,5);
+                tile.setMinimumHeight(d(136));tile.setOnClickListener(v->go(cmd[0]));LinearLayout.LayoutParams p=weight();if(j>0)p.leftMargin=d(8);pair.addView(tile,p);
+            }
+            Ui.add(body,pair,rowIndex==0?15:8);
+        }
+    }
+    private LinearLayout group(LinearLayout parent){LinearLayout l=Ui.column(this);Ui.pad(l,12,3,12,3);l.setBackground(Ui.shape(this,Ui.surface(this),23));Ui.add(parent,l,10);return l;}
+    private void item(LinearLayout list,String name,String title,String sub,Runnable act){
+        if(list.getChildCount()>0){View rule=new View(this);rule.setBackgroundColor(Ui.line(this));list.addView(rule,new LinearLayout.LayoutParams(-1,1));}
+        LinearLayout row=Ui.row(this);Ui.interactive(row,Color.TRANSPARENT,11);Ui.pad(row,2,9,1,9);
+        row.setMinimumHeight(d(61));row.setOnClickListener(v->act.run());
+        ToolIcon icon=glyph(name,Ui.fg(this),18);icon.setBackground(Ui.shape(this,Ui.raised(this),12));row.addView(icon,lp(35,35));
+        LinearLayout words=Ui.column(this);Ui.pad(words,11,0,5,0);words.addView(Ui.label(this,title,15,true));
+        if(!sub.isEmpty())Ui.add(words,small(sub,12),3);row.addView(words,weight());row.addView(glyph("forward",Ui.mutedColor(this),13),lp(19,27));list.addView(row);
+    }
+    private void settings(LinearLayout body){
+        heading(body,"设置");groupLabel(body,"外观与配置");LinearLayout appearance=group(body);
+        item(appearance,"palette","主题外观",Ui.THEMES[lastTheme],()->go("palette"));item(appearance,"config","配置中心","规则文件与 AI 规范",()->go("config"));
+        groupLabel(body,"密码库");LinearLayout vault=group(body);
+        item(vault,"shield","进入密码库时验证","选择直接进入或使用主密码",()->go("shield"));
+        item(vault,"backup","备份与恢复","WebDAV 网盘与加密文件",()->go("backup"));
+        groupLabel(body,"通知与网页");LinearLayout mods=group(body);
+        item(mods,"bell","通知记录范围","选择应用、记录内容与推广处理",()->go("sources"));
+        item(mods,"bookmark","管理网页收藏","收藏夹、标签与笔记",()->go("bookmarks"));
+    }
+    private void appearance(){
+        LinearLayout body=Ui.screen(this,"主题外观",()->route("settings"));
+        for(int i=0;i<Ui.THEMES.length;i++){
+            final int n=i;boolean selected=lastTheme==i;LinearLayout row=Ui.row(this);
+            row.setBackground(Ui.outline(this,Ui.surface(this),23,selected?Ui.accent(this):Ui.line(this)));Ui.pad(row,8,7,15,7);
+            row.setSelected(selected);row.setFocusable(true);row.setOnClickListener(v->{if(!selected){Ui.theme(this,n);draw();}});
+            DashboardArt miniature=new DashboardArt(this,n);row.addView(miniature,lp(73,50));
+            LinearLayout words=Ui.column(this);Ui.pad(words,11,0,3,0);words.addView(Ui.label(this,Ui.THEMES[i],16,true));Ui.add(words,small(Ui.DESCRIPTIONS[i],12),4);row.addView(words,weight());
+            ToolIcon check=glyph(selected?"check":"",selected?Color.WHITE:Color.TRANSPARENT,13);
+            check.setBackground(Ui.outline(this,selected?Ui.action(this):Ui.surface(this),16,selected?Ui.action(this):Ui.mutedColor(this)));row.addView(check,lp(21,21));Ui.add(body,row,i==0?0:7);
+        }
+        LinearLayout previewHeading=Ui.row(this);TextView previewTitle=Ui.label(this,"效果预览",17,true);previewTitle.setAccessibilityHeading(true);
+        previewHeading.addView(previewTitle,weight());LinearLayout segments=Ui.row(this);segments.setBackground(Ui.shape(this,Ui.surface(this),15));Ui.pad(segments,3,3,3,3);
+        LinearLayout sample=Ui.card(this);previewMode(segments,sample,false);previewMode(segments,sample,true);previewHeading.addView(segments);Ui.add(body,previewHeading,20);
+        Ui.add(body,sample,10);paintPreview(sample);
+    }
+    private void previewMode(LinearLayout segments,LinearLayout sample,boolean vault){
+        TextView tab=Ui.label(this,vault?"密码库":"通知",12,true);tab.setGravity(Gravity.CENTER);
+        Ui.interactive(tab,previewVault==vault?Ui.tint(this):Color.TRANSPARENT,11);tab.setSelected(previewVault==vault);
+        tab.setTextColor(previewVault==vault?Ui.accent(this):Ui.mutedColor(this));Ui.pad(tab,10,5,10,5);tab.setMinimumWidth(d(54));tab.setMinimumHeight(d(40));segments.addView(tab,lp(-2,-2));
+        tab.setOnClickListener(v->{if(previewVault==vault)return;previewVault=vault;segments.removeAllViews();previewMode(segments,sample,false);previewMode(segments,sample,true);paintPreview(sample);});
+    }
+    private void paintPreview(LinearLayout sample){
+        sample.removeAllViews();LinearLayout row=Ui.row(this);iconBox(row,previewVault?"vault":"bell",Ui.accent(this),40,20);
+        LinearLayout words=Ui.column(this);Ui.pad(words,10,0,0,0);words.addView(Ui.label(this,previewVault?"账号详情":"日历提醒",15,true));
+        Ui.add(words,small(previewVault?"密码版本":"今天 14:30",12),3);row.addView(words,weight());
+        TextView chip=Ui.label(this,previewVault?"已加密":"已记录",11,true);chip.setTextColor(Ui.accent(this));chip.setBackground(Ui.shape(this,Ui.tint(this),11));Ui.pad(chip,8,5,8,5);row.addView(chip);sample.addView(row);
+        View rule=new View(this);rule.setBackgroundColor(Ui.line(this));LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,1);line.topMargin=d(15);sample.addView(rule,line);
+        LinearLayout note=Ui.row(this);note.addView(small(previewVault?"当前密码":"记录方式",12),weight());note.addView(Ui.label(this,previewVault?"••••••••":"内容与数量",12,false));Ui.add(sample,note,12);
+    }
+    private void searchBar(LinearLayout body){
+        LinearLayout field=Ui.row(this);field.setMinimumHeight(d(47));Ui.pad(field,14,0,5,0);field.setBackground(Ui.shape(this,Ui.mix(Ui.bg(this),Ui.surface(this),.84f),19));
+        field.addView(glyph("search",Ui.mutedColor(this),18),lp(22,24));
+        query=Ui.field(this,"搜索工具、账号或网页");query.setTextSize(14);query.setBackgroundColor(Color.TRANSPARENT);Ui.pad(query,9,0,3,0);
+        query.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);query.setSingleLine(true);query.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);query.setSaveEnabled(false);query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        field.setOnClickListener(v->{query.requestFocus();InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);});
+        field.addView(query,new LinearLayout.LayoutParams(0,d(47),1));ToolIcon clear=glyph("close",Ui.mutedColor(this),15);clear.setContentDescription("清除搜索");clear.setVisibility(View.GONE);
+        Ui.interactive(clear,Color.TRANSPARENT,24);clear.setOnClickListener(v->query.setText(""));field.addView(clear,lp(43,43));
+        Ui.add(body,field,13);results=group(body);results.setVisibility(View.GONE);
+        query.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){
+                searchRevision++;main.removeCallbacks(lookup);clear.setVisibility(s.length()==0?View.GONE:View.VISIBLE);main.postDelayed(lookup,100);
+            } public void afterTextChanged(Editable e){}
+        });
+        query.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){updateSearch();hideKeyboard();return true;}return false;});
+    }
+    private void updateSearch(){
+        if(query==null||results==null||homeBody==null)return;
+        final String term=query.getText().toString().trim();results.removeAllViews();
+        results.setVisibility(term.isEmpty()?View.GONE:View.VISIBLE);homeBody.setVisibility(term.isEmpty()?View.VISIBLE:View.GONE);
+        if(term.isEmpty())return;
+        String lower=term.toLowerCase(Locale.ROOT);
+        for(String[] cmd:COMMANDS)if((cmd[1]+cmd[2]+cmd[3]).toLowerCase(Locale.ROOT).contains(lower))item(results,cmd[0],cmd[1],cmd[2],()->{hideKeyboard();go(cmd[0]);});
+        String lookupTerm=term.substring(0,Math.min(256,term.length()));
+        item(results,"vault","在密码库中查找","搜索“"+lookupTerm+"”",()->{hideKeyboard();startActivity(new Intent(this,VaultActivity.class).putExtra("startAction","lookup").putExtra("lookupQuery",lookupTerm));});
+        int ticket=++searchRevision;io.execute(()->{
+            try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
+                if(ticket!=searchRevision||results==null||isDestroyed())return;
+                for(Bookmarks.Row r:found)item(results,"bookmark",r.title,r.url,()->{hideKeyboard();startActivity(new Intent(this,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,r.url).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this)));});
+            });}catch(RuntimeException ignored){}
+        });
+    }
+    private void refresh(){
+        if(count==null||io.isShutdown())return;
+        int ticket=++refreshRevision;
+        io.execute(()->{
+            try{NotificationStore.Stats stats=NotificationStore.get(this).stats(LocalDate.now());int saved=Bookmarks.count(this);
+                runOnUiThread(()->{if(ticket==refreshRevision&&count!=null){
+                    count.setText(String.valueOf(stats.total));sources.setText(stats.apps.size()+" 个应用来源");chart.hours(stats.hours);statsCard.setContentDescription("通知概览，"+stats.total+" 条通知，"+stats.apps.size()+" 个应用来源，查看统计");
+                    if(webCaption!=null)webCaption.setText(saved>0?saved+" 个收藏":"常用网站");
+                }});
+            }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&sources!=null)sources.setText("统计暂不可用");});}
+        });
+    }
+    private void hideKeyboard(){if(query!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}}
+    @Override public void onBackPressed(){
+        if(query!=null&&query.length()>0){query.setText("");hideKeyboard();}
+        else if("appearance".equals(page))route("settings");else if(!"home".equals(page))route("home");else super.onBackPressed();
+    }
+}

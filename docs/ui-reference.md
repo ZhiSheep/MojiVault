@@ -1,0 +1,22 @@
+# 1.2 UI 参考
+
+## FlClash 与 Prism UI
+
+- [FlClash README](https://github.com/concord-net/FlClash/blob/deba70d80d2af509171f9c6465de9d14719f0399/README.md#L34-L35) — Material You 配色及 Apple 风格交互。
+- [仪表盘卡片](https://github.com/concord-net/FlClash/blob/deba70d80d2af509171f9c6465de9d14719f0399/lib/views/dashboard/widgets/card.dart#L58-L81) — 分层色面、连续圆角和按压反馈。
+- [Prism UI 玻璃着色器](https://github.com/chen08209/prism_ui/blob/cae9a43572bddb9b20b9350ef7fde3f434a758c7/shaders/liquid_glass.frag#L469-L491) — 背景采样、模糊、边缘折射。
+- [Prism UI 导航](https://github.com/chen08209/prism_ui/blob/cae9a43572bddb9b20b9350ef7fde3f434a758c7/lib/navigation_dock.dart#L255-L275) — 可移动的选中透镜。
+- [Prism UI 渲染降级](https://github.com/chen08209/prism_ui/blob/cae9a43572bddb9b20b9350ef7fde3f434a758c7/lib/liquid_glass.dart#L1627-L1648) — 无法捕获背景时的色膜和细边处理。
+
+上面的项目用于研究界面结构与交互，采用 GPL-3.0。本项目的 Android 界面使用自己的原生实现。
+
+## 图标
+
+- [Lucide](https://github.com/lucide-icons/lucide/tree/0.468.0/icons) v0.468.0，ISC。SVG 图形转为 Android VectorDrawable，并保留许可声明。
+- [Simple Icons](https://github.com/simple-icons/simple-icons/tree/15.16.0) v15.16.0，CC0。所含品牌图形保留各自品牌识别，具体许可见应用资源。
+- 应用通知来源优先使用 Android 系统提供的实际图标。
+- 网站和密码库使用本地品牌或语义分类图形。未知来源显示与功能相关的图标。
+
+## 材质
+
+信息卡和文字使用具有明确对比度的主题色。悬浮导航、短时浮层和工具栏使用玻璃材质的色膜、渐变边缘及圆角。选择状态使用移动透镜形状。Android 12 及以上设备在支持硬件加速时，通过 RenderNode 对悬浮导航覆盖的同窗口滚动内容进行小范围采样，并以 RenderEffect 完成背景模糊。Android 11、软件渲染及高对比度环境使用主题化静态玻璃底色。详情与阅读工具栏使用色膜和轮廓，具体实现见 `Glass.java`。
