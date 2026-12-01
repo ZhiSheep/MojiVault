@@ -38,9 +38,7 @@ final class ReaderViews {
         activity.getWindow().setStatusBarColor(color);
         activity.getWindow().setNavigationBarColor(color);
         activity.getWindow().setNavigationBarContrastEnforced(false);
-        WindowInsetsController controller=activity.getWindow().getDecorView().getWindowInsetsController();
-        int modes=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        if(controller!=null)controller.setSystemBarsAppearance(light(color)?modes:0,modes);
+        Ui.systemBarAppearance(root,color);
     }
 
     static void pill(Activity activity, TextView control, int surface, int ink) {

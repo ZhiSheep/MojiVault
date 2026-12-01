@@ -99,11 +99,22 @@ public final class Ui {
         a.setContentView(root);
         w.setDecorFitsSystemWindows(false);
         w.setNavigationBarColor(bg(a));w.setStatusBarColor(bg(a));w.setNavigationBarContrastEnforced(false);
-        // PhoneWindow on Android 17 needs an installed decor before resolving insets.
-        WindowInsetsController ctl=w.getDecorView().getWindowInsetsController();
-        int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        if(ctl!=null)ctl.setSystemBarsAppearance(Color.luminance(bg(a))>.5f?flags:0,flags);
+        systemBarAppearance(root,bg(a));
         root.requestApplyInsets();
+    }
+    static void systemBarAppearance(View root,int color){
+        int flags=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        int appearance=Color.luminance(color)>.42f?flags:0;
+        Runnable apply=()->{
+            if(!root.isAttachedToWindow())return;
+            WindowInsetsController controller=root.getWindowInsetsController();
+            if(controller!=null)controller.setSystemBarsAppearance(appearance,flags);
+        };
+        if(root.isAttachedToWindow()){apply.run();root.post(apply);}
+        else root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View v){v.removeOnAttachStateChangeListener(this);v.post(apply);}
+            @Override public void onViewDetachedFromWindow(View v){}
+        });
     }
     static LinearLayout contentScroll(Context c,LinearLayout frame){
         ScrollView scroll=new ScrollView(c);scroll.setFillViewport(true);scroll.setVerticalScrollBarEnabled(false);
