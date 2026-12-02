@@ -3,7 +3,6 @@ package app.moji.vault;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
-import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -16,9 +15,7 @@ import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.ResultReceiver;
 import android.text.TextUtils;
-import android.view.ContextThemeWrapper;
 import android.view.Gravity;
-import android.view.Menu;
 import android.view.View;
 import android.view.accessibility.AccessibilityManager;
 import android.webkit.CookieManager;
@@ -34,7 +31,6 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -53,7 +49,6 @@ public class ReaderActivity extends Activity {
     private static final String STATE_INTERRUPTED = "reader.rendererInterrupted";
     private static final String STATE_PAGE = "reader.webViewState";
     private static final String STATE_TITLE = "reader.title";
-    private static final int PREVIOUS=1, NEXT=2, REFRESH=4, EXTERNAL=5;
 
     private final ExecutorService bookmarkWriter = Executors.newSingleThreadExecutor();
     private WebView page;
@@ -226,25 +221,11 @@ public class ReaderActivity extends Activity {
     }
 
     private void showMenu(){
-        Context theme=new ContextThemeWrapper(this,ReaderViews.light(chrome)?
-                android.R.style.Theme_Material_Light:android.R.style.Theme_Material);
-        PopupMenu menu=new PopupMenu(theme,menuButton,Gravity.END);
-        Menu actions=menu.getMenu();
-        if(blockedFrom!=null||(page!=null&&page.canGoBack()))actions.add(0,PREVIOUS,0,"返回上一页");
-        if(page!=null&&page.canGoForward())actions.add(0,NEXT,1,"前进");
-        actions.add(0,REFRESH,3,"重新加载");
-        actions.add(0,EXTERNAL,4,"用系统浏览器打开");
-        menu.setOnMenuItemClickListener(item->{
-            switch(item.getItemId()){
-                case PREVIOUS: onBackPressed(); break;
-                case NEXT: if(page!=null&&page.canGoForward())page.goForward(); break;
-                case REFRESH: if(page==null)openPage(null);else loadCurrent(true);break;
-                case EXTERNAL: external();break;
-                default: return false;
-            }
-            return true;
-        });
-        menu.show();
+        GlassMenu menu=new GlassMenu(this,menuButton,null).palette(chrome,surface,ink,muted);
+        if(blockedFrom!=null||(page!=null&&page.canGoBack()))menu.item("back","返回上一页",this::onBackPressed);
+        if(page!=null&&page.canGoForward())menu.item("arrow","前进",()->{if(page!=null&&page.canGoForward())page.goForward();});
+        menu.item("history","重新加载",()->{if(page==null)openPage(null);else loadCurrent(true);});
+        menu.item("globe","用系统浏览器打开",this::external);menu.show();
     }
 
     private void saveBookmark(){
@@ -468,6 +449,7 @@ public class ReaderActivity extends Activity {
         catch(ActivityNotFoundException unavailable){Toast.makeText(this,"设备上没有可用的浏览器",Toast.LENGTH_SHORT).show();}
     }
     @Override public void onBackPressed(){
+        if(GlassMenu.dismiss(this))return;
         if(page!=null&&blockedFrom!=null){
             current=blockedFrom;
             blockedFrom=null;

@@ -71,7 +71,7 @@ public final class OcrActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        SecurityWindow.apply(this,getWindow());
         source=saved==null?getIntent().getData():saved.getParcelable("source");
         grantFlags=saved==null?getIntent().getFlags()&GRANTS:saved.getInt("grants");
         picking=saved!=null&&saved.getBoolean("picking");
@@ -85,6 +85,7 @@ public final class OcrActivity extends Activity {
         super.onSaveInstanceState(out);
         out.putString("problem",errorText);out.putParcelable("source",source);out.putInt("grants",grantFlags);out.putBoolean("picking",picking);
     }
+    @Override protected void onStart(){SecurityWindow.apply(this,getWindow());super.onStart();}
     @Override protected void onDestroy(){
         operation++;decoding.shutdownNow();super.onDestroy();
     }

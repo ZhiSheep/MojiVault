@@ -17,12 +17,12 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class NotificationsActivity extends Activity {
-    private enum Page { STATS, LOG, SCOPE, APP, POLICY }
-    private Page page=Page.STATS, policyOrigin=Page.STATS;
+    private enum Page { STATS, LOG, SETTINGS, SCOPE, APP }
+    private Page page=Page.STATS, settingsOrigin=Page.STATS, scopeOrigin=Page.SETTINGS;
     private LocalDate day=LocalDate.now(),priorDay=day;
     private boolean priorWeek;
     private String priorSource="";
-    private boolean week,drilled,resumedBefore;
+    private boolean week,drilled,resumedBefore,scopeDirect;
     private int hour=-1,limit=40,generation;
     private String source="",query="",filter="",editingPackage="";
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -38,26 +38,29 @@ public final class NotificationsActivity extends Activity {
     private final Runnable delayedSearch=this::load;
 
     @Override public void onCreate(Bundle b){
-        super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);ui=new NoticeViews(this);
+        super.onCreate(b);SecurityWindow.apply(this,getWindow());ui=new NoticeViews(this);
         if(b!=null){
-            try{page=Page.valueOf(b.getString("page","STATS"));policyOrigin=Page.valueOf(b.getString("policy","STATS"));day=LocalDate.parse(b.getString("day",day.toString()));}catch(IllegalArgumentException ignored){}
+            try{page=Page.valueOf(b.getString("page","STATS"));settingsOrigin=Page.valueOf(b.getString("settingsOrigin","STATS"));scopeOrigin=Page.valueOf(b.getString("scopeOrigin","SETTINGS"));day=LocalDate.parse(b.getString("day",day.toString()));}catch(IllegalArgumentException ignored){}
+            scopeDirect=b.getBoolean("scopeDirect");
             week=b.getBoolean("week");drilled=b.getBoolean("drilled");hour=b.getInt("hour",-1);source=b.getString("source","");filter=b.getString("filter","");editingPackage=b.getString("app","");priorDay=LocalDate.parse(b.getString("priorDay",day.toString()));priorWeek=b.getBoolean("priorWeek");priorSource=b.getString("priorSource","");
-        }else if("settings".equals(getIntent().getStringExtra("startAction")))page=Page.SCOPE;
+        }else if("settings".equals(getIntent().getStringExtra("startAction"))){page=Page.SCOPE;scopeDirect=true;}
         show();
     }
     @Override protected void onResume(){
-        super.onResume();NotificationStore.watch(live);
-        if(resumedBefore){if(page==Page.SCOPE||page==Page.APP)show();else load();}resumedBefore=true;
+        super.onResume();SecurityWindow.apply(this,getWindow());NotificationStore.watch(live);
+        if(resumedBefore){if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS)show();else load();}resumedBefore=true;
     }
-    @Override protected void onPause(){NotificationStore.unwatch(live);super.onPause();}
+    @Override protected void onPause(){GlassCalendar.dismiss(this);NotificationStore.unwatch(live);super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putString("page",page.name());b.putString("policy",policyOrigin.name());b.putString("day",day.toString());
+        super.onSaveInstanceState(b);b.putString("page",page.name());b.putString("settingsOrigin",settingsOrigin.name());b.putString("scopeOrigin",scopeOrigin.name());b.putBoolean("scopeDirect",scopeDirect);b.putString("day",day.toString());
         b.putBoolean("week",week);b.putBoolean("drilled",drilled);b.putInt("hour",hour);b.putString("source",source);b.putString("filter",filter);b.putString("app",editingPackage);b.putString("priorDay",priorDay.toString());b.putBoolean("priorWeek",priorWeek);b.putString("priorSource",priorSource);
     }
     @Override protected void onDestroy(){main.removeCallbacks(delayedSearch);generation++;io.shutdownNow();if(detail!=null)detail.dismiss();super.onDestroy();}
     @Override public void onBackPressed(){
+        if(GlassCalendar.dismiss(this)||GlassMenu.dismiss(this))return;
         if(page==Page.APP){page=Page.SCOPE;show();return;}
-        if(page==Page.POLICY){page=policyOrigin;show();return;}
+        if(page==Page.SCOPE){if(scopeDirect)finish();else{page=scopeOrigin;show();}return;}
+        if(page==Page.SETTINGS){page=settingsOrigin;show();return;}
         if(page==Page.LOG&&drilled){drilled=false;hour=-1;query="";day=priorDay;week=priorWeek;source=priorSource;page=Page.STATS;show();return;}
         super.onBackPressed();
     }
@@ -72,8 +75,8 @@ public final class NotificationsActivity extends Activity {
     private String when(long t,DateTimeFormatter f){return f.format(Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()));}
     private String date(LocalDate d){return d.equals(LocalDate.now())?"今天":DATE.format(d);}
     private String span(){return week?DATE.format(day.minusDays(6))+" – "+DATE.format(day):DATE.format(day);}
-    private void next(Page p){if(page==p)return;drilled=false;hour=-1;page=p;show();}
-    private void policy(){policyOrigin=page;page=Page.POLICY;show();}
+    private void next(Page p){if(page==p)return;if(p==Page.SCOPE){scopeOrigin=page;scopeDirect=false;page=p;show();return;}drilled=false;hour=-1;page=p;show();}
+    private void settings(){settingsOrigin=page;page=Page.SETTINGS;show();}
     private void drill(String pkg,Integer slot,LocalDate single){
         if(page==Page.STATS){priorDay=day;priorWeek=week;priorSource=source;drilled=true;}
         source=pkg;query="";limit=40;hour=slot==null?-1:slot;
@@ -82,42 +85,55 @@ public final class NotificationsActivity extends Activity {
     }
     private void show(){
         generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);results=null;
-        content=Ui.screen(this,page==Page.APP?"来源设置":page==Page.POLICY?"记录口径":"墨记",this::onBackPressed);
-        if(page==Page.APP){appSettings();return;}
-        if(page==Page.POLICY){policyBody();return;}
-        boolean has=InboxListener.authorized(this);
-        LinearLayout status=ui.row(),titleBlock=ui.col();TextView title=Ui.label(this,"通知助手",31,true);title.setAccessibilityHeading(true);titleBlock.addView(title);
-        add(titleBlock,ui.small(!has?"通知访问未开启":InboxListener.connected?"通知访问已连接":"等待系统连接"),1);ui.weight(status,titleBlock);status.addView(ui.pill("记录口径",false,this::policy));add(content,status,0);
-        add(content,ui.segmented(new String[]{"统计","通知记录","记录范围"},page.ordinal(),n->next(Page.values()[n])),11);
-        if(page==Page.SCOPE){scope();return;}
+        if(page==Page.APP){content=Ui.screen(this,"来源设置",this::onBackPressed);appSettings();return;}
+        if(page==Page.SCOPE){content=Ui.screen(this,"记录来源",this::onBackPressed);scope();return;}
+        if(page==Page.SETTINGS){content=Ui.screen(this,"通知设置",this::onBackPressed);settingsBody();return;}
+        content=mainScreen();
+        add(content,ui.segmented(new String[]{"概览","记录"},page==Page.STATS?0:1,n->next(n==0?Page.STATS:Page.LOG)),3);
         if(page==Page.LOG){
             EditText search=Ui.field(this,"搜索通知标题或内容");search.setBackground(Ui.shape(this,Ui.raised(this),24));search.setText(query);search.setSingleLine(true);add(content,search,14);
             search.addTextChangedListener(watcher(s->{query=s;limit=40;main.removeCallbacks(delayedSearch);main.postDelayed(delayedSearch,220);}));
         }
-        LinearLayout filters=ui.row();
-        for(int i=0;i<2;i++){
-            boolean weekly=i==1;Button b=ui.pill(weekly?"近 7 日":"单日",week==weekly,()->{if(week!=weekly){week=weekly;hour=-1;limit=40;show();}});
-            if(week!=weekly){Ui.interactive(b,Color.TRANSPARENT,22);b.setTextColor(Ui.mutedColor(this));}
-            ui.padded(b,8,2);b.setTextSize(12);filters.addView(b);
-        }
-        ui.gap(filters,4);
-        Button date=ui.pill(date(day)+" ▾",false,this::pickDay);date.setTextSize(12);ui.padded(date,8,2);filters.addView(date);ui.gap(filters,5);
-        Button apps=ui.pill((source.isEmpty()?"全部应用":name(source))+" ▾",false,this::pickSource);apps.setTextSize(12);ui.weight(filters,apps);add(content,filters,10);
+        if(page==Page.LOG){TextView range=ui.small((week?span():date(day))+" · "+(source.isEmpty()?"全部应用":name(source))+"  ›");
+            range.setMaxLines(1);range.setEllipsize(TextUtils.TruncateAt.END);ui.click(range,Color.TRANSPARENT,12,this::settings);Ui.pad(range,2,7,2,7);add(content,range,5);}
         if(page==Page.LOG&&hour>=0){LinearLayout cut=ui.row();cut.addView(ui.pill(range(hour)+"  ×",false,()->{hour=-1;show();}));add(content,cut,6);}
         results=ui.col();add(content,results,0);load();
     }
+    private LinearLayout mainScreen(){
+        LinearLayout frame=ui.col(),bar=ui.row();Ui.pad(bar,12,4,14,4);bar.setMinimumHeight(dp(60));
+        ToolIcon back=new ToolIcon(this,"back",Ui.fg(this),20);back.setContentDescription("返回");back.setBackground(Glass.control(this,Ui.surface(this),24));back.setFocusable(true);back.setOnClickListener(v->onBackPressed());
+        bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        TextView title=Ui.label(this,"通知助手",19,true);Ui.pad(title,12,0,0,0);title.setAccessibilityHeading(true);ui.weight(bar,title);
+        ToolIcon settings=new ToolIcon(this,"settings",Ui.fg(this),20);settings.setContentDescription("通知设置");settings.setBackground(Glass.control(this,Ui.surface(this),24));settings.setFocusable(true);settings.setOnClickListener(v->settings());
+        bar.addView(settings,new LinearLayout.LayoutParams(dp(44),dp(44)));frame.addView(bar);
+        LinearLayout body=Ui.contentScroll(this,frame);Ui.window(this,frame);return body;
+    }
+    private void settingsBody(){
+        TextView title=Ui.label(this,"查看范围",25,true);title.setAccessibilityHeading(true);add(content,title,8);
+        add(content,ui.small("选择要查看的时间和应用，返回后立即生效。"),7);
+        LinearLayout period=Ui.card(this);ui.padded(period,16,15);add(content,period,18);
+        TextView periodTitle=Ui.label(this,"时间范围",15,true);periodTitle.setAccessibilityHeading(true);add(period,periodTitle,0);
+        add(period,ui.segmented(new String[]{"单日","近 7 日"},week?1:0,n->{boolean selected=n==1;if(week!=selected){week=selected;hour=-1;limit=40;show();}}),10);
+        add(period,ui.entry(ui.badge("clock",40),week?"结束日期":"选择日期",week?"展示所选日期之前的 7 天":"查看所选日期的通知",date(day),this::pickDay),6);
+        LinearLayout apps=Ui.card(this);ui.padded(apps,14,5);add(content,apps,12);
+        add(apps,ui.entry(ui.badge("grid",40),"筛选应用",source.isEmpty()?"全部应用":name(source),null,this::pickSource),0);
+        TextView recordTitle=Ui.label(this,"记录与权限",17,true);recordTitle.setAccessibilityHeading(true);add(content,recordTitle,22);
+        LinearLayout controls=Ui.card(this);ui.padded(controls,14,4);add(content,controls,10);
+        add(controls,ui.entry(ui.badge("bell",40),"记录来源与广告处理","选择要记录的应用和推广通知处理",null,()->next(Page.SCOPE)),0);
+        add(content,Ui.button(this,"完成",true,this::onBackPressed),22);
+    }
     private void pickDay(){
-        DatePickerDialog d=new DatePickerDialog(this,(view,y,m,k)->{day=LocalDate.of(y,m+1,k);limit=40;show();},day.getYear(),day.getMonthValue()-1,day.getDayOfMonth());
-        d.getDatePicker().setMaxDate(System.currentTimeMillis());d.show();
+        GlassCalendar.show(this,null,day,LocalDate.of(1900,1,1),LocalDate.now(),value->{day=value;limit=40;show();});
     }
     private void pickSource(){
         List<String> choices=new ArrayList<>(filterPackages);
+        for(String pkg:NotificationRules.packages(this))if(!choices.contains(pkg))choices.add(pkg);
         if(!source.isEmpty()&&!choices.contains(source))choices.add(source);
         choices.sort(Comparator.comparing(this::name,String.CASE_INSENSITIVE_ORDER));choices.add(0,"");
         String[] labels=new String[choices.size()];for(int i=0;i<choices.size();i++)labels[i]=i==0?"全部应用":name(choices.get(i));
-        new AlertDialog.Builder(this).setTitle("筛选应用").setSingleChoiceItems(labels,choices.indexOf(source),(d,w)->{
+        GlassDialogs.show(GlassDialogs.builder(this).setTitle("筛选应用").setSingleChoiceItems(labels,choices.indexOf(source),(d,w)->{
             d.dismiss();source=choices.get(w);limit=40;show();
-        }).setNeutralButton("管理来源",(d,w)->next(Page.SCOPE)).show();
+        }).setNeutralButton("管理记录来源",(d,w)->next(Page.SCOPE)));
     }
     private static TextWatcher watcher(java.util.function.Consumer<String> cb){return new TextWatcher(){
         public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -163,39 +179,46 @@ public final class NotificationsActivity extends Activity {
     private void stats(Report r){
         boolean authorized=InboxListener.authorized(this);
         boolean configured=false;for(String p:NotificationRules.packages(this))if(!NotificationRules.OFF.equals(NotificationRules.options(this,p).mode)){configured=true;break;}
-        LinearLayout hero=Ui.card(this);
-        add(hero,ui.small((week?span():date(day))+" · 收到通知"),0);
-        LinearLayout value=ui.row();TextView number=Ui.label(this,Integer.toString(r.total),52,true);number.setIncludeFontPadding(false);value.addView(number);
-        ui.gap(value,7);value.addView(Ui.muted(this,"条"));add(hero,value,4);
+        LinearLayout hero=Ui.card(this);ui.padded(hero,18,18);
+        LinearLayout top=ui.row(),heading=ui.col();heading.addView(Ui.label(this,"收到的通知",15,true));
+        TextView scopeLabel=ui.small((week?span():date(day))+" · "+(source.isEmpty()?"全部应用":name(source)));
+        scopeLabel.setMaxLines(1);scopeLabel.setEllipsize(TextUtils.TruncateAt.END);add(heading,scopeLabel,5);ui.weight(top,heading);
+        ToolIcon mark=new ToolIcon(this,"bell",Ui.fg(this),20);mark.setBackground(Ui.shape(this,Ui.raised(this),16));
+        top.addView(mark,new LinearLayout.LayoutParams(dp(42),dp(42)));add(hero,top,0);
+        LinearLayout value=ui.row();value.setGravity(Gravity.BOTTOM);TextView number=Ui.label(this,Integer.toString(r.total),48,true);number.setIncludeFontPadding(false);value.addView(number);
+        TextView unit=ui.small("条");Ui.pad(unit,7,0,0,7);value.addView(unit);add(hero,value,14);
         int delta=r.total-r.previous;String change=delta==0?"与前日相同":("较前日"+(delta>0?"多 ":"少 ")+Math.abs(delta)+" 条");
-        add(hero,ui.small(week?"每日平均 "+String.format(Locale.CHINA,"%.1f",r.total/7.0)+" 条":change),2);
-        LinearLayout chartHead=ui.row();ui.weight(chartHead,Ui.label(this,week?"每日分布":"时段分布",14,true));chartHead.addView(ui.small(week?"7 日":"24 小时"));add(hero,chartHead,14);
+        LinearLayout context=ui.row();ui.weight(context,ui.small(r.apps.size()+" 个应用来源"));
+        context.addView(ui.small(week?"日均 "+String.format(Locale.CHINA,"%.1f",r.total/7.0)+" 条":change));add(hero,context,3);
+        View divider=new View(this);divider.setBackgroundColor(Ui.line(this));LinearLayout.LayoutParams rule=new LinearLayout.LayoutParams(-1,dp(1));rule.topMargin=dp(18);hero.addView(divider,rule);
+        LinearLayout chartHead=ui.row();ui.weight(chartHead,Ui.label(this,week?"每日分布":"时段分布",15,true));chartHead.addView(ui.small("点击查看记录"));add(hero,chartHead,17);
         chart(hero,r.bins);add(results,hero,12);
         if(!authorized||!configured){
             LinearLayout setup=Ui.card(this);View icon=ui.badge("settings",40);
             add(setup,ui.entry(icon,!authorized?"开启通知访问":"选择记录来源",!authorized?"在系统设置中授权后，选择要记录的应用。":"可按应用选择保留正文或仅计数量。",null,!authorized?this::access:()->next(Page.SCOPE)),0);
             if(!authorized)add(setup,ui.link("先选择应用",()->next(Page.SCOPE)),0);add(results,setup,10);
         }
-        LinearLayout sources=Ui.card(this);add(results,sources,10);
-        LinearLayout head=ui.row();ui.weight(head,Ui.label(this,"应用来源",19,true));head.addView(ui.small(r.apps.size()+" 个应用"));add(sources,head,0);
-        if(r.apps.isEmpty())add(sources,ui.small("所选范围还没有收到通知。"),9);
+        LinearLayout sources=Ui.card(this);ui.padded(sources,18,16);add(results,sources,12);
+        LinearLayout head=ui.row();TextView appHeading=Ui.label(this,"应用来源",17,true);appHeading.setAccessibilityHeading(true);ui.weight(head,appHeading);head.addView(ui.small(r.apps.size()+" 个"));add(sources,head,0);
+        if(r.apps.isEmpty()){TextView empty=ui.small("所选时间内还没有通知记录。");Ui.pad(empty,0,7,0,2);add(sources,empty,4);}
         else{
-            int max=r.apps.values().stream().max(Integer::compareTo).orElse(1);
-            List<Map.Entry<String,Integer>> sorted=new ArrayList<>(r.apps.entrySet());sorted.sort(Map.Entry.<String,Integer>comparingByValue().reversed());
-            int cols=getResources().getConfiguration().screenWidthDp>=355?2:1;LinearLayout pair=null;
+            List<Map.Entry<String,Integer>> sorted=new ArrayList<>(r.apps.entrySet());
+            sorted.sort((a,b)->{int n=Integer.compare(b.getValue(),a.getValue());return n!=0?n:name(a.getKey()).compareToIgnoreCase(name(b.getKey()));});
             for(int i=0;i<sorted.size();i++){
-                if(i%cols==0){pair=ui.row();add(sources,pair,7);}else ui.gap(pair,13);
                 Map.Entry<String,Integer> e=sorted.get(i);String pkg=e.getKey();int count=e.getValue();
-                LinearLayout line=ui.row();line.addView(ui.appIcon(pkg,26),new LinearLayout.LayoutParams(dp(26),dp(26)));ui.gap(line,6);
-                LinearLayout mid=ui.col();TextView appName=Ui.label(this,name(pkg),13,false);ui.oneLine(appName);mid.addView(appName);
-                LinearLayout bar=ui.row();bar.setBackground(Ui.shape(this,Ui.raised(this),3));bar.setWeightSum(r.total);
-                View fill=new View(this);fill.setBackground(Ui.shape(this,count==max?Ui.accent(this):Ui.mutedColor(this),3));bar.addView(fill,new LinearLayout.LayoutParams(0,dp(4),count));
-                LinearLayout.LayoutParams track=new LinearLayout.LayoutParams(-1,dp(4));track.topMargin=dp(3);mid.addView(bar,track);ui.weight(line,mid);ui.gap(line,7);line.addView(Ui.label(this,""+count,13,true));
-                ui.click(line,Color.TRANSPARENT,10,()->drill(pkg,null,null));ui.padded(line,0,4);ui.weight(pair,line);
+                LinearLayout line=ui.row();ui.padded(line,0,7);line.addView(ui.appIcon(pkg,36),new LinearLayout.LayoutParams(dp(36),dp(36)));ui.gap(line,11);
+                LinearLayout mid=ui.col();TextView appName=Ui.label(this,name(pkg),14,true);ui.oneLine(appName);mid.addView(appName);
+                LinearLayout bar=ui.row();bar.setBackground(Ui.shape(this,Ui.raised(this),4));bar.setClipToOutline(true);
+                View fill=new View(this);fill.setBackground(Ui.shape(this,Ui.fg(this),4));bar.addView(fill,new LinearLayout.LayoutParams(0,dp(4),Math.max(1,count)));
+                int rest=Math.max(0,r.total-count);if(rest>0)bar.addView(new View(this),new LinearLayout.LayoutParams(0,dp(4),rest));
+                LinearLayout.LayoutParams track=new LinearLayout.LayoutParams(-1,dp(4));track.topMargin=dp(7);mid.addView(bar,track);ui.weight(line,mid);ui.gap(line,13);
+                LinearLayout counts=ui.col();counts.setGravity(Gravity.RIGHT);TextView amount=Ui.label(this,count+" 条",14,true);amount.setGravity(Gravity.RIGHT);counts.addView(amount);
+                TextView fraction=ui.small(r.total==0?"0%":Math.round(count*100f/r.total)+"%");fraction.setGravity(Gravity.RIGHT);add(counts,fraction,3);line.addView(counts);
+                line.setContentDescription(name(pkg)+"，"+count+" 条通知，查看记录");ui.click(line,Color.TRANSPARENT,12,()->drill(pkg,null,null));add(sources,line,i==0?8:1);
+                if(i<sorted.size()-1)ui.line(sources);
             }
-            if(cols==2&&sorted.size()%2==1){ui.gap(pair,13);ui.weight(pair,new View(this));}
         }
-        LinearLayout recent=Ui.card(this);add(results,recent,10);LinearLayout recentHead=ui.row();ui.weight(recentHead,Ui.label(this,"最近通知",19,true));recentHead.addView(ui.link("全部记录 ›",()->drill(source,null,null)));add(recent,recentHead,0);
+        LinearLayout recent=Ui.card(this);add(results,recent,12);LinearLayout recentHead=ui.row();TextView recentTitle=Ui.label(this,"最近通知",17,true);recentTitle.setAccessibilityHeading(true);ui.weight(recentHead,recentTitle);recentHead.addView(ui.link("全部记录 ›",()->drill(source,null,null)));add(recent,recentHead,0);
         if(r.records.isEmpty())add(recent,ui.small(r.total==0?"有新记录时会显示在这里。":"所选范围没有保留正文的通知。"),3);
         for(NotificationStore.Item i:r.records)recordRow(recent,i);
         if(r.summaries>0)add(results,ui.small("已排除 "+r.summaries+" 条分组摘要。"),12);
@@ -203,28 +226,30 @@ public final class NotificationsActivity extends Activity {
     }
     private void chart(LinearLayout hero,int[] data){
         int max=1;for(int n:data)max=Math.max(n,max);
-        FrameLayout grid=new FrameLayout(this);LinearLayout plot=ui.row();plot.setGravity(Gravity.BOTTOM);
-        for(int h:new int[]{19,42,64}){View rule=new View(this);rule.setBackgroundColor((Ui.mutedColor(this)&0xffffff)|0x29000000);
+        FrameLayout grid=new FrameLayout(this);
+        for(int h:new int[]{22,48,74}){View rule=new View(this);rule.setBackgroundColor(Ui.line(this));
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(1));lp.topMargin=dp(h);grid.addView(rule,lp);}
-        grid.addView(plot,new FrameLayout.LayoutParams(-1,dp(79)));add(hero,grid,8);
+        LinearLayout plot=ui.row();plot.setGravity(Gravity.BOTTOM);
+        grid.addView(plot,new FrameLayout.LayoutParams(-1,dp(100)));add(hero,grid,11);
         for(int i=0;i<data.length;i++){
             final int idx=i,n=data[i];LinearLayout col=ui.col();col.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
-            TextView amount=ui.small(String.valueOf(n));amount.setTextSize(10);col.addView(amount);
-            View bar=new View(this);int shade=(Ui.mutedColor(this)&0xffffff)|0x99000000;
-            bar.setBackground(Ui.shape(this,n==max?Ui.accent(this):n==0?Ui.raised(this):shade,4));
-            col.addView(bar,new LinearLayout.LayoutParams(dp(14),dp(n==0?2:Math.max(3,40*n/max))));
+            TextView amount=ui.small(n==0?"":String.valueOf(n));amount.setTextSize(10);amount.setGravity(Gravity.CENTER);col.addView(amount,new LinearLayout.LayoutParams(-1,dp(16)));
+            View bar=new View(this);int shade=(Ui.mutedColor(this)&0xffffff)|0xa8000000;
+            bar.setBackground(Ui.shape(this,n==0?Ui.raised(this):n==max?Ui.fg(this):shade,5));
+            col.addView(bar,new LinearLayout.LayoutParams(dp(15),dp(n==0?3:Math.max(5,64*n/max))));
             String label=week?String.valueOf(day.minusDays(6-i).getDayOfMonth()):String.format(Locale.ROOT,"%02d",i*3);
-            TextView t=ui.small(label);t.setTextSize(11);col.addView(t);
+            TextView t=ui.small(label);t.setTextSize(10);t.setGravity(Gravity.CENTER);LinearLayout.LayoutParams labelParams=new LinearLayout.LayoutParams(-1,dp(16));labelParams.topMargin=dp(4);col.addView(t,labelParams);
             col.setContentDescription((week?DATE.format(day.minusDays(6-i)):range(i*3))+"，"+n+" 条通知，查看记录");
             ui.click(col,Color.TRANSPARENT,8,()->{if(week)drill(source,null,day.minusDays(6-idx));else drill(source,idx*3,null);});
-            plot.addView(col,new LinearLayout.LayoutParams(0,dp(79),1));
+            plot.addView(col,new LinearLayout.LayoutParams(0,dp(100),1));
         }
     }
     private void recordRow(LinearLayout group,NotificationStore.Item item){
         LinearLayout row=ui.row();row.addView(ui.appIcon(item.pkg,36),new LinearLayout.LayoutParams(dp(36),dp(36)));ui.gap(row,10);
         LinearLayout texts=ui.col();TextView title=Ui.label(this,item.last.title.isEmpty()?name(item.pkg):item.last.title,15,true);ui.oneLine(title);texts.addView(title);
         TextView sub=ui.small(item.last.body.isEmpty()?name(item.pkg):item.last.body);ui.oneLine(sub);add(texts,sub,3);ui.weight(row,texts);ui.gap(row,6);
-        LinearLayout right=ui.col();right.setGravity(Gravity.RIGHT);right.addView(ui.small(when(item.at,CLOCK)));right.addView(new ToolIcon(this,"forward",Ui.mutedColor(this),13),new LinearLayout.LayoutParams(dp(16),dp(20)));row.addView(right);
+        LinearLayout right=ui.col();right.setGravity(Gravity.RIGHT);TextView stamp=ui.small(when(item.at,CLOCK));stamp.setGravity(Gravity.RIGHT);right.addView(stamp);
+        right.addView(new ToolIcon(this,"forward",Ui.mutedColor(this),13),new LinearLayout.LayoutParams(dp(16),dp(20)));row.addView(right,new LinearLayout.LayoutParams(dp(48),-2));
         ui.click(row,Color.TRANSPARENT,12,()->loadDetail(item));ui.padded(row,2,9);row.setMinimumHeight(dp(60));add(group,row,0);ui.line(group);
     }
     private void log(Report r,int take){
@@ -305,8 +330,9 @@ public final class NotificationsActivity extends Activity {
         LinearLayout h=ui.row();h.addView(roundControl("close","关闭通知详情",sheet::dismiss),new LinearLayout.LayoutParams(dp(44),dp(44)));
         TextView heading=Ui.label(this,"通知详情",19,true);heading.setGravity(Gravity.CENTER);ui.weight(h,heading);
         View more=roundControl("ellipsis","更多通知操作",()->{});h.addView(more,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        more.setOnClickListener(v->{PopupMenu m=new PopupMenu(this,more);m.getMenu().add("查看该应用记录").setOnMenuItemClickListener(a->{sheet.dismiss();drill(item.pkg,null,null);return true;});
-            m.getMenu().add("查看记录口径").setOnMenuItemClickListener(a->{sheet.dismiss();policy();return true;});m.show();});add(panel,h,0);
+        more.setOnClickListener(v->new GlassMenu(this,more,null)
+            .item("inbox","查看该应用记录",()->{sheet.dismiss();drill(item.pkg,null,null);})
+            .item("settings","通知设置",()->{sheet.dismiss();settings();}).show());add(panel,h,0);
         NotificationStore.Version latest=initial.lines.get(initial.lines.size()-1);
         LinearLayout who=ui.row();who.addView(ui.appIcon(item.pkg,50),new LinearLayout.LayoutParams(dp(50),dp(50)));ui.gap(who,12);
         LinearLayout identity=ui.col();TextView title=Ui.label(this,latest.title.isEmpty()?"通知":latest.title,21,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);identity.addView(title);add(identity,ui.small(name(item.pkg)+" · "+when(item.at,CLOCK)),1);ui.weight(who,identity);add(panel,who,12);
@@ -340,7 +366,7 @@ public final class NotificationsActivity extends Activity {
             }
         }new Tabs().draw(0);
         sheet.setContentView(panel);Window w=sheet.getWindow();if(w==null)return;
-        w.addFlags(WindowManager.LayoutParams.FLAG_SECURE|WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        SecurityWindow.apply(this,w);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         w.setBackgroundDrawable(Ui.shape(this,Color.TRANSPARENT,29));
         w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         w.setDimAmount(.44f);
@@ -432,13 +458,13 @@ public final class NotificationsActivity extends Activity {
         Switch allow=new Switch(this);allow.setTextColor(Ui.fg(this));allow.setText("移除该应用的明确推广");allow.setChecked(ad);allow.setMinimumHeight(dp(46));allow.setOnCheckedChangeListener((v,checked)->saveApp(pkg,mode,checked));add(opt,allow,0);
         add(opt,ui.small(NotificationRules.adsEnabled(this)?"会话、支付、安全提醒和高优先级通知会保留。":"需在记录范围中开启「广告推送消除」后才会移除。"),3);
         add(content,ui.small("这些设置会用于之后收到的通知。既有记录可以单独清除。"),15);
-        LinearLayout actions=ui.row();actions.addView(ui.link("清除该来源的历史",()->new AlertDialog.Builder(this).setTitle("清除该应用的记录？").setMessage("将删除 "+name(pkg)+" 已保存的通知正文、更新记录和计数。")
-            .setNegativeButton("取消",null).setPositiveButton("清除",(d,w)->io.submit(()->{try{NotificationStore.get(this).clearSource(pkg);main.post(()->{if(!isDestroyed())toast("来源记录已清除");});}
-                catch(RuntimeException e){main.post(()->{if(!isDestroyed())toast("清除失败");});}})).show()));add(content,actions,4);
+        LinearLayout actions=ui.row();actions.addView(ui.link("清除该来源的历史",()->{
+            GlassDialogs.show(GlassDialogs.builder(this).setTitle("清除该应用的记录？").setMessage("将删除 "+name(pkg)+" 已保存的通知正文、更新记录和计数。")
+                .setNegativeButton("取消",null).setPositiveButton("清除",(d,w)->{
+                    io.submit(()->{try{NotificationStore.get(this).clearSource(pkg);main.post(()->{if(!isDestroyed())toast("来源记录已清除");});}
+                        catch(RuntimeException e){main.post(()->{if(!isDestroyed())toast("清除失败");});}});
+                }));
+        }));add(content,actions,4);
     }
     private void saveApp(String pkg,String mode,boolean ad){try{NotificationRules.setApp(this,pkg,mode,ad);show();}catch(RuntimeException e){toast("设置未能保存");show();}}
-    private void policyBody(){
-        LinearLayout box=Ui.card(this);ui.info(box,"如何计数","系统首次送达的一条独立通知计作一条。更新合并到同一条记录，分组摘要单独排除。");ui.info(box,"归属日期","按首次收到时的时间，使用设备当前时区划分日期。");
-        ui.info(box,"记录范围","仅记录在 Android 授权后收到、且已选入范围的应用通知。断开期间不会补录。");ui.info(box,"内容和隐私","正文在本机加密保留 7 天。仅计数来源保留来源和数量，验证码与标记为私密的通知在保存前遮盖。");add(content,box,2);
-    }
 }

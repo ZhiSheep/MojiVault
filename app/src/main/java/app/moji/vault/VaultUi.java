@@ -18,17 +18,12 @@ final class VaultUi {
     private VaultUi() {}
 
     static android.app.AlertDialog.Builder dialog(Context c){
-        boolean light=android.graphics.Color.luminance(Ui.bg(c))>.5f;
-        return new android.app.AlertDialog.Builder(c,light?android.R.style.Theme_Material_Light_Dialog_Alert:android.R.style.Theme_Material_Dialog_Alert);
+        return GlassDialogs.builder(c);
     }
     static android.app.AlertDialog show(android.app.AlertDialog.Builder builder){
         android.app.AlertDialog dialog=builder.create();
-        if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.show();
-        for(int which:new int[]{android.app.AlertDialog.BUTTON_POSITIVE,android.app.AlertDialog.BUTTON_NEGATIVE,android.app.AlertDialog.BUTTON_NEUTRAL}){
-            android.widget.Button button=dialog.getButton(which);if(button!=null)button.setTextColor(Ui.accent(dialog.getContext()));
-        }
-        return dialog;
+        SecurityWindow.apply(dialog.getContext(),dialog.getWindow());
+        return GlassDialogs.show(dialog);
     }
     static void space(LinearLayout row,int width){
         row.addView(new View(row.getContext()),new LinearLayout.LayoutParams(Ui.dp(row.getContext(),width),1));

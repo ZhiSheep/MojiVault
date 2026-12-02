@@ -52,7 +52,7 @@ public final class VaultActivity extends Activity {
     private AlertDialog dialog;
 
     @Override protected void onCreate(Bundle state) {
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
+        SecurityWindow.apply(this,getWindow());
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state==null) {
@@ -74,7 +74,7 @@ public final class VaultActivity extends Activity {
     }
 
     @Override protected void onStart(){
-        super.onStart();started=true;
+        SecurityWindow.apply(this,getWindow());super.onStart();started=true;
         if(session==null)enterVault();
     }
 

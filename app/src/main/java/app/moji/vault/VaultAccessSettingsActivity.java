@@ -31,14 +31,14 @@ public final class VaultAccessSettingsActivity extends Activity {
     private LinearLayout content;
 
     @Override protected void onCreate(Bundle state) {
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        SecurityWindow.apply(this,getWindow());
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
                 | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
 
     @Override protected void onStart() {
-        super.onStart();
+        SecurityWindow.apply(this,getWindow());super.onStart();
         started=true;
         if(busy)progress(); else summary();
     }

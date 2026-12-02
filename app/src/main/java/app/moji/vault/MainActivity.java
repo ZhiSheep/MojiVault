@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.ClipData;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -22,8 +23,8 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -80,11 +81,11 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
     @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this))draw();refresh();scheduleDateRefresh();}
-    @Override protected void onPause(){main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);super.onPause();}
+    @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);super.onPause();}
     @Override protected void onDestroy(){searchRevision++;refreshRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
-        main.removeCallbacks(dateChanged);long next=LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
-        main.postDelayed(dateChanged,Math.max(1000,next-System.currentTimeMillis()+250));
+        main.removeCallbacks(dateChanged);long now=System.currentTimeMillis();
+        main.postDelayed(dateChanged,60_000-now%60_000+250);
     }
     private void start(Class<?> screen,String action){
         Intent i=new Intent(this,screen);if(action!=null)i.putExtra("startAction",action);startActivity(i);
@@ -191,12 +192,14 @@ public final class MainActivity extends Activity {
         wrap.addView(nav,new LinearLayout.LayoutParams(cellWidth*NAV.length+edge*2,cellHeight+edge*2));
         ToolIcon add=glyph("plus",Ui.onAction(this),25);add.setContentDescription("快捷操作");
         add.setBackground(Glass.control(this,Ui.action(this),30));add.setElevation(d(5));add.setFocusable(true);
-        add.setOnClickListener(this::quick);LinearLayout.LayoutParams ap=lp(54,54);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
+        add.setOnClickListener(v->quick(add,scrollLayer));LinearLayout.LayoutParams ap=lp(54,54);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
     }
-    private void quick(View anchor){
-        PopupMenu p=new PopupMenu(this,anchor,Gravity.END);
-        String[][] items={{"timeAdd","添加日期"},{"scan","从截图保存账号"},{"add","手动添加账号"},{"address","打开网址"}};
-        for(String[] i:items)p.getMenu().add(i[1]).setOnMenuItemClickListener(v->{go(i[0]);return true;});p.show();
+    private void quick(View anchor,View scrollLayer){
+        new GlassMenu(this,anchor,scrollLayer).title("快捷操作")
+            .item("clock","添加日期",()->go("timeAdd"))
+            .item("scan","从截图保存账号",()->go("scan"))
+            .item("key-round","手动添加账号",()->go("add"))
+            .item("globe","打开网址",()->go("address")).show();
     }
     private void drawer(){
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -291,9 +294,23 @@ public final class MainActivity extends Activity {
         groupLabel(body,"密码库");LinearLayout vault=group(body);
         item(vault,"shield","进入密码库时验证","选择直接进入或使用主密码",()->go("shield"));
         item(vault,"backup","备份与恢复","WebDAV 网盘与加密文件",()->go("backup"));
+        groupLabel(body,"隐私");securitySetting(group(body));
         groupLabel(body,"通知与网页");LinearLayout mods=group(body);
         item(mods,"bell","通知记录范围","选择应用、记录内容与推广处理",()->go("sources"));
         item(mods,"bookmark","管理网页收藏","收藏夹、标签与笔记",()->go("bookmarks"));
+    }
+    private void securitySetting(LinearLayout list){
+        LinearLayout row=Ui.row(this);Ui.pad(row,2,10,1,10);Ui.interactive(row,Color.TRANSPARENT,12);row.setFocusable(false);
+        ToolIcon icon=glyph("shield",Ui.fg(this),18);icon.setBackground(Ui.shape(this,Ui.raised(this),12));row.addView(icon,lp(35,35));
+        LinearLayout words=Ui.column(this);Ui.pad(words,11,0,7,0);words.addView(Ui.label(this,"安全窗口保护",15,true));
+        TextView caption=small("",12);caption.setMaxLines(3);Ui.add(words,caption,3);row.addView(words,weight());
+        Switch toggle=new Switch(this);toggle.setContentDescription("安全窗口保护");toggle.setChecked(SecurityWindow.enabled(this));
+        int[][] states={{android.R.attr.state_checked},{}};
+        toggle.setThumbTintList(new ColorStateList(states,new int[]{Ui.onAction(this),Ui.mutedColor(this)}));
+        toggle.setTrackTintList(new ColorStateList(states,new int[]{Ui.action(this),Ui.raised(this)}));
+        Runnable label=()->caption.setText(toggle.isChecked()?"密码库、截图识别和通知等页面禁止截图与录屏":"允许截图和录屏，最近任务可能显示敏感内容");label.run();
+        toggle.setOnCheckedChangeListener((button,checked)->{SecurityWindow.enabled(this,checked);label.run();});
+        row.addView(toggle);row.setOnClickListener(v->toggle.setChecked(!toggle.isChecked()));list.addView(row,new LinearLayout.LayoutParams(-1,-2));
     }
     private void appearance(){
         LinearLayout body=Ui.screen(this,"主题外观",()->route("settings"));
@@ -392,16 +409,29 @@ public final class MainActivity extends Activity {
         io.execute(()->{
             try{
                 List<DateRecords.Row> dates=DateRecords.get(this).all(day);
+                java.time.Instant now=java.time.Instant.now(),earliest=null;java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+                DateRecords.Row nearest=null;LocalDate nearestDate=null;
+                for(DateRecords.Row row:dates){
+                    LocalDate due=DateMath.upcoming(row.anchor,row.cycle,row.timeMinute,now,zone);
+                    java.time.Instant boundary=DateMath.boundary(due,row.timeMinute,zone);
+                    if(!now.isBefore(boundary))continue;
+                    if(earliest==null||boundary.isBefore(earliest)){nearest=row;nearestDate=due;earliest=boundary;}
+                }
+                DateRecords.Row next=nearest;LocalDate due=nearestDate;java.time.Instant boundary=earliest;
                 runOnUiThread(()->{
                     if(ticket!=refreshRevision||timeName==null)return;
-                    if(dates.isEmpty()){
-                        timeName.setText("记录一个重要的日子");timeCaption.setText("会员到期、纪念日，或任何期待");timeNumber.setText("");timeUnit.setText("");
-                        timeDestination="timeAdd";timeCard.setContentDescription("时间记录，添加日期");
+                    if(next==null){
+                        timeName.setText(dates.isEmpty()?"记录一个重要的日子":"暂无进行中的时间");timeCaption.setText(dates.isEmpty()?"会员到期、纪念日，或任何期待":"查看已经过的时间");timeNumber.setText("");timeUnit.setText("");
+                        timeDestination=dates.isEmpty()?"timeAdd":"time";timeCard.setContentDescription("时间记录，"+(dates.isEmpty()?"添加记录":"查看历史"));
                     }else{
-                        DateRecords.Row next=dates.get(0);LocalDate due=next.due(day);long days=java.time.temporal.ChronoUnit.DAYS.between(day,due);
-                        timeName.setText(next.name);timeCaption.setText(due.format(DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日"))+(next.cycle==DateMath.ONCE?"":" · 推算"));
-                        timeNumber.setText(Long.toString(Math.abs(days)));timeUnit.setText(days<0?"天前":days==0?"就是今天":"天后");timeDestination="time";
-                        timeCard.setContentDescription("时间记录，"+next.name+"，"+Math.abs(days)+(days<0?"天前":days==0?"天，就是今天":"天后"));
+                        long days=java.time.temporal.ChronoUnit.DAYS.between(day,due);
+                        String time=next.timeMinute<0?"":String.format(Locale.ROOT,"  %02d:%02d",next.timeMinute/60,next.timeMinute%60);
+                        timeName.setText(next.name);timeCaption.setText(due.format(DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日"))+time+(next.cycle==DateMath.ONCE?"":" · 推算"));
+                        if(next.timeMinute>=0&&java.time.Duration.between(now,boundary).toMinutes()<24*60){
+                            long minutes=Math.max(1,java.time.Duration.between(now,boundary).toMinutes()+1);
+                            timeNumber.setText(Long.toString(minutes<60?minutes:(minutes+59)/60));timeUnit.setText(minutes<60?"分钟后":"小时后");
+                        }else{timeNumber.setText(Long.toString(days));timeUnit.setText(days==0?"就是今天":"天后");}
+                        timeDestination="time";timeCard.setContentDescription("时间记录，"+next.name+"，"+timeNumber.getText()+timeUnit.getText());
                     }
                 });
             }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&timeCaption!=null){timeCaption.setText("日期暂时不可用");timeDestination="time";}});}
@@ -416,6 +446,7 @@ public final class MainActivity extends Activity {
     }
     private void hideKeyboard(){if(query!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}}
     @Override public void onBackPressed(){
+        if(GlassMenu.dismiss(this))return;
         if(query!=null&&query.length()>0){query.setText("");hideKeyboard();}
         else if("appearance".equals(page))route("settings");else if(!"home".equals(page))route("home");else super.onBackPressed();
     }

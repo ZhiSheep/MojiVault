@@ -26,6 +26,8 @@ final class ToolIcon extends View {
             case "bell": return R.drawable.lucide_bell;
             case "book-open": return R.drawable.lucide_book_open;
             case "book-open-text": return R.drawable.lucide_book_open_text;
+            case "calendar-days": return R.drawable.lucide_calendar_days;
+            case "coffee": return R.drawable.lucide_coffee;
             case "bookmark": return R.drawable.lucide_bookmark;
             case "bookmark-check": return R.drawable.lucide_bookmark_check;
             case "briefcase": return R.drawable.lucide_briefcase;
@@ -53,8 +55,10 @@ final class ToolIcon extends View {
             case "forward": return R.drawable.lucide_chevron_right;
             case "gamepad-2": return R.drawable.lucide_gamepad_2;
             case "globe": return R.drawable.lucide_globe;
+            case "gift": return R.drawable.lucide_gift;
             case "grid": return R.drawable.lucide_layout_grid;
             case "history": return R.drawable.lucide_history;
+            case "heart": return R.drawable.lucide_heart;
             case "home": return R.drawable.lucide_house;
             case "image-plus": return R.drawable.lucide_image_plus;
             case "images": return R.drawable.lucide_images;
@@ -69,6 +73,7 @@ final class ToolIcon extends View {
             case "music-2": return R.drawable.lucide_music_2;
             case "newspaper": return R.drawable.lucide_newspaper;
             case "palette": return R.drawable.lucide_palette;
+            case "plane": return R.drawable.lucide_plane;
             case "panels-top-left": return R.drawable.lucide_panels_top_left;
             case "pen-tool": return R.drawable.lucide_pen_tool;
             case "plus": return R.drawable.lucide_plus;

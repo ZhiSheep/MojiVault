@@ -1,7 +1,6 @@
 package app.moji.vault;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
@@ -359,9 +358,9 @@ public final class WebActivity extends Activity {
         Ui.add(body,error,8);
         save=Ui.button(this,"保存",true,this::saveEditor);save.setContentDescription("保存收藏");
         bar.addView(save);
-        if(id!=0)Ui.add(body,Ui.button(this,"移除收藏",false,()->new AlertDialog.Builder(this)
+        if(id!=0)Ui.add(body,Ui.button(this,"移除收藏",false,()->GlassDialogs.show(GlassDialogs.builder(this)
                 .setTitle("移除这条收藏？").setMessage("收藏及其中的笔记将从此设备移除。")
-                .setNegativeButton("取消",null).setPositiveButton("移除",(d,w)->persist(true)).show()),8);
+                .setNegativeButton("取消",null).setPositiveButton("移除",(d,w)->persist(true)))),8);
     }
 
     private EditText formField(String label,String hint,String value,int max,boolean multiline){
@@ -420,8 +419,8 @@ public final class WebActivity extends Activity {
         if(busy)return;
         if(page==EDIT){
             if(!java.util.Arrays.equals(initialForm,form())){
-                new AlertDialog.Builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null)
-                        .setPositiveButton("放弃",(d,w)->leaveEditor()).show();
+                GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null)
+                        .setPositiveButton("放弃",(d,w)->leaveEditor()));
             }else leaveEditor();
         }else if(page==LIBRARY&&!getIntent().getBooleanExtra(EXTRA_MANAGE,false)){hideKeyboard();showStart();refresh();}
         else super.onBackPressed();

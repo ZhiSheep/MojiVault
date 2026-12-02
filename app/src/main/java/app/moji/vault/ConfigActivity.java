@@ -1,7 +1,6 @@
 package app.moji.vault;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -12,7 +11,6 @@ import android.text.InputType;
 import android.view.View;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.widget.PopupMenu;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -45,7 +43,7 @@ public final class ConfigActivity extends Activity {
     };
     @Override protected void onResume(){super.onResume();RuleLink.state(this).registerOnSharedPreferenceChangeListener(changed);
         getSharedPreferences("notification-rules",0).registerOnSharedPreferenceChangeListener(changed);}
-    @Override protected void onPause(){RuleLink.state(this).unregisterOnSharedPreferenceChangeListener(changed);
+    @Override protected void onPause(){GlassMenu.dismiss(this);RuleLink.state(this).unregisterOnSharedPreferenceChangeListener(changed);
         getSharedPreferences("notification-rules",0).unregisterOnSharedPreferenceChangeListener(changed);main.removeCallbacks(refresh);super.onPause();}
 
     @Override protected void onCreate(Bundle b){
@@ -94,11 +92,13 @@ public final class ConfigActivity extends Activity {
         else{
             actions.addView(ui.pill(enabled?"立即检查":"恢复监听",true,()->work(()->{if(!enabled)p.edit().putBoolean("enabled",true).commit();RuleLink.check(this);return null;},unused->home())));
             ui.gap(actions,6);Button more=ui.pill("管理 ▾",false,()->{});actions.addView(more);
-            more.setOnClickListener(v->{PopupMenu menu=new PopupMenu(this,more);
-                if(enabled)menu.getMenu().add("暂停监听").setOnMenuItemClickListener(x->{work(()->{p.edit().putBoolean("enabled",false).commit();return null;},unused->home());return true;});
-                menu.getMenu().add("更换绑定文件").setOnMenuItemClickListener(x->{choose(BIND);return true;});
-                menu.getMenu().add("解除绑定").setOnMenuItemClickListener(x->{new AlertDialog.Builder(this).setTitle("解除规则文件绑定？").setMessage("已应用的通知偏好会保留。").setNegativeButton("取消",null)
-                    .setPositiveButton("解除绑定",(d,w)->work(()->{RuleLink.unbind(this);return null;},unused->home())).show();return true;});menu.show();});
+            more.setOnClickListener(v->{GlassMenu menu=new GlassMenu(this,more,l);
+                if(enabled)menu.item("bell","暂停监听",()->work(()->{p.edit().putBoolean("enabled",false).commit();return null;},unused->home()));
+                menu.item("upload","更换绑定文件",()->choose(BIND));
+                menu.item("trash-2","解除绑定",()->{
+                    GlassDialogs.show(GlassDialogs.builder(this).setTitle("解除规则文件绑定？").setMessage("已应用的通知偏好会保留。").setNegativeButton("取消",null)
+                        .setPositiveButton("解除绑定",(d,w)->{work(()->{RuleLink.unbind(this);return null;},unused->home());}));
+                });menu.show();});
         }
         Ui.add(l,card,15);ui.section(l,"配置文件","JSON · v1",null);
         LinearLayout tools=Ui.card(this);Ui.pad(tools,12,2,12,2);Ui.add(l,tools,2);
@@ -201,5 +201,5 @@ public final class ConfigActivity extends Activity {
         LinearLayout card=Ui.card(this);card.addView(example);Ui.add(l,card,16);
         LinearLayout actions=ui.row();Ui.add(l,actions,13);actions.addView(ui.pill("复制说明和示例",true,()->{ClipboardManager c=getSystemService(ClipboardManager.class);if(c!=null){c.setPrimaryClip(ClipData.newPlainText("墨记规则",intro+"\n\n"+SAMPLE));toast("已复制");}}));ui.gap(actions,8);actions.addView(ui.pill("保存 Schema",false,()->choose(SCHEMA)));
     }
-    @Override public void onBackPressed(){if(applying!=null)return;if("review".equals(page)&&fromEditor){edit();return;}if("edit".equals(page)||("review".equals(page)&&source==null)){importPage();return;}if(!"main".equals(page)){home();return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(GlassMenu.dismiss(this))return;if(applying!=null)return;if("review".equals(page)&&fromEditor){edit();return;}if("edit".equals(page)||("review".equals(page)&&source==null)){importPage();return;}if(!"main".equals(page)){home();return;}super.onBackPressed();}
 }

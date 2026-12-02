@@ -1,7 +1,6 @@
 package app.moji.vault;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -66,7 +65,7 @@ public final class BackupActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        SecurityWindow.apply(this,getWindow());
         if (saved != null) {
             savedPage = saved.getString("backup.page", "home");
             restoreFile = saved.getString("restore.file");
@@ -91,6 +90,8 @@ public final class BackupActivity extends Activity {
             startReady();
         });
     }
+
+    @Override protected void onStart(){SecurityWindow.apply(this,getWindow());super.onStart();}
 
     private void startReady() {
         ready = true;
@@ -286,14 +287,16 @@ public final class BackupActivity extends Activity {
                 notice = "连接已保存"; home();
             });
         });
-        if (connection != null) action(config, "断开连接", false, () ->
-                new AlertDialog.Builder(this).setTitle("断开 WebDAV 连接？")
+        if (connection != null) action(config, "断开连接", false, () -> {
+                GlassDialogs.show(GlassDialogs.builder(this).setTitle("断开 WebDAV 连接？")
                         .setMessage("清除本机保存的网盘凭据。远端备份将保留。")
-                        .setNegativeButton("取消", null).setPositiveButton("断开", (dialog, which) ->
-                        work("正在清除连接…", () -> { DavConnection.clear(this); return true; }, done -> {
-                            client = null; connection = null; versions = Collections.emptyList(); haveListing = false;
-                            notice = "已断开网盘连接"; home();
-                        })).show());
+                        .setNegativeButton("取消", null).setPositiveButton("断开", (dialog, which) -> {
+                            work("正在清除连接…", () -> { DavConnection.clear(this); return true; }, done -> {
+                                client = null; connection = null; versions = Collections.emptyList(); haveListing = false;
+                                notice = "已断开网盘连接"; home();
+                            });
+                        }));
+        });
         status(config);
     }
 

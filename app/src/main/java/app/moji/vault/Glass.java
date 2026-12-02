@@ -42,11 +42,17 @@ class Glass extends Drawable {
     private final float line;
     private final int tint;
     private final boolean light;
+    private final boolean floating;
+    private final boolean opaque;
     final boolean highContrast;
     private int alpha=255;
 
     static Drawable surface(Context c,int tint,int radiusDp) {
         return new Glass(c,tint,radiusDp);
+    }
+
+    static Drawable opaqueSurface(Context c,int tint,int radiusDp) {
+        return new Glass(c,tint,radiusDp,false,true);
     }
 
     static Drawable control(Context c,int tint,int radiusDp) {
@@ -63,10 +69,22 @@ class Glass extends Drawable {
      */
     static void dock(View pill,View safeScrollLayer,int tint,int radiusDp) {
         if(Build.VERSION.SDK_INT>=31 && safeScrollLayer!=null && eligible(pill,safeScrollLayer)) {
-            LiveDock material=new LiveDock(pill,safeScrollLayer,tint,radiusDp);
+            LiveDock material=new LiveDock(pill,safeScrollLayer,tint,radiusDp,false,false);
             pill.setBackground(material);
             if(!material.highContrast)material.listen();
         } else pill.setBackground(surface(pill.getContext(),tint,radiusDp));
+    }
+
+    /** The larger floating menu reveals more of its blurred backdrop while retaining contrast. */
+    static void floating(View panel,View safeSource,int tint,int radiusDp) {
+        floating(panel,safeSource,tint,radiusDp,false);
+    }
+    static void floating(View panel,View safeSource,int tint,int radiusDp,boolean opaqueFallback) {
+        if(Build.VERSION.SDK_INT>=31 && safeSource!=null && eligible(panel,safeSource)) {
+            LiveDock material=new LiveDock(panel,safeSource,tint,radiusDp,true,opaqueFallback);
+            panel.setBackground(material);
+            if(!material.highContrast)material.listen();
+        } else panel.setBackground(opaqueFallback?opaqueSurface(panel.getContext(),tint,radiusDp):surface(panel.getContext(),tint,radiusDp));
     }
 
     private static boolean eligible(View pill,View source) {
@@ -79,10 +97,14 @@ class Glass extends Drawable {
                 ((((Activity)c).getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE)==0);
     }
 
-    private Glass(Context c,int tint,int radiusDp) {
+    private Glass(Context c,int tint,int radiusDp) {this(c,tint,radiusDp,false,false);}
+    private Glass(Context c,int tint,int radiusDp,boolean floating) {this(c,tint,radiusDp,floating,false);}
+    private Glass(Context c,int tint,int radiusDp,boolean floating,boolean opaque) {
         float density=c.getResources().getDisplayMetrics().density;
         this.tint=tint|0xff000000;
         this.light=Color.luminance(this.tint)>.42f;
+        this.floating=floating;
+        this.opaque=opaque;
         this.radius=Math.max(0,radiusDp)*density;
         this.line=Math.max(1,.85f*density);
         UiModeManager mode=c.getSystemService(UiModeManager.class);
@@ -99,15 +121,16 @@ class Glass extends Drawable {
         outlinePath.rewind();
         if(b.isEmpty())return;
         outlinePath.addRoundRect(face,r,r,Path.Direction.CW);
-        int plain=highContrast?255:light?232:224;
+        int plain=highContrast||opaque?255:light?232:224;
         int upper=Ui.mix(tint,Color.WHITE,light?.12f:.085f);
         int lower=Ui.mix(tint,Color.BLACK,light?.02f:.08f);
         fill.setShader(new LinearGradient(face.left,face.top,face.left+face.width()*.28f,face.bottom,
-                new int[]{opacity(upper,plain),opacity(tint,highContrast?255:plain-12),opacity(lower,plain)},
+                new int[]{opacity(upper,plain),opacity(tint,highContrast||opaque?255:plain-12),opacity(lower,plain)},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP));
         int dockTop=Ui.mix(tint,Color.WHITE,light?.12f:.038f);
+        int glassTop=floating?(light?164:180):208,glassCenter=floating?(light?150:168):198;
         blurredFill.setShader(new LinearGradient(face.left,face.top,face.left+face.width()*.28f,face.bottom,
-                new int[]{opacity(dockTop,208),opacity(tint,198),opacity(lower,208)},
+                new int[]{opacity(dockTop,glassTop),opacity(tint,glassCenter),opacity(lower,glassTop)},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP));
         int[] colors=light?new int[]{0xf2ffffff,0xafffffff,0x37565050,0x261f292b,0x9effffff}
                 :new int[]{0x9affffff,0x55ffffff,0x19ffffff,0x44000000,0x61ffffff};
@@ -156,8 +179,8 @@ class Glass extends Drawable {
         private GlassRefraction refraction;
         private boolean refractionUnavailable;
 
-        LiveDock(View pill,View source,int tint,int radiusDp) {
-            super(pill.getContext(),tint,radiusDp);
+        LiveDock(View pill,View source,int tint,int radiusDp,boolean floating,boolean opaqueFallback) {
+            super(pill.getContext(),tint,radiusDp,floating,opaqueFallback);
             this.pill=pill;this.source=source;
             this.ground=Ui.bg(pill.getContext());
             // Preserve contrast even when a bright glyph or dark content passes under a 78% face.
