@@ -136,7 +136,7 @@ class Glass extends Drawable {
                 new int[]{opacity(upper,plain),opacity(tint,highContrast||opaque?255:plain-12),opacity(lower,plain)},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP));
         int dockTop=Ui.mix(tint,Color.WHITE,light?.12f:.038f);
-        int glassTop=floating?(light?164:180):208,glassCenter=floating?(light?150:168):198;
+        int glassTop=floating?(light?164:180):(light?194:188),glassCenter=floating?(light?150:168):(light?182:176);
         blurredFill.setShader(new LinearGradient(face.left,face.top,face.left+face.width()*.28f,face.bottom,
                 new int[]{opacity(dockTop,glassTop),opacity(tint,glassCenter),opacity(lower,glassTop)},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP));
@@ -196,10 +196,10 @@ class Glass extends Drawable {
             float gain=light?.37f:.62f,offset=light?160:0;
             backdropTone=new ColorMatrixColorFilter(new float[]{gain,0,0,0,offset, 0,gain,0,0,offset,
                     0,0,gain,0,offset, 0,0,0,1,0});
-            this.blurPx=Ui.dp(pill.getContext(),12);
+            this.blurPx=Ui.dp(pill.getContext(),floating?12:16);
             this.cornerPx=Ui.dp(pill.getContext(),radiusDp);
-            this.edgePx=Ui.dp(pill.getContext(),12);
-            this.refractionPx=Ui.dp(pill.getContext(),7);
+            this.edgePx=Ui.dp(pill.getContext(),floating?12:14);
+            this.refractionPx=Ui.dp(pill.getContext(),floating?7:9);
             sample.setClipToBounds(true);
         }
 

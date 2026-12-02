@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +19,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
@@ -45,11 +47,12 @@ public final class InspirationActivity extends Activity {
     private static final String[] CATEGORIES={"Featured pictures of landscapes","Featured pictures of mountains","Featured pictures of forests","Featured pictures of sunsets","Featured pictures of architecture","Featured pictures of astronomy"};
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newFixedThreadPool(2);
+    private final ExecutorService backgroundWriter=Executors.newSingleThreadExecutor();
     private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(18,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build();
     private volatile Call photoCall,quoteCall;
     private volatile int generation;
-    private boolean foreground,playing=true,loaded,photoLoading,lastPhotoOk;
-    private ImageView picture;private TextView credit,quote,quoteFrom,status,play;
+    private boolean foreground,playing=true,loaded,photoLoading,lastPhotoOk,backgroundBusy;
+    private ImageView picture;private TextView credit,quote,quoteFrom,status,play,backgroundButton,clearBackground;
     private String creditUrl="https://images.nasa.gov/details/as08-14-2383",quoteUrl;
     private final Runnable next=this::load;
     private static final class Photo {String thumb,link,credit;}
@@ -69,6 +72,10 @@ public final class InspirationActivity extends Activity {
         int screen=getResources().getConfiguration().screenWidthDp;int height=Math.max(270,Math.min(430,Math.round((screen-36)*1.04f)));
         LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(height));pp.topMargin=dp(18);content.addView(photo,pp);
         status=Ui.muted(this,"正在寻找图片和短句…");status.setTextSize(12);Ui.add(content,status,10);
+        LinearLayout backgroundControls=Ui.row(this);
+        backgroundButton=Ui.button(this,"设为时间卡片背景",false,()->changeBackground(false));backgroundControls.addView(backgroundButton,new LinearLayout.LayoutParams(0,dp(48),1));
+        clearBackground=Ui.button(this,"恢复默认",false,()->changeBackground(true));LinearLayout.LayoutParams resetSize=new LinearLayout.LayoutParams(-2,dp(48));resetSize.leftMargin=dp(8);backgroundControls.addView(clearBackground,resetSize);
+        clearBackground.setVisibility(TimeBackdrop.exists(this)?View.VISIBLE:View.GONE);Ui.add(content,backgroundControls,14);
         LinearLayout words=Ui.column(this);Ui.pad(words,3,8,3,5);
         TextView mark=Ui.muted(this,"一句话");mark.setTextSize(12);words.addView(mark);
         quote=Ui.label(this,"留一点空白，给新的发现。",22,true);quote.setLineSpacing(dp(6),1.08f);Ui.add(words,quote,12);
@@ -77,6 +84,18 @@ public final class InspirationActivity extends Activity {
         play=Ui.button(this,"",false,()->{playing=!playing;updatePlay();if(playing)schedule();else main.removeCallbacks(next);});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.leftMargin=dp(9);controls.addView(play,p);Ui.add(content,controls,23);updatePlay();
         TextView attribution=Ui.muted(this,"图片来自 Wikimedia Commons，短句来自一言。进入此页时联网；点击来源可查看详情。\n网络不可用时显示离线内容。");attribution.setTextSize(12);attribution.setLineSpacing(dp(3),1f);Ui.add(content,attribution,17);
         Ui.window(this,root);
+    }
+    private void changeBackground(boolean clear){
+        if(backgroundBusy)return;
+        Bitmap bitmap=null;
+        if(!clear){if(!(picture.getDrawable() instanceof BitmapDrawable)){Toast.makeText(this,"图片暂时不可用",Toast.LENGTH_SHORT).show();return;}bitmap=((BitmapDrawable)picture.getDrawable()).getBitmap();}
+        final Bitmap chosen=bitmap;final String author=credit.getText().toString(),source=creditUrl;
+        backgroundBusy=true;backgroundButton.setEnabled(false);clearBackground.setEnabled(false);
+        backgroundWriter.execute(()->{String problem=null;try{if(clear)TimeBackdrop.clear(getApplicationContext());else TimeBackdrop.save(getApplicationContext(),chosen,author,source);}
+            catch(IOException|RuntimeException failure){problem="图片暂时无法保存，请重试";}final String error=problem;
+            main.post(()->{if(isDestroyed()||isFinishing())return;backgroundBusy=false;backgroundButton.setEnabled(true);clearBackground.setEnabled(true);
+                clearBackground.setVisibility(TimeBackdrop.exists(this)?View.VISIBLE:View.GONE);Toast.makeText(this,error==null?(clear?"已恢复默认背景":"已设为首页时间卡片背景"):error,Toast.LENGTH_SHORT).show();});
+        });
     }
     private int dp(int n){return Ui.dp(this,n);}
     private void updatePlay(){if(play!=null)play.setText(playing?"暂停播放":"继续播放");if(status!=null&&lastPhotoOk&&!photoLoading)status.setText(playing?"每 30 秒更新 · 点击图片署名查看来源":"播放已暂停 · 点击图片署名查看来源");}
@@ -141,5 +160,5 @@ public final class InspirationActivity extends Activity {
     @Override protected void onResume(){super.onResume();foreground=true;if(!loaded)load();else schedule();}
     @Override protected void onPause(){foreground=false;photoLoading=false;generation++;main.removeCallbacks(next);cancelCalls();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle state){state.putBoolean("playing",playing);super.onSaveInstanceState(state);}
-    @Override protected void onDestroy(){generation++;main.removeCallbacks(next);cancelCalls();io.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;main.removeCallbacks(next);cancelCalls();io.shutdownNow();backgroundWriter.shutdown();super.onDestroy();}
 }

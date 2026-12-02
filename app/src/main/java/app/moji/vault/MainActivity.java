@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +23,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -53,7 +55,12 @@ public final class MainActivity extends Activity {
     private boolean previewVault;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private TextView count,sources,webCaption,webCount,timeName,timeCaption,timeNumber,timeUnit;
+    private TextView count,sources,webCaption,webCount,timeName,timeCaption,timeNumber,timeUnit,timeHeading,timeCredit;
+    private ToolIcon timeIcon;
+    private ImageView timeBackground;
+    private View timeScrim;
+    private int backdropRevision;
+    private final Runnable backdropChanged=this::loadTimeBackground;
     private String noticeDestination="inbox",timeDestination="time",webDestination="web";
     private View statsCard,timeCard,webCard;
     private EditText query;
@@ -80,9 +87,9 @@ public final class MainActivity extends Activity {
         to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
-    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();refresh();scheduleDateRefresh();}
-    @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);super.onPause();}
-    @Override protected void onDestroy(){searchRevision++;refreshRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);TimeBackdrop.watch(backdropChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();loadTimeBackground();refresh();scheduleDateRefresh();}
+    @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);TimeBackdrop.unwatch(backdropChanged);super.onPause();}
+    @Override protected void onDestroy(){searchRevision++;refreshRevision++;backdropRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
         main.removeCallbacks(dateChanged);long now=System.currentTimeMillis();
         main.postDelayed(dateChanged,60_000-now%60_000+250);
@@ -121,7 +128,8 @@ public final class MainActivity extends Activity {
     private TextView small(String text,int size){TextView t=Ui.label(this,text,size,false);t.setTextColor(Ui.mutedColor(this));return t;}
     private ToolIcon glyph(String name,int color,int size){return new ToolIcon(this,name,color,size);}
     private void draw(){
-        main.removeCallbacks(lookup);searchRevision++;refreshRevision++;
+        main.removeCallbacks(lookup);searchRevision++;refreshRevision++;backdropRevision++;
+        timeBackground=null;timeScrim=null;timeIcon=null;timeHeading=null;timeCredit=null;
         count=null;sources=null;statsCard=null;timeCard=null;webCard=null;timeName=null;timeCaption=null;timeNumber=null;timeUnit=null;query=null;results=null;homeBody=null;
         webCaption=null;webCount=null;noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
         if("appearance".equals(page)){appearance();return;}
@@ -131,7 +139,7 @@ public final class MainActivity extends Activity {
         outer.addView(topBar(),lp(-1,50));
         LinearLayout body=Ui.contentScroll(this,outer);
         View scrollLayer=outer.getChildAt(outer.getChildCount()-1);
-        Ui.pad(body,17,12,17,88);
+        Ui.pad(body,17,12,17,100);
         if("home".equals(page))home(body);else if("tools".equals(page))tools(body);else settings(body);
         LinearLayout bottom=dock(scrollLayer);
         root.addView(bottom,new FrameLayout.LayoutParams(Ui.style(this)==1?-1:-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
@@ -143,6 +151,7 @@ public final class MainActivity extends Activity {
             if(bottom.getVisibility()!=desired)bottom.setVisibility(desired);
         });
         Ui.window(this,root);
+        if("home".equals(page))loadTimeBackground();
     }
     private FrameLayout topBar(){
         FrameLayout bar=new FrameLayout(this);
@@ -160,13 +169,13 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout dock(View scrollLayer){
         if(Ui.style(this)==1)return minimalDock(scrollLayer);
-        LinearLayout wrap=Ui.row(this);wrap.setGravity(Gravity.CENTER);Ui.pad(wrap,0,4,0,9);
-        int cellWidth=d(60),cellHeight=d(48),edge=d(4);
+        LinearLayout wrap=Ui.row(this);wrap.setGravity(Gravity.CENTER);Ui.pad(wrap,0,4,0,16);
+        int cellWidth=d(64),cellHeight=d(54),edge=d(4);
         FrameLayout nav=new FrameLayout(this);nav.setElevation(d(7));
-        Glass.dock(nav,scrollLayer,Ui.mix(Ui.surface(this),Ui.raised(this),.34f),33);
+        Glass.dock(nav,scrollLayer,Ui.mix(Ui.surface(this),Ui.raised(this),.27f),36);
         int selectedIndex=navIndex(page);
         View lens=new View(this);
-        lens.setBackground(Glass.surface(this,Ui.mix(Ui.tint(this),Ui.accent(this),.16f),26));
+        lens.setBackground(Glass.surface(this,Ui.mix(Ui.tint(this),Ui.accent(this),.16f),29));
         FrameLayout.LayoutParams lensParams=new FrameLayout.LayoutParams(cellWidth,cellHeight,Gravity.LEFT|Gravity.TOP);
         lensParams.leftMargin=edge;lensParams.topMargin=edge;nav.addView(lens,lensParams);
         lens.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -185,15 +194,15 @@ public final class MainActivity extends Activity {
             LinearLayout cell=Ui.column(this);cell.setGravity(Gravity.CENTER);cell.setSelected(selected);
             cell.setContentDescription(item[2]);Ui.interactive(cell,Color.TRANSPARENT,24);
             cell.setOnClickListener(v->{if(!selected)route(item[0]);});
-            cell.addView(glyph(item[1],selected?Ui.accent(this):Ui.mutedColor(this),21),lp(27,26));
-            TextView title=Ui.label(this,item[2],10,selected);title.setGravity(Gravity.CENTER);
+            cell.addView(glyph(item[1],selected?Ui.accent(this):Ui.mutedColor(this),22),lp(28,28));
+            TextView title=Ui.label(this,item[2],11,selected);title.setGravity(Gravity.CENTER);
             title.setTextColor(selected?Ui.accent(this):Ui.mutedColor(this));cell.addView(title,lp(-1,-2));
             tabs.addView(cell,new LinearLayout.LayoutParams(cellWidth,cellHeight));
         }
         wrap.addView(nav,new LinearLayout.LayoutParams(cellWidth*NAV.length+edge*2,cellHeight+edge*2));
-        ToolIcon add=glyph("plus",Ui.onAction(this),25);add.setContentDescription("快捷操作");
-        add.setBackground(Glass.control(this,Ui.action(this),30));add.setElevation(d(5));add.setFocusable(true);
-        add.setOnClickListener(v->quick(add,scrollLayer));LinearLayout.LayoutParams ap=lp(54,54);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
+        ToolIcon add=glyph("plus",Ui.onAction(this),27);add.setContentDescription("快捷操作");
+        add.setBackground(Glass.control(this,Ui.action(this),33));add.setElevation(d(6));add.setFocusable(true);
+        add.setOnClickListener(v->quick(add,scrollLayer));LinearLayout.LayoutParams ap=lp(60,60);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
     }
     private LinearLayout minimalDock(View scrollLayer){
         LinearLayout wrap=Ui.column(this);wrap.setBackgroundColor(Ui.surface(this));View rule=new View(this);rule.setBackgroundColor(Ui.line(this));wrap.addView(rule,new LinearLayout.LayoutParams(-1,d(1)));
@@ -215,10 +224,9 @@ public final class MainActivity extends Activity {
             .item("key-round","手动添加账号",()->go("add"))
             .item("globe","打开网址",()->go("address")).show();
     }
-    private void heading(LinearLayout p,String text){TextView h=Ui.label(this,text,31,true);h.setAccessibilityHeading(true);Ui.add(p,h,0);}
     private void groupLabel(LinearLayout p,String text){TextView h=Ui.label(this,text,17,true);h.setAccessibilityHeading(true);Ui.add(p,h,20);}
     private void home(LinearLayout body){
-        heading(body,"首页");searchBar(body);
+        searchBar(body);
         homeBody=Ui.column(this);Ui.add(body,homeBody,0);
         timeSummary(homeBody);
         groupLabel(homeBody,"我的组件");
@@ -228,23 +236,52 @@ public final class MainActivity extends Activity {
         item(list,"history","查找历史密码","按服务、时间或密码线索查找",()->go("history"));
     }
     private void timeSummary(LinearLayout parent){
+        FrameLayout frame=new FrameLayout(this){
+            @Override protected void onMeasure(int widthSpec,int heightSpec){
+                super.onMeasure(widthSpec,heightSpec);
+                if(getChildCount()!=3)return;
+                int width=getMeasuredWidth(),height=getChildAt(2).getMeasuredHeight();setMeasuredDimension(width,height);
+                int exactWidth=View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),exactHeight=View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY);
+                getChildAt(0).measure(exactWidth,exactHeight);getChildAt(1).measure(exactWidth,exactHeight);
+            }
+        };frame.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),Ui.action(this),.12f),23));frame.setClipToOutline(true);
+        timeBackground=new ImageView(this);timeBackground.setScaleType(ImageView.ScaleType.CENTER_CROP);timeBackground.setVisibility(View.GONE);timeBackground.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(timeBackground,new FrameLayout.LayoutParams(-1,-1));
+        timeScrim=new View(this);timeScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xae000000,0x99000000,0xc0000000}));timeScrim.setVisibility(View.GONE);timeScrim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(timeScrim,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout card=Ui.column(this);timeCard=card;Ui.pad(card,18,16,18,17);
-        Ui.interactive(card,Ui.mix(Ui.surface(this),Ui.action(this),.12f),23);card.setOnClickListener(v->go(timeDestination));
-        LinearLayout top=Ui.row(this);top.addView(glyph("clock",Ui.accent(this),17),lp(21,22));
-        TextView label=Ui.label(this,"时间记录",13,true);Ui.pad(label,5,0,0,0);top.addView(label,weight());
-        top.addView(glyph("forward",Ui.mutedColor(this),15),lp(20,22));card.addView(top);
+        Ui.interactive(card,Color.TRANSPARENT,23);card.setOnClickListener(v->go(timeDestination));
+        LinearLayout top=Ui.row(this);timeIcon=glyph("clock",Ui.accent(this),17);top.addView(timeIcon,lp(21,22));
+        timeHeading=Ui.label(this,"时间记录",13,true);Ui.pad(timeHeading,5,0,0,0);top.addView(timeHeading,weight());card.addView(top);
         LinearLayout content=Ui.row(this);content.setBaselineAligned(false);LinearLayout words=Ui.column(this);
         timeName=Ui.label(this,"记录一个重要的日子",18,true);timeName.setMaxLines(2);timeName.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(timeName);
         timeCaption=small("会员到期、纪念日，或任何期待",12);timeCaption.setMaxLines(2);Ui.add(words,timeCaption,6);content.addView(words,weight());
         LinearLayout numbers=Ui.column(this);numbers.setGravity(Gravity.RIGHT);timeNumber=Ui.label(this,"",40,true);timeNumber.setTextColor(Ui.accent(this));numbers.addView(timeNumber);
         timeUnit=small("",11);timeUnit.setGravity(Gravity.RIGHT);numbers.addView(timeUnit);content.addView(numbers);
-        Ui.add(card,content,16);Ui.add(parent,card,14);
+        Ui.add(card,content,16);
+        timeCredit=Ui.label(this,"",11,false);timeCredit.setTextColor(0xffe7e7e7);timeCredit.setSingleLine();timeCredit.setEllipsize(android.text.TextUtils.TruncateAt.END);timeCredit.setVisibility(View.GONE);
+        timeCredit.setFocusable(true);Ui.add(card,timeCredit,10);
+        frame.addView(card,new FrameLayout.LayoutParams(-1,-2));Ui.add(parent,frame,14);
+    }
+    private void loadTimeBackground(){
+        if(timeCard==null||timeBackground==null||io.isShutdown())return;
+        int ticket=++backdropRevision;View target=timeCard;
+        io.execute(()->{TimeBackdrop.Picture picture=TimeBackdrop.load(this);
+            runOnUiThread(()->{
+                if(isDestroyed()||ticket!=backdropRevision||target!=timeCard||timeBackground==null){if(picture!=null)picture.bitmap.recycle();return;}
+                boolean present=picture!=null;timeBackground.setVisibility(present?View.VISIBLE:View.GONE);timeScrim.setVisibility(present?View.VISIBLE:View.GONE);
+                timeIcon.tint(present?Color.WHITE:Ui.accent(this));timeHeading.setTextColor(present?Color.WHITE:Ui.fg(this));
+                timeName.setTextColor(present?Color.WHITE:Ui.fg(this));timeCaption.setTextColor(present?0xffe3e3e3:Ui.mutedColor(this));
+                timeNumber.setTextColor(present?Color.WHITE:Ui.accent(this));timeUnit.setTextColor(present?0xffe3e3e3:Ui.mutedColor(this));
+                if(present){timeBackground.setImageBitmap(picture.bitmap);timeCredit.setText(picture.credit);timeCredit.setContentDescription("图片来源："+picture.credit);timeCredit.setOnClickListener(v->startActivity(KnowledgeActivity.readerIntent(this,picture.source)));timeCredit.setVisibility(View.VISIBLE);}
+                else{timeBackground.setImageDrawable(null);timeCredit.setOnClickListener(null);timeCredit.setVisibility(View.GONE);}
+            });});
     }
     private LinearLayout widget(String icon,String title){
         LinearLayout card=Ui.column(this);Ui.pad(card,15,15,15,15);Ui.interactive(card,Ui.surface(this),21);
         LinearLayout header=Ui.row(this);header.addView(glyph(icon,Ui.accent(this),17),lp(20,22));
         TextView label=Ui.label(this,title,13,true);Ui.pad(label,6,0,0,0);header.addView(label,weight());
-        header.addView(glyph("forward",Ui.mutedColor(this),13),lp(17,22));card.addView(header);return card;
+        card.addView(header);return card;
     }
     private TextView widgetValue(LinearLayout parent,String unit){
         LinearLayout line=Ui.row(this);line.setGravity(Gravity.BOTTOM);TextView value=Ui.label(this,"—",30,true);line.addView(value);
@@ -264,7 +301,6 @@ public final class MainActivity extends Activity {
         ToolIcon icon=glyph(name,color,iconSize);if(Ui.style(this)!=1)icon.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),color,.13f),size/3));row.addView(icon,lp(size,size));
     }
     private void tools(LinearLayout body){
-        heading(body,"工具");
         for(int rowIndex=0;rowIndex<3;rowIndex++){
             LinearLayout pair=Ui.row(this);pair.setBaselineAligned(false);
             for(int j=0;j<2;j++){
@@ -284,10 +320,10 @@ public final class MainActivity extends Activity {
         row.setMinimumHeight(d(61));row.setOnClickListener(v->act.run());
         ToolIcon icon=glyph(name,Ui.fg(this),18);if(Ui.style(this)!=1)icon.setBackground(Ui.shape(this,Ui.raised(this),12));row.addView(icon,lp(35,35));
         LinearLayout words=Ui.column(this);Ui.pad(words,11,0,5,0);words.addView(Ui.label(this,title,15,true));
-        if(!sub.isEmpty())Ui.add(words,small(sub,12),3);row.addView(words,weight());row.addView(glyph("forward",Ui.mutedColor(this),13),lp(19,27));list.addView(row);
+        if(!sub.isEmpty())Ui.add(words,small(sub,12),3);row.addView(words,weight());if(!"home".equals(page))row.addView(glyph("forward",Ui.mutedColor(this),13),lp(19,27));list.addView(row);
     }
     private void settings(LinearLayout body){
-        heading(body,"设置");groupLabel(body,"外观与配置");LinearLayout appearance=group(body);
+        groupLabel(body,"外观与配置");LinearLayout appearance=group(body);
         item(appearance,"palette","主题外观",Ui.STYLES[lastStyle]+" · "+Ui.THEMES[lastTheme],()->go("palette"));item(appearance,"config","配置中心","规则文件与 AI 规范",()->go("config"));
         groupLabel(body,"密码库");LinearLayout vault=group(body);
         item(vault,"shield","进入密码库时验证","选择直接进入或使用主密码",()->go("shield"));
@@ -382,7 +418,7 @@ public final class MainActivity extends Activity {
             try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);List<NotesStore.Row> notes=NotesStore.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
                 if(ticket!=searchRevision||results==null||isDestroyed())return;
                 for(NotesStore.Row r:notes)item(results,"book-open-text",r.title,"笔记 · "+r.folder,()->{hideKeyboard();startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_OPEN_KIND,"note").putExtra(KnowledgeActivity.EXTRA_OPEN_ID,r.id));});
-                for(Bookmarks.Row r:found)item(results,"globe",r.title,"网页 · "+r.folder,()->{hideKeyboard();startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_OPEN_KIND,"web").putExtra(KnowledgeActivity.EXTRA_OPEN_ID,r.id));});
+                for(Bookmarks.Row r:found)item(results,"globe",r.title,"网页 · "+r.folder,()->{hideKeyboard();startActivity(KnowledgeActivity.readerIntent(this,r.url));});
             });}catch(RuntimeException ignored){}
         });
     }

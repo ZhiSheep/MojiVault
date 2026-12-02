@@ -98,6 +98,7 @@ final class ToolIcon extends View {
             default: return R.drawable.lucide_circle_help;
         }
     }
+    void tint(int color){if(icon!=null){icon.setTint(color);invalidate();}}
     @Override protected void onDraw(Canvas canvas){
         super.onDraw(canvas);
         if(icon==null)return;

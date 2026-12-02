@@ -3,6 +3,7 @@ package app.moji.vault;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,11 +13,13 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -26,6 +29,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,10 +49,13 @@ public final class KnowledgeActivity extends Activity {
     private int page=LIST,filter=0,limit=BATCH,generation=0;
     private String query="",folder="",kind="note",revision="";
     private long id;
-    private boolean busy,external,readerLaunched;
+    private boolean busy,external,readerLaunched,edgeTracking,edgeConsumed,edgeRight;
+    private float edgeStartX,edgeStartY;
     private String[] initial;
     private EditText title,url,body,folderField,tags,searchField;
-    private LinearLayout root,bar,content,results,filters;
+    private FrameLayout root;
+    private LinearLayout bar,content,results,filters;
+    private View scrollLayer;
     private TextView error;
     private View save;
     private static final class Item {
@@ -68,33 +80,48 @@ public final class KnowledgeActivity extends Activity {
     private int dp(int value){return Ui.dp(this,value);}
     private void begin(int mode,String heading,Runnable back){
         main.removeCallbacks(search);generation++;page=mode;results=null;filters=null;
-        root=Ui.column(this);bar=Ui.row(this);Ui.pad(bar,14,6,16,6);bar.setMinimumHeight(dp(60));
-        ToolIcon arrow=action("back","返回",back);bar.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView label=Ui.label(this,heading,22,true);label.setAccessibilityHeading(true);Ui.pad(label,12,0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(bar);content=Ui.contentScroll(this,root);Ui.window(this,root);content.requestFocus();
+        root=new FrameLayout(this);LinearLayout screen=Ui.column(this);root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
+        bar=Ui.row(this);Ui.pad(bar,18,6,18,6);bar.setMinimumHeight(dp(60));
+        if(mode!=LIST){ToolIcon arrow=action("back","返回",back);bar.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));}
+        TextView label=Ui.label(this,heading,mode==LIST?25:22,true);label.setAccessibilityHeading(true);Ui.pad(label,mode==LIST?0:12,0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        screen.addView(bar);content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root);content.requestFocus();
     }
     private ToolIcon action(String glyph,String description,Runnable click){
         ToolIcon icon=new ToolIcon(this,glyph,Ui.fg(this),19);icon.setContentDescription(description);icon.setBackground(Glass.control(this,Ui.surface(this),24));icon.setFocusable(true);icon.setOnClickListener(v->click.run());return icon;
     }
     private void list(){
-        hideKeyboard();begin(LIST,"知识库",this::finish);
-        ToolIcon plus=action("plus","新建",()->{});bar.addView(plus,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        plus.setOnClickListener(v->new GlassMenu(this,plus,root).title("添加到知识库")
+        hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
+        if(filter!=0){TextView selected=Ui.muted(this,filter==1?"仅笔记":"仅网页");selected.setTextSize(12);Ui.pad(selected,0,0,8,0);bar.addView(selected);}
+        ToolIcon scope=action("settings",filter==0?"筛选记录":filter==1?"筛选记录，当前仅笔记":"筛选记录，当前仅网页",()->{});bar.addView(scope,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        scope.setOnClickListener(v->new GlassMenu(this,scope,scrollLayer).title("内容范围")
+            .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
+            .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
+            .item(filter==2?"check":"globe","仅网页",()->setFilter(2)).show());
+        searchField=Ui.field(this,"搜索标题、内容或标签");searchField.setContentDescription("搜索知识库");searchField.setSingleLine(true);searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);searchField.setText(query);
+        Ui.add(content,WebViews.field(this,searchField,R.drawable.web_search,null),2);
+        searchField.addTextChangedListener(watch(()->{query=searchField.getText().toString();limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);}));
+        searchField.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){hideKeyboard();refresh();return true;}return false;});
+        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);filters=Ui.row(this);strip.addView(filters);Ui.add(content,strip,13);
+        results=Ui.column(this);Ui.add(content,results,8);
+        TextView local=Ui.muted(this,"仅本机保存 · 不含在密码库备份中");local.setTextSize(12);Ui.add(content,local,24);
+        floatingAdd();refresh();
+    }
+    private void setFilter(int next){if(filter==next)return;filter=next;limit=BATCH;list();}
+    private void floatingAdd(){
+        FrameLayout plus=new FrameLayout(this);plus.setContentDescription("新建记录");plus.setFocusable(true);plus.setElevation(dp(10));
+        if(Ui.style(this)==1)Ui.interactive(plus,Ui.action(this),23);else Glass.dock(plus,scrollLayer,Ui.action(this),31);
+        ToolIcon glyph=new ToolIcon(this,"plus",Ui.onAction(this),27);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);plus.addView(glyph,new FrameLayout.LayoutParams(dp(34),dp(34),Gravity.CENTER));
+        FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(dp(60),dp(60),Gravity.END|Gravity.BOTTOM);position.rightMargin=dp(18);position.bottomMargin=dp(18);root.addView(plus,position);
+        plus.setOnClickListener(v->new GlassMenu(this,plus,scrollLayer).title("新建")
             .item("pen-tool","写笔记",()->edit("note",0,"",new String[]{"","","",folder,""}))
             .item("globe","保存网页",()->edit("web",0,"",new String[]{"","","",folder,""}))
             .item("arrow","打开网页",()->startActivity(new Intent(this,WebActivity.class).putExtra("startAction","address"))).show());
-        TextView intro=Ui.muted(this,"把想法和网页，留在同一个地方。");intro.setTextSize(14);Ui.add(content,intro,2);
-        searchField=Ui.field(this,"搜索笔记、网页与标签");searchField.setContentDescription("搜索知识库");searchField.setSingleLine(true);searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);searchField.setText(query);
-        Ui.add(content,WebViews.field(this,searchField,R.drawable.web_search,null),17);
-        searchField.addTextChangedListener(watch(()->{query=searchField.getText().toString();limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);}));
-        searchField.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){hideKeyboard();refresh();return true;}return false;});
-        LinearLayout tabs=Ui.row(this);String[] labels={"全部","笔记","网页"};
-        for(int i=0;i<labels.length;i++){final int index=i;TextView tab=Ui.label(this,labels[i],14,filter==i);tab.setGravity(Gravity.CENTER);Ui.pad(tab,15,9,15,9);tab.setTextColor(filter==i?Ui.onAction(this):Ui.mutedColor(this));Ui.interactive(tab,filter==i?Ui.action(this):Color.TRANSPARENT,18);tab.setSelected(filter==i);
-            tab.setOnClickListener(v->{filter=index;limit=BATCH;list();});tabs.addView(tab);}
-        Ui.add(content,tabs,16);
-        HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);filters=Ui.row(this);strip.addView(filters);Ui.add(content,strip,8);
-        results=Ui.column(this);Ui.add(content,results,8);
-        TextView local=Ui.muted(this,"记录仅保存在本机，暂未包含在密码库备份中。");local.setTextSize(12);Ui.add(content,local,24);refresh();
+        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            android.view.WindowInsets in=root.getRootWindowInsets();boolean keyboard=in!=null&&in.isVisible(android.view.WindowInsets.Type.ime());
+            int visibility=keyboard?View.GONE:View.VISIBLE;if(plus.getVisibility()!=visibility)plus.setVisibility(visibility);
+            int margin=dp(18)+Math.max(0,(r-l-dp(820))/2);FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)plus.getLayoutParams();
+            if(p.rightMargin!=margin){p.rightMargin=margin;plus.setLayoutParams(p);}
+        });
     }
     private TextWatcher watch(Runnable action){return new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){action.run();}public void afterTextChanged(Editable e){}};}
     private void refresh(){
@@ -115,31 +142,50 @@ public final class KnowledgeActivity extends Activity {
     }
     private void renderFolders(List<String> names){
         filters.removeAllViews();if(names.isEmpty())return;names.add(0,"");
-        for(String name:names){boolean selected=name.equals(folder);TextView chip=Ui.label(this,name.isEmpty()?"所有文件夹":name,13,selected);Ui.pad(chip,11,7,11,7);chip.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));Ui.interactive(chip,selected?Ui.raised(this):Color.TRANSPARENT,16);chip.setOnClickListener(v->{folder=name;limit=BATCH;refresh();});filters.addView(chip);}
+        for(String name:names){boolean selected=name.equals(folder);TextView chip=Ui.label(this,name.isEmpty()?"全部":name,13,selected);Ui.pad(chip,11,7,11,7);chip.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));Ui.interactive(chip,selected?Ui.raised(this):Color.TRANSPARENT,16);chip.setOnClickListener(v->{folder=name;limit=BATCH;refresh();});filters.addView(chip);}
     }
     private void renderItems(List<Item> items,boolean more){
         results.removeAllViews();
         if(items.isEmpty()){
             boolean filtered=!query.trim().isEmpty()||!folder.isEmpty()||filter!=0;
-            LinearLayout empty=Ui.column(this);Ui.pad(empty,7,30,7,10);
-            TextView title=Ui.label(this,filtered?"没有找到记录":"写下第一条记录",19,true);Ui.add(empty,title,0);
-            TextView message=Ui.muted(this,filtered?"试试其他关键词或文件夹。":"添加笔记，或把值得回看的网页和想法放在一起。");message.setLineSpacing(dp(3),1f);Ui.add(empty,message,9);
-            if(!filtered)Ui.add(empty,Ui.button(this,"写一篇笔记",true,()->edit("note",0,"",new String[]{"","","",folder,""})),20);
+            LinearLayout empty=Ui.column(this);Ui.pad(empty,4,32,4,10);
+            TextView title=Ui.label(this,filtered?"没有找到记录":"还没有记录",18,true);Ui.add(empty,title,0);
+            TextView message=Ui.muted(this,filtered?"试试其他关键词或文件夹。":"点击右下角的新建按钮，写笔记或保存网页。");message.setLineSpacing(dp(3),1f);Ui.add(empty,message,9);
             Ui.add(results,empty,0);return;
         }
-        TextView heading=Ui.muted(this,"最近更新");heading.setTextSize(13);Ui.add(results,heading,2);
-        for(Item item:items){
-            LinearLayout card=Ui.column(this);Ui.pad(card,17,15,17,15);Ui.interactive(card,Ui.surface(this),20);card.setFocusable(true);
-            LinearLayout top=Ui.row(this);ToolIcon icon=new ToolIcon(this,item.kind.equals("note")?"book-open-text":"globe",Ui.mutedColor(this),17);top.addView(icon,new LinearLayout.LayoutParams(dp(23),dp(23)));
-            TextView meta=Ui.muted(this,(item.kind.equals("note")?"笔记":"网页")+"  ·  "+item.folder);meta.setSingleLine();meta.setEllipsize(TextUtils.TruncateAt.END);Ui.pad(meta,6,0,0,0);top.addView(meta,new LinearLayout.LayoutParams(0,-2,1));
-            TextView when=Ui.muted(this,DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified));when.setTextSize(12);top.addView(when);card.addView(top);
-            TextView title=Ui.label(this,item.title,18,true);title.setMaxLines(2);title.setEllipsize(TextUtils.TruncateAt.END);Ui.add(card,title,11);
-            String preview=item.body.trim().isEmpty()?(item.kind.equals("web")?item.url:"暂无正文"):item.body.trim();
-            TextView desc=Ui.muted(this,preview);desc.setMaxLines(2);desc.setEllipsize(TextUtils.TruncateAt.END);desc.setLineSpacing(dp(2),1f);Ui.add(card,desc,6);
-            if(!item.tags.trim().isEmpty()){TextView tag=Ui.muted(this,"# "+item.tags);tag.setTextSize(12);tag.setMaxLines(1);tag.setEllipsize(TextUtils.TruncateAt.END);Ui.add(card,tag,10);}
-            card.setContentDescription(item.title+"，"+(item.kind.equals("note")?"笔记":"网页")+"，"+preview);card.setOnClickListener(v->detail(item.kind,item.id));Ui.add(results,card,10);
+        Map<String,List<Item>> groups=new LinkedHashMap<>();
+        for(Item item:items)groups.computeIfAbsent(dayGroup(item.modified),key->new ArrayList<>()).add(item);
+        for(Map.Entry<String,List<Item>> group:groups.entrySet()){
+            TextView label=Ui.label(this,group.getKey(),13,true);label.setTextColor(Ui.mutedColor(this));label.setAccessibilityHeading(true);Ui.add(results,label,14);
+            LinearLayout block=Ui.column(this);block.setBackground(Ui.shape(this,Ui.surface(this),20));Ui.pad(block,6,4,6,4);
+            int index=0;for(Item item:group.getValue()){
+                if(index++>0){View rule=new View(this);rule.setBackgroundColor(Ui.line(this));LinearLayout.LayoutParams line=new LinearLayout.LayoutParams(-1,dp(1));line.leftMargin=dp(42);line.rightMargin=dp(10);block.addView(rule,line);}
+                addEntry(block,item);
+            }
+            Ui.add(results,block,8);
         }
         if(more)Ui.add(results,Ui.button(this,"显示更多",false,()->{limit+=BATCH;refresh();}),12);
+    }
+    private String dayGroup(long timestamp){
+        LocalDate date=Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate();long days=ChronoUnit.DAYS.between(date,LocalDate.now());
+        if(days<=0)return "今天";if(days==1)return "昨天";if(days<=7)return "近 7 天";if(days<=30)return "近 30 天";return "更早";
+    }
+    private void addEntry(LinearLayout block,Item item){
+        boolean web=item.kind.equals("web");LinearLayout line=Ui.row(this);
+        LinearLayout hit=Ui.row(this);Ui.pad(hit,10,12,2,12);Ui.interactive(hit,Color.TRANSPARENT,15);
+        ToolIcon symbol=new ToolIcon(this,web?"globe":"book-open-text",Ui.mutedColor(this),17);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        line.setBaselineAligned(false);hit.addView(symbol,new LinearLayout.LayoutParams(dp(26),dp(28)));
+        LinearLayout words=Ui.column(this);Ui.pad(words,7,0,0,0);TextView heading=Ui.label(this,item.title,16,true);heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);words.addView(heading);
+        String preview=item.body.trim().isEmpty()?(web?item.url:"暂无正文"):item.body.trim();TextView detail=Ui.muted(this,preview);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);detail.setLineSpacing(dp(2),1f);Ui.add(words,detail,5);
+        String meta=DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
+        TextView foot=Ui.muted(this,meta);foot.setTextSize(12);foot.setSingleLine();foot.setEllipsize(TextUtils.TruncateAt.END);Ui.add(words,foot,8);
+        hit.addView(words,new LinearLayout.LayoutParams(0,-2,1));hit.setContentDescription(item.title+"，"+(web?"网页，点击打开":"笔记，点击查看")+"，"+preview);
+        hit.setOnClickListener(v->{if(web)open(item.url);else detail(item.kind,item.id);});line.addView(hit,new LinearLayout.LayoutParams(0,-2,1));
+        ToolIcon options=new ToolIcon(this,"ellipsis",Ui.mutedColor(this),20);Ui.interactive(options,Color.TRANSPARENT,15);options.setContentDescription("更多操作："+item.title);
+        options.setOnClickListener(v->new GlassMenu(this,options,scrollLayer).title("记录操作")
+            .item("book-open-text",web?"查看网页笔记":"查看笔记",()->detail(item.kind,item.id))
+            .item("pen-tool","编辑记录",()->edit(item.kind,item.id,item.revision,formOf(item))).show());
+        line.addView(options,new LinearLayout.LayoutParams(dp(44),dp(48)));block.addView(line,new LinearLayout.LayoutParams(-1,-2));
     }
     private void loadByUrl(String link){
         begin(DETAIL,"知识库",this::finish);Ui.add(content,Ui.muted(this,"正在读取…"),12);int ticket=generation;
@@ -162,23 +208,38 @@ public final class KnowledgeActivity extends Activity {
         if(!item.body.trim().isEmpty()){TextView text=Ui.label(this,item.body,16,false);text.setTextIsSelectable(true);text.setLineSpacing(dp(5),1.05f);Ui.add(content,text,25);}
         else if(item.kind.equals("note"))Ui.add(content,Ui.muted(this,"暂无正文"),25);
     }
-    private void open(String link){readerLaunched=true;startActivity(new Intent(this,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,link).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this)).putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(this),Ui.fg(this),Ui.mutedColor(this),Ui.accent(this)}).putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(this)));}
+    static Intent readerIntent(Activity owner,String link){return new Intent(owner,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,link).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(owner)).putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(owner),Ui.fg(owner),Ui.mutedColor(owner),Ui.accent(owner)}).putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(owner));}
+    private void open(String link){readerLaunched=true;hideKeyboard();startActivity(readerIntent(this,link));}
     private String[] formOf(Item item){return new String[]{item.title,item.url,item.body,item.folder,item.tags};}
     private void edit(String itemKind,long itemId,String rev,String[] values){
         hideKeyboard();kind=itemKind;id=itemId;revision=rev;initial=values.clone();boolean isWeb=itemKind.equals("web");
         begin(EDIT,itemId==0?(isWeb?"保存网页":"新建笔记"):(isWeb?"编辑网页记录":"编辑笔记"),this::onBackPressed);
         save=Ui.button(this,"保存",true,this::save);bar.addView(save);
-        title=field("标题",isWeb?"留空时使用网站域名":"给这篇笔记起个名字",values[0],160,false);
-        if(isWeb){url=field("网址","https://",values[1],8192,false);url.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);}else url=null;
-        body=field(isWeb?"笔记":"正文","写下想保留的内容",values[2],isWeb?14000:50000,true);
-        folderField=field("文件夹",isWeb?"常用网页":"未分类",values[3],80,false);tags=field("标签","用逗号分隔",values[4],240,false);
+        title=editorInput("标题",isWeb?"网页标题":"标题",values[0],160,false);title.setTextSize(25);title.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));title.setMinHeight(dp(54));Ui.add(content,title,6);
+        if(isWeb){
+            LinearLayout address=Ui.row(this);address.setBackground(Ui.shape(this,Ui.surface(this),15));Ui.pad(address,12,0,12,0);
+            ToolIcon globe=new ToolIcon(this,"globe",Ui.mutedColor(this),18);globe.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);address.addView(globe,new LinearLayout.LayoutParams(dp(25),dp(40)));
+            url=editorInput("网址","粘贴网页地址",values[1],8192,false);url.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);Ui.pad(url,8,5,0,5);address.addView(url,new LinearLayout.LayoutParams(0,dp(50),1));Ui.add(content,address,8);
+        }else url=null;
+        body=editorInput(isWeb?"笔记":"正文",isWeb?"写下关于这个网页的想法…":"开始记录…",values[2],isWeb?14000:50000,true);body.setMinHeight(dp(isWeb?155:220));Ui.add(content,body,isWeb?17:12);
+        TextView organize=Ui.label(this,"整理",13,true);organize.setTextColor(Ui.mutedColor(this));Ui.add(content,organize,17);
+        LinearLayout metadata=Ui.column(this);metadata.setBackground(Ui.shape(this,Ui.surface(this),18));Ui.pad(metadata,14,2,14,2);
+        folderField=metadataField(metadata,"文件夹",isWeb?"常用网页":"未分类",values[3],80);
+        View separator=new View(this);separator.setBackgroundColor(Ui.line(this));metadata.addView(separator,new LinearLayout.LayoutParams(-1,dp(1)));
+        tags=metadataField(metadata,"标签","用逗号分隔",values[4],240);Ui.add(content,metadata,8);
         error=Ui.muted(this,"");error.setVisibility(View.GONE);error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);Ui.add(content,error,10);
         if(itemId!=0)Ui.add(content,Ui.button(this,"删除记录",false,()->GlassDialogs.show(GlassDialogs.builder(this).setTitle("删除这条记录？").setMessage("这条记录及其中的笔记将从此设备移除。")
             .setNegativeButton("取消",null).setPositiveButton("删除",(dialog,which)->persist(true)))),20);
     }
-    private EditText field(String name,String hint,String value,int max,boolean multi){
-        TextView label=Ui.label(this,name,14,true);Ui.add(content,label,16);EditText input=Ui.field(this,hint);input.setId(View.generateViewId());label.setLabelFor(input.getId());input.setContentDescription(name);input.setSingleLine(!multi);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
-        if(multi){input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);input.setMinLines(6);input.setMaxLines(16);input.setGravity(Gravity.TOP|Gravity.START);}input.setText(value);Ui.add(content,input,7);return input;
+    private EditText editorInput(String name,String hint,String value,int max,boolean multi){
+        EditText input=Ui.field(this,hint);input.setContentDescription(name);input.setBackgroundColor(Color.TRANSPARENT);Ui.pad(input,0,8,0,8);input.setSingleLine(!multi);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});
+        if(multi){input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);input.setMinLines(6);input.setMaxLines(24);input.setGravity(Gravity.TOP|Gravity.START);input.setTextSize(16);input.setLineSpacing(dp(4),1f);}
+        input.setText(value);return input;
+    }
+    private EditText metadataField(LinearLayout container,String name,String hint,String value,int max){
+        LinearLayout row=Ui.row(this);TextView label=Ui.label(this,name,14,true);row.addView(label,new LinearLayout.LayoutParams(dp(72),-2));
+        EditText input=editorInput(name,hint,value,max,false);input.setTextSize(14);input.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);row.addView(input,new LinearLayout.LayoutParams(0,dp(51),1));container.addView(row);return input;
     }
     private String[] form(){return new String[]{title.getText().toString(),url==null?"":url.getText().toString(),body.getText().toString(),folderField.getText().toString(),tags.getText().toString()};}
     private void save(){if(kind.equals("web")&&WebAddress.input(url.getText().toString())==null){url.setError("请输入有效的网页地址");url.requestFocus();return;}persist(false);}
@@ -192,13 +253,29 @@ public final class KnowledgeActivity extends Activity {
                 Toast.makeText(this,delete?"已删除":"已保存",Toast.LENGTH_SHORT).show();if(external&&getIntent().hasExtra(EXTRA_EDIT_URL)){finish();return;}if(!delete&&entry!=0)detail(type,entry);else if(external)finish();else list();});});
     }
     private void leaveEditor(){hideKeyboard();if(external&&getIntent().hasExtra(EXTRA_EDIT_URL))finish();else if(id!=0)detail(kind,id);else list();}
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        int action=event.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            edgeConsumed=false;edgeStartX=event.getX();edgeStartY=event.getY();
+            int width=getWindow().getDecorView().getWidth();edgeRight=width>0&&edgeStartX>=width-dp(20);
+            edgeTracking=page==LIST&&(edgeStartX<=dp(20)||edgeRight);
+        }else if(edgeConsumed){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)edgeConsumed=false;return true;}
+        else if(edgeTracking&&action==MotionEvent.ACTION_MOVE){
+            float dx=event.getX()-edgeStartX,dy=event.getY()-edgeStartY,distance=edgeRight?-dx:dx;
+            if(Math.abs(dy)>dp(48)||distance< -dp(12))edgeTracking=false;
+            else if(distance>dp(88)&&distance>Math.abs(dy)*2){
+                edgeTracking=false;edgeConsumed=true;MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();onBackPressed();return true;
+            }
+        }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)edgeTracking=false;
+        return super.dispatchTouchEvent(event);
+    }
     @Override public void onBackPressed(){
         if(GlassMenu.dismiss(this)||busy)return;
         if(page==EDIT){if(!Arrays.equals(initial,form()))GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->leaveEditor()));else leaveEditor();}
         else if(page==DETAIL){hideKeyboard();if(external)finish();else list();}else{hideKeyboard();super.onBackPressed();}
     }
     private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}}
-    @Override protected void onResume(){super.onResume();if(page==LIST&&results!=null)refresh();else if(readerLaunched&&page==DETAIL&&id!=0){readerLaunched=false;detail(kind,id);}}
+    @Override protected void onResume(){super.onResume();boolean returned=readerLaunched;readerLaunched=false;if(page==LIST&&results!=null)refresh();else if(returned&&page==DETAIL&&id!=0)detail(kind,id);}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("query",query);out.putString("folder",folder);out.putInt("filter",filter);out.putInt("limit",limit);out.putInt("page",page);out.putBoolean("external",external);out.putString("kind",kind);out.putLong("id",id);out.putString("revision",revision);if(page==EDIT&&title!=null){out.putStringArray("form",form());out.putStringArray("initial",initial);}}
     @Override protected void onDestroy(){generation++;main.removeCallbacks(search);io.shutdown();super.onDestroy();}
 }
