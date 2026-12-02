@@ -163,7 +163,7 @@ public final class KnowledgeActivity extends MojiActivity {
         ToolIcon symbol=new ToolIcon(this,web?"globe":"book-open-text",Ui.mutedColor(this),17);symbol.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         line.setBaselineAligned(false);hit.addView(symbol,new LinearLayout.LayoutParams(dp(26),dp(28)));
         LinearLayout words=Ui.column(this);Ui.pad(words,7,0,0,0);TextView heading=Ui.label(this,item.title,16,true);heading.setMaxLines(2);heading.setEllipsize(TextUtils.TruncateAt.END);words.addView(heading);
-        String preview=item.body.trim().isEmpty()?(web?item.url:"暂无正文"):item.body.trim();TextView detail=Ui.muted(this,preview);detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);detail.setLineSpacing(dp(2),1f);Ui.add(words,detail,5);
+        String preview=item.body.trim().isEmpty()?(web?item.url:"暂无正文"):item.body.trim();TextView detail=Ui.muted(this,preview);if(web)detail.setSingleLine(true);else detail.setMaxLines(2);detail.setEllipsize(TextUtils.TruncateAt.END);detail.setLineSpacing(dp(2),1f);Ui.add(words,detail,5);
         String meta=DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
         TextView foot=Ui.muted(this,meta);foot.setTextSize(12);foot.setSingleLine();foot.setEllipsize(TextUtils.TruncateAt.END);Ui.add(words,foot,8);
         hit.addView(words,new LinearLayout.LayoutParams(0,-2,1));hit.setContentDescription(item.title+"，"+(web?"网页，点击打开":"笔记，点击查看")+"，"+preview);
@@ -201,7 +201,7 @@ public final class KnowledgeActivity extends MojiActivity {
     private void edit(String itemKind,long itemId,String rev,String[] values){
         hideKeyboard();kind=itemKind;id=itemId;revision=rev;initial=values.clone();boolean isWeb=itemKind.equals("web");
         begin(EDIT,itemId==0?(isWeb?"保存网页":"新建笔记"):(isWeb?"编辑网页记录":"编辑笔记"),this::onBackPressed);
-        save=Ui.button(this,"保存",true,this::save);bar.addView(save);
+        save=Ui.button(this,"保存",true,this::save);
         title=editorInput("标题",isWeb?"网页标题":"标题",values[0],160,false);title.setTextSize(25);title.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));title.setMinHeight(dp(54));Ui.add(content,title,6);
         if(isWeb){
             LinearLayout address=Ui.row(this);address.setBackground(Ui.shape(this,Ui.surface(this),15));Ui.pad(address,12,0,12,0);
@@ -217,6 +217,7 @@ public final class KnowledgeActivity extends MojiActivity {
         error=Ui.muted(this,"");error.setVisibility(View.GONE);error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);Ui.add(content,error,10);
         if(itemId!=0)Ui.add(content,Ui.button(this,"删除记录",false,()->GlassDialogs.show(GlassDialogs.builder(this).setTitle("删除这条记录？").setMessage("这条记录及其中的笔记将从此设备移除。")
             .setNegativeButton("取消",null).setPositiveButton("删除",(dialog,which)->persist(true)))),20);
+        Ui.add(content,save,itemId!=0?10:20);
     }
     private EditText editorInput(String name,String hint,String value,int max,boolean multi){
         EditText input=Ui.field(this,hint);input.setContentDescription(name);input.setBackgroundColor(Color.TRANSPARENT);Ui.pad(input,0,8,0,8);input.setSingleLine(!multi);
