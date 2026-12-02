@@ -180,6 +180,7 @@ public final class WebActivity extends Activity {
         Intent reader=new Intent(this,ReaderActivity.class)
                 .putExtra(ReaderActivity.EXTRA_URL,url).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this))
                 .putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(this),Ui.fg(this),Ui.mutedColor(this),Ui.accent(this)})
+                .putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(this))
                 .putExtra(ReaderActivity.EXTRA_SAVED,savedInReader);
         startActivity(reader);
     }

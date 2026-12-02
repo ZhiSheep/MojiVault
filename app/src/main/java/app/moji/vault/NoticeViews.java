@@ -64,7 +64,7 @@ final class NoticeViews {
     }
     View badge(String glyph,int size){
         ToolIcon icon=new ToolIcon(c,glyph,Ui.accent(c),size<37?18:23);
-        icon.setBackground(Ui.shape(c,Ui.raised(c),size/3));return icon;
+        if(Ui.style(c)!=1)icon.setBackground(Ui.shape(c,Ui.raised(c),size/3));return icon;
     }
     View appIcon(String pkg,int size){
         FrameLayout wrap=new FrameLayout(c);

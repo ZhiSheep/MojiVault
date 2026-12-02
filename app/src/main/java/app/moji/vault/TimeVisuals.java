@@ -25,7 +25,8 @@ import java.util.concurrent.Executors;
 /** Small local event illustrations; photos stay in the user's document provider. */
 final class TimeVisuals {
     static final String[] ICONS={"art-gift","art-heart","art-work","art-travel","art-read","art-life","clock","calendar-days","heart","gift","star","briefcase","credit-card","globe","music-2","coffee","plane"};
-    static final String[] LABELS={"生日插画","纪念插画","工作插画","旅行插画","学习插画","生活插画","时间","日期","纪念","礼物","重要","工作","会员","旅行","音乐","生活","出行"};
+    static final String[] LABELS={"生日","纪念","工作","旅行","学习","生活","时间","日期","纪念","礼物","重要","工作","会员","旅行","音乐","生活","出行"};
+    private static final String[] MINIMAL={"gift","heart","briefcase","plane","book-open","coffee"};
     private static final String OWNED="time-photo-grants";
     private static final ExecutorService IMAGES=Executors.newFixedThreadPool(2);
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
@@ -53,9 +54,11 @@ final class TimeVisuals {
         }
     }
     static View badge(Activity activity,String icon,String image,int size){
-        FrameLayout box=new FrameLayout(activity);box.setBackground(Ui.shape(activity,Ui.raised(activity),15));box.setClipToOutline(true);
+        boolean minimal=Ui.style(activity)==1;FrameLayout box=new FrameLayout(activity);
+        box.setBackground(Ui.shape(activity,minimal&&(image==null||image.isEmpty())?android.graphics.Color.TRANSPARENT:Ui.raised(activity),15));box.setClipToOutline(true);
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        int category=illustration(icon);View fallback=category>=0?new Illustration(activity,category):new ToolIcon(activity,validIcon(icon)?icon:"clock",Ui.fg(activity),Math.round(size*.48f));
+        int category=illustration(icon);View fallback=category>=0&&!minimal?new Illustration(activity,category):
+                new ToolIcon(activity,category>=0?MINIMAL[category]:validIcon(icon)?icon:"clock",Ui.fg(activity),Math.round(size*.48f));
         box.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
         if(image==null||image.isEmpty())return box;
         ImageView picture=new ImageView(activity);picture.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(picture,new FrameLayout.LayoutParams(-1,-1));

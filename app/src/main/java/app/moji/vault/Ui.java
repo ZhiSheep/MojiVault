@@ -23,14 +23,24 @@ import android.widget.TextView;
 /** View primitives shared by all native tools. Colors follow functional roles. */
 public final class Ui {
     static final String[] THEMES={"深色","浅色"};
+    static final String[] STYLES={"系统玻璃","黑白极简"};
     // background, card, raised, primary text, secondary text, accent, selected, on selected
     private static final int[][] PALETTES={
         {0xff101010,0xff202020,0xff303030,0xfff5f5f5,0xffb6b6b6,0xffededed,0xfff0f0f0,0xff161616},
         {0xfff7f7f7,0xffffffff,0xffeaeaea,0xff171717,0xff626262,0xff282828,0xff202020,0xffffffff}
     };
+    private static final int[][] MINIMAL_PALETTES={
+        {0xff191919,0xff202020,0xff2b2b2b,0xfff1f1f1,0xffaaaaaa,0xffeeeeee,0xffeeeeee,0xff191919},
+        {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff707070,0xff222222,0xff252525,0xffffffff}
+    };
+    private static int runtimeStyle=-1;
     private Ui() {}
     static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i==1||i==3?1:0;}
     static void theme(Context c,int i){if(i>=0&&i<THEMES.length)c.getSharedPreferences("appearance",0).edit().putInt("theme",i).apply();}
+    static int style(Context c){int value=runtimeStyle>=0?runtimeStyle:c.getSharedPreferences("appearance",0).getInt("style",0);return value==1?1:0;}
+    static void style(Context c,int value){if(value>=0&&value<STYLES.length)c.getSharedPreferences("appearance",0).edit().putInt("style",value).apply();}
+    /** Reader runs in a separate process; receive the current style with the launching intent. */
+    static void runtimeStyle(int value){runtimeStyle=value>=0&&value<STYLES.length?value:-1;}
     static int sample(int i){return PALETTES[i][5];}
     static final String[] DESCRIPTIONS={"黑色底面 · 浅色文字","白色底面 · 深色文字"};
     static int palette(int theme,int role){return PALETTES[theme][role];}
@@ -43,7 +53,7 @@ public final class Ui {
     static GradientDrawable outline(Context c,int color,int radius,int border){
         GradientDrawable d=shape(c,color,radius);d.setStroke(dp(c,1),border);return d;
     }
-    private static int tone(Context c,int index){return PALETTES[theme(c)][index];}
+    private static int tone(Context c,int index){return (style(c)==1?MINIMAL_PALETTES:PALETTES)[theme(c)][index];}
     public static int bg(Context c){return tone(c,0);}
     public static int surface(Context c){return tone(c,1);}
     static int raised(Context c){return tone(c,2);}
@@ -55,7 +65,8 @@ public final class Ui {
     public static int dp(Context c,int d){return Math.round(d*c.getResources().getDisplayMetrics().density);}
     static void pad(View v,int l,int t,int r,int b){Context c=v.getContext();v.setPadding(dp(c,l),dp(c,t),dp(c,r),dp(c,b));}
     static GradientDrawable shape(Context c,int color,int radius){
-        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,radius));return d;
+        int corner=style(c)==1&&radius>0?Math.max(4,Math.round(radius*.42f)):radius;
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,corner));return d;
     }
     static void interactive(View view,int color,int radius){
         Context c=view.getContext();

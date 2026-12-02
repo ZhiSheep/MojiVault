@@ -48,7 +48,7 @@ public final class MainActivity extends Activity {
         {"backup","加密备份","WebDAV 与本地文件","备份 恢复 网盘 webdav"}
     };
     private String page="home";
-    private int lastTheme;
+    private int lastTheme,lastStyle;
     private int previousTab=-1;
     private boolean previewVault;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -80,7 +80,7 @@ public final class MainActivity extends Activity {
         to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
-    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this))draw();refresh();scheduleDateRefresh();}
+    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();refresh();scheduleDateRefresh();}
     @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);super.onPause();}
     @Override protected void onDestroy(){searchRevision++;refreshRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
     private void draw(){
         main.removeCallbacks(lookup);searchRevision++;refreshRevision++;
         count=null;sources=null;statsCard=null;timeCard=null;webCard=null;timeName=null;timeCaption=null;timeNumber=null;timeUnit=null;query=null;results=null;homeBody=null;
-        webCaption=null;webCount=null;noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);
+        webCaption=null;webCount=null;noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
         if("appearance".equals(page)){appearance();return;}
         FrameLayout root=new FrameLayout(this);
         LinearLayout outer=Ui.column(this);
@@ -134,7 +134,7 @@ public final class MainActivity extends Activity {
         Ui.pad(body,17,12,17,88);
         if("home".equals(page))home(body);else if("tools".equals(page))tools(body);else settings(body);
         LinearLayout bottom=dock(scrollLayer);
-        root.addView(bottom,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
+        root.addView(bottom,new FrameLayout.LayoutParams(Ui.style(this)==1?-1:-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         // Reserve content padding but keep the floating glass surface over the scrolling area.
         root.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
             android.view.WindowInsets insets=view.getRootWindowInsets();
@@ -154,11 +154,12 @@ public final class MainActivity extends Activity {
     }
     private void addToolbarButton(FrameLayout bar,String icon,String label,int gravity,Runnable act){
         FrameLayout hit=new FrameLayout(this);hit.setContentDescription(label);hit.setFocusable(true);hit.setOnClickListener(v->act.run());
-        ToolIcon button=glyph(icon,Ui.fg(this),17);button.setBackground(Glass.control(this,Ui.surface(this),28));button.setFocusable(false);
+        ToolIcon button=glyph(icon,Ui.fg(this),17);if(Ui.style(this)==1)Ui.interactive(button,Color.TRANSPARENT,8);else button.setBackground(Glass.control(this,Ui.surface(this),28));button.setFocusable(false);
         hit.addView(button,new FrameLayout.LayoutParams(d(35),d(35),Gravity.CENTER));FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(d(48),d(48),gravity|Gravity.CENTER_VERTICAL);
         p.leftMargin=d(9);p.rightMargin=d(9);bar.addView(hit,p);
     }
     private LinearLayout dock(View scrollLayer){
+        if(Ui.style(this)==1)return minimalDock(scrollLayer);
         LinearLayout wrap=Ui.row(this);wrap.setGravity(Gravity.CENTER);Ui.pad(wrap,0,4,0,9);
         int cellWidth=d(60),cellHeight=d(48),edge=d(4);
         FrameLayout nav=new FrameLayout(this);nav.setElevation(d(7));
@@ -193,6 +194,19 @@ public final class MainActivity extends Activity {
         ToolIcon add=glyph("plus",Ui.onAction(this),25);add.setContentDescription("快捷操作");
         add.setBackground(Glass.control(this,Ui.action(this),30));add.setElevation(d(5));add.setFocusable(true);
         add.setOnClickListener(v->quick(add,scrollLayer));LinearLayout.LayoutParams ap=lp(54,54);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
+    }
+    private LinearLayout minimalDock(View scrollLayer){
+        LinearLayout wrap=Ui.column(this);wrap.setBackgroundColor(Ui.surface(this));View rule=new View(this);rule.setBackgroundColor(Ui.line(this));wrap.addView(rule,new LinearLayout.LayoutParams(-1,d(1)));
+        LinearLayout tabs=Ui.row(this);Ui.pad(tabs,8,5,8,7);wrap.addView(tabs);
+        for(String[] item:NAV){
+            boolean selected=item[0].equals(page);LinearLayout cell=Ui.column(this);cell.setGravity(Gravity.CENTER);cell.setSelected(selected);cell.setContentDescription(item[2]);
+            Ui.interactive(cell,selected?Ui.raised(this):Color.TRANSPARENT,15);cell.setOnClickListener(v->{if(!selected)route(item[0]);});
+            cell.addView(glyph(item[1],selected?Ui.fg(this):Ui.mutedColor(this),20),lp(26,25));TextView title=Ui.label(this,item[2],10,selected);title.setGravity(Gravity.CENTER);
+            title.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));cell.addView(title,lp(-1,-2));tabs.addView(cell,new LinearLayout.LayoutParams(0,d(50),1));
+        }
+        LinearLayout add=Ui.column(this);add.setGravity(Gravity.CENTER);add.setContentDescription("快捷操作");Ui.interactive(add,Color.TRANSPARENT,15);
+        add.addView(glyph("plus",Ui.fg(this),22),lp(26,25));TextView title=Ui.label(this,"添加",10,false);title.setGravity(Gravity.CENTER);add.addView(title,lp(-1,-2));
+        add.setOnClickListener(v->quick(add,scrollLayer));tabs.addView(add,new LinearLayout.LayoutParams(0,d(50),1));return wrap;
     }
     private void quick(View anchor,View scrollLayer){
         new GlassMenu(this,anchor,scrollLayer).title("快捷操作")
@@ -263,7 +277,7 @@ public final class MainActivity extends Activity {
             LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,-1,1);second.leftMargin=d(8);row.addView(web,second);Ui.add(parent,row,10);}
     }
     private void iconBox(LinearLayout row,String name,int color,int size,int iconSize){
-        ToolIcon icon=glyph(name,color,iconSize);icon.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),color,.13f),size/3));row.addView(icon,lp(size,size));
+        ToolIcon icon=glyph(name,color,iconSize);if(Ui.style(this)!=1)icon.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),color,.13f),size/3));row.addView(icon,lp(size,size));
     }
     private void tools(LinearLayout body){
         heading(body,"工具");
@@ -284,13 +298,13 @@ public final class MainActivity extends Activity {
         if(list.getChildCount()>0){View rule=new View(this);rule.setBackgroundColor(Ui.line(this));list.addView(rule,new LinearLayout.LayoutParams(-1,1));}
         LinearLayout row=Ui.row(this);Ui.interactive(row,Color.TRANSPARENT,11);Ui.pad(row,2,9,1,9);
         row.setMinimumHeight(d(61));row.setOnClickListener(v->act.run());
-        ToolIcon icon=glyph(name,Ui.fg(this),18);icon.setBackground(Ui.shape(this,Ui.raised(this),12));row.addView(icon,lp(35,35));
+        ToolIcon icon=glyph(name,Ui.fg(this),18);if(Ui.style(this)!=1)icon.setBackground(Ui.shape(this,Ui.raised(this),12));row.addView(icon,lp(35,35));
         LinearLayout words=Ui.column(this);Ui.pad(words,11,0,5,0);words.addView(Ui.label(this,title,15,true));
         if(!sub.isEmpty())Ui.add(words,small(sub,12),3);row.addView(words,weight());row.addView(glyph("forward",Ui.mutedColor(this),13),lp(19,27));list.addView(row);
     }
     private void settings(LinearLayout body){
         heading(body,"设置");groupLabel(body,"外观与配置");LinearLayout appearance=group(body);
-        item(appearance,"palette","主题外观",Ui.THEMES[lastTheme],()->go("palette"));item(appearance,"config","配置中心","规则文件与 AI 规范",()->go("config"));
+        item(appearance,"palette","主题外观",Ui.STYLES[lastStyle]+" · "+Ui.THEMES[lastTheme],()->go("palette"));item(appearance,"config","配置中心","规则文件与 AI 规范",()->go("config"));
         groupLabel(body,"密码库");LinearLayout vault=group(body);
         item(vault,"shield","进入密码库时验证","选择直接进入或使用主密码",()->go("shield"));
         item(vault,"backup","备份与恢复","WebDAV 网盘与加密文件",()->go("backup"));
@@ -314,6 +328,18 @@ public final class MainActivity extends Activity {
     }
     private void appearance(){
         LinearLayout body=Ui.screen(this,"主题外观",()->route("settings"));
+        TextView styles=Ui.label(this,"界面风格",17,true);styles.setAccessibilityHeading(true);Ui.add(body,styles,0);
+        String[] descriptions={"柔和层次与玻璃浮层","平面留白、细线与简洁图标"};
+        for(int i=0;i<Ui.STYLES.length;i++){
+            final int n=i;boolean selected=lastStyle==i;LinearLayout row=Ui.row(this);
+            row.setBackground(Ui.outline(this,Ui.surface(this),23,selected?Ui.accent(this):Ui.line(this)));Ui.pad(row,8,7,15,7);
+            row.setSelected(selected);row.setContentDescription(Ui.STYLES[i]+(selected?"，已选择":""));row.setFocusable(true);
+            row.setOnClickListener(v->{if(!selected){Ui.style(this,n);draw();}});row.addView(new StyleSwatch(this,i==0),lp(73,50));
+            LinearLayout words=Ui.column(this);Ui.pad(words,11,0,3,0);words.addView(Ui.label(this,Ui.STYLES[i],16,true));Ui.add(words,small(descriptions[i],12),4);row.addView(words,weight());
+            ToolIcon check=glyph(selected?"check":"",selected?Ui.onAction(this):Color.TRANSPARENT,13);
+            check.setBackground(Ui.outline(this,selected?Ui.action(this):Ui.surface(this),16,selected?Ui.action(this):Ui.mutedColor(this)));row.addView(check,lp(21,21));Ui.add(body,row,8);
+        }
+        TextView colors=Ui.label(this,"颜色模式",17,true);colors.setAccessibilityHeading(true);Ui.add(body,colors,22);
         for(int i=0;i<Ui.THEMES.length;i++){
             final int n=i;boolean selected=lastTheme==i;LinearLayout row=Ui.row(this);
             row.setBackground(Ui.outline(this,Ui.surface(this),23,selected?Ui.accent(this):Ui.line(this)));Ui.pad(row,8,7,15,7);
@@ -321,7 +347,7 @@ public final class MainActivity extends Activity {
             DashboardArt miniature=new DashboardArt(this,n);row.addView(miniature,lp(73,50));
             LinearLayout words=Ui.column(this);Ui.pad(words,11,0,3,0);words.addView(Ui.label(this,Ui.THEMES[i],16,true));Ui.add(words,small(Ui.DESCRIPTIONS[i],12),4);row.addView(words,weight());
             ToolIcon check=glyph(selected?"check":"",selected?Ui.onAction(this):Color.TRANSPARENT,13);
-            check.setBackground(Ui.outline(this,selected?Ui.action(this):Ui.surface(this),16,selected?Ui.action(this):Ui.mutedColor(this)));row.addView(check,lp(21,21));Ui.add(body,row,i==0?0:7);
+            check.setBackground(Ui.outline(this,selected?Ui.action(this):Ui.surface(this),16,selected?Ui.action(this):Ui.mutedColor(this)));row.addView(check,lp(21,21));Ui.add(body,row,8);
         }
         LinearLayout previewHeading=Ui.row(this);TextView previewTitle=Ui.label(this,"效果预览",17,true);previewTitle.setAccessibilityHeading(true);
         previewHeading.addView(previewTitle,weight());LinearLayout segments=Ui.row(this);segments.setBackground(Ui.shape(this,Ui.surface(this),15));Ui.pad(segments,3,3,3,3);
@@ -371,7 +397,8 @@ public final class MainActivity extends Activity {
         int ticket=++searchRevision;io.execute(()->{
             try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
                 if(ticket!=searchRevision||results==null||isDestroyed())return;
-                for(Bookmarks.Row r:found)item(results,"bookmark",r.title,r.url,()->{hideKeyboard();startActivity(new Intent(this,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,r.url).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this)));});
+                for(Bookmarks.Row r:found)item(results,"bookmark",r.title,r.url,()->{hideKeyboard();startActivity(new Intent(this,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,r.url).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this))
+                        .putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(this),Ui.fg(this),Ui.mutedColor(this),Ui.accent(this)}).putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(this)));});
             });}catch(RuntimeException ignored){}
         });
     }

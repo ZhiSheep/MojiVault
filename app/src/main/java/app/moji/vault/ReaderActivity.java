@@ -45,6 +45,7 @@ public class ReaderActivity extends Activity {
     static final String EXTRA_PALETTE = "reader.palette";
     static final String EXTRA_COLOR = "reader.chrome";
     static final String EXTRA_SAVED = "reader.saved";
+    static final String EXTRA_STYLE = "reader.style";
     private static final String STATE_URL = "reader.currentUrl";
     private static final String STATE_INTERRUPTED = "reader.rendererInterrupted";
     private static final String STATE_PAGE = "reader.webViewState";
@@ -69,6 +70,7 @@ public class ReaderActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        Ui.runtimeStyle(getIntent().getIntExtra(EXTRA_STYLE,-1));
         current = state == null ? null : WebAddress.absolute(state.getString(STATE_URL));
         if (current == null) current = WebAddress.absolute(getIntent().getStringExtra(EXTRA_URL));
         if (current == null) { finish(); return; }
