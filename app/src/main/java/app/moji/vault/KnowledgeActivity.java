@@ -90,7 +90,7 @@ public final class KnowledgeActivity extends MojiActivity {
     private void list(){
         hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
         String current=filter==0?"全部内容":filter==1?"笔记":"网页";
-        LinearLayout scope=HeaderChip.create(this,"",current,true,"筛选记录，当前"+current);bar.addView(scope,new LinearLayout.LayoutParams(-2,dp(44)));
+        LinearLayout scope=HeaderChip.create(this,"",current,true,"筛选记录，当前"+current);bar.addView(scope,new LinearLayout.LayoutParams(-2,dp(48)));
         scope.setOnClickListener(v->new GlassMenu(this,scope,scrollLayer).title("内容范围")
             .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
             .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))

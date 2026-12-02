@@ -160,15 +160,24 @@ public final class MainActivity extends MojiActivity {
         FrameLayout bar=new FrameLayout(this);
         TextView title=Ui.label(this,"墨记",17,true);title.setGravity(Gravity.CENTER);
         bar.addView(title,new FrameLayout.LayoutParams(-1,-1));
-        addToolbarButton(bar,"images","片刻","片刻：图片和短句",Gravity.LEFT,()->start(InspirationActivity.class,null));
-        addToolbarButton(bar,"shield","安全","密码库安全设置",Gravity.RIGHT,()->go("shield"));
+        addToolbarButton(bar,"images","片刻","片刻：图片和短句",Gravity.START,()->start(InspirationActivity.class,null));
+        if("home".equals(page)){
+            LinearLayout shortcuts=HeaderChip.group(this);
+            HeaderChip.action(shortcuts,"scan","从截图保存账号",()->go("scan"));
+            HeaderChip.action(shortcuts,"history","查找历史密码",()->go("history"));
+            FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,d(48),Gravity.END|Gravity.CENTER_VERTICAL);p.setMarginEnd(d(14));bar.addView(shortcuts,p);
+        }else addToolbarButton(bar,"search","","搜索工具、账号或笔记",Gravity.END,this::openSearch);
         return bar;
     }
     private void addToolbarButton(FrameLayout bar,String icon,String title,String description,int gravity,Runnable act){
         boolean compact=getResources().getConfiguration().fontScale>=1.5f;
         LinearLayout hit=HeaderChip.create(this,icon,compact?"":title,false,description);hit.setOnClickListener(v->act.run());
-        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,d(44),gravity|Gravity.CENTER_VERTICAL);
-        p.leftMargin=d(14);p.rightMargin=d(14);bar.addView(hit,p);
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,d(48),gravity|Gravity.CENTER_VERTICAL);
+        p.setMarginStart(d(14));p.setMarginEnd(d(14));bar.addView(hit,p);
+    }
+    private void openSearch(){
+        route("home");EditText target=query;if(target==null)return;
+        target.post(()->{if(target!=query||!target.isAttachedToWindow())return;target.requestFocus();InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.showSoftInput(target,InputMethodManager.SHOW_IMPLICIT);});
     }
     private LinearLayout dock(View scrollLayer){
         if(Ui.style(this)==1)return minimalDock(scrollLayer);
@@ -229,9 +238,6 @@ public final class MainActivity extends MojiActivity {
         timeSummary(homeBody);
         groupLabel(homeBody,"我的组件");
         widgets(homeBody);
-        groupLabel(homeBody,"快捷操作");LinearLayout list=group(homeBody);
-        item(list,"scan","从截图保存账号","识别后核对，再存入密码库",()->go("scan"));
-        item(list,"history","查找历史密码","按服务、时间或密码线索查找",()->go("history"));
     }
     private void timeSummary(LinearLayout parent){
         FrameLayout frame=new FrameLayout(this){
