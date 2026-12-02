@@ -28,7 +28,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class OcrActivity extends Activity {
+public final class OcrActivity extends MojiActivity {
     static final int RESULT_MANUAL=Activity.RESULT_FIRST_USER+1;
     private static final int PICK=27;
     private static final int GRANTS=Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION;

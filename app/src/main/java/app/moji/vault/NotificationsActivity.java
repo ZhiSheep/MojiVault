@@ -16,7 +16,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 
-public final class NotificationsActivity extends Activity {
+public final class NotificationsActivity extends MojiActivity {
     private enum Page { STATS, LOG, SETTINGS, SCOPE, APP }
     private Page page=Page.STATS, settingsOrigin=Page.STATS, scopeOrigin=Page.SETTINGS;
     private LocalDate day=LocalDate.now(),priorDay=day;
@@ -100,10 +100,8 @@ public final class NotificationsActivity extends Activity {
         results=ui.col();add(content,results,0);load();
     }
     private LinearLayout mainScreen(){
-        LinearLayout frame=ui.col(),bar=ui.row();Ui.pad(bar,12,4,14,4);bar.setMinimumHeight(dp(60));
-        ToolIcon back=new ToolIcon(this,"back",Ui.fg(this),20);back.setContentDescription("返回");back.setBackground(Glass.control(this,Ui.surface(this),24));back.setFocusable(true);back.setOnClickListener(v->onBackPressed());
-        bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView title=Ui.label(this,"通知助手",19,true);Ui.pad(title,12,0,0,0);title.setAccessibilityHeading(true);ui.weight(bar,title);
+        LinearLayout frame=ui.col(),bar=ui.row();Ui.pad(bar,18,4,18,4);bar.setMinimumHeight(dp(60));
+        TextView title=Ui.label(this,"通知助手",21,true);title.setAccessibilityHeading(true);ui.weight(bar,title);
         ToolIcon settings=new ToolIcon(this,"settings",Ui.fg(this),20);settings.setContentDescription("通知设置");settings.setBackground(Glass.control(this,Ui.surface(this),24));settings.setFocusable(true);settings.setOnClickListener(v->settings());
         bar.addView(settings,new LinearLayout.LayoutParams(dp(44),dp(44)));frame.addView(bar);
         LinearLayout body=Ui.contentScroll(this,frame);Ui.window(this,frame);return body;

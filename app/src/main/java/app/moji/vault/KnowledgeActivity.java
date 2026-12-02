@@ -13,7 +13,6 @@ import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
@@ -40,7 +39,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** A local notebook for text and web references; bookmarks stay in the existing store. */
-public final class KnowledgeActivity extends Activity {
+public final class KnowledgeActivity extends MojiActivity {
     static final String EXTRA_EDIT_URL="knowledge.editUrl", EXTRA_OPEN_KIND="knowledge.kind", EXTRA_OPEN_ID="knowledge.id";
     private static final int LIST=0,DETAIL=1,EDIT=2,BATCH=40;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -49,8 +48,7 @@ public final class KnowledgeActivity extends Activity {
     private int page=LIST,filter=0,limit=BATCH,generation=0;
     private String query="",folder="",kind="note",revision="";
     private long id;
-    private boolean busy,external,readerLaunched,edgeTracking,edgeConsumed,edgeRight;
-    private float edgeStartX,edgeStartY;
+    private boolean busy,external,readerLaunched;
     private String[] initial;
     private EditText title,url,body,folderField,tags,searchField;
     private FrameLayout root;
@@ -82,8 +80,7 @@ public final class KnowledgeActivity extends Activity {
         main.removeCallbacks(search);generation++;page=mode;results=null;filters=null;
         root=new FrameLayout(this);LinearLayout screen=Ui.column(this);root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
         bar=Ui.row(this);Ui.pad(bar,18,6,18,6);bar.setMinimumHeight(dp(60));
-        if(mode!=LIST){ToolIcon arrow=action("back","返回",back);bar.addView(arrow,new LinearLayout.LayoutParams(dp(44),dp(44)));}
-        TextView label=Ui.label(this,heading,mode==LIST?25:22,true);label.setAccessibilityHeading(true);Ui.pad(label,mode==LIST?0:12,0,0,0);bar.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+        TextView label=Ui.label(this,heading,mode==LIST?25:22,true);label.setAccessibilityHeading(true);bar.addView(label,new LinearLayout.LayoutParams(0,-2,1));
         screen.addView(bar);content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root);content.requestFocus();
     }
     private ToolIcon action(String glyph,String description,Runnable click){
@@ -108,20 +105,10 @@ public final class KnowledgeActivity extends Activity {
     }
     private void setFilter(int next){if(filter==next)return;filter=next;limit=BATCH;list();}
     private void floatingAdd(){
-        FrameLayout plus=new FrameLayout(this);plus.setContentDescription("新建记录");plus.setFocusable(true);plus.setElevation(dp(10));
-        if(Ui.style(this)==1)Ui.interactive(plus,Ui.action(this),23);else Glass.dock(plus,scrollLayer,Ui.action(this),31);
-        ToolIcon glyph=new ToolIcon(this,"plus",Ui.onAction(this),27);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);plus.addView(glyph,new FrameLayout.LayoutParams(dp(34),dp(34),Gravity.CENTER));
-        FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(dp(60),dp(60),Gravity.END|Gravity.BOTTOM);position.rightMargin=dp(18);position.bottomMargin=dp(18);root.addView(plus,position);
-        plus.setOnClickListener(v->new GlassMenu(this,plus,scrollLayer).title("新建")
+        FloatingAdd.attach(this,root,scrollLayer,"新建记录",plus->new GlassMenu(this,plus,scrollLayer).title("新建")
             .item("pen-tool","写笔记",()->edit("note",0,"",new String[]{"","","",folder,""}))
             .item("globe","保存网页",()->edit("web",0,"",new String[]{"","","",folder,""}))
             .item("arrow","打开网页",()->startActivity(new Intent(this,WebActivity.class).putExtra("startAction","address"))).show());
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            android.view.WindowInsets in=root.getRootWindowInsets();boolean keyboard=in!=null&&in.isVisible(android.view.WindowInsets.Type.ime());
-            int visibility=keyboard?View.GONE:View.VISIBLE;if(plus.getVisibility()!=visibility)plus.setVisibility(visibility);
-            int margin=dp(18)+Math.max(0,(r-l-dp(820))/2);FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)plus.getLayoutParams();
-            if(p.rightMargin!=margin){p.rightMargin=margin;plus.setLayoutParams(p);}
-        });
     }
     private TextWatcher watch(Runnable action){return new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){action.run();}public void afterTextChanged(Editable e){}};}
     private void refresh(){
@@ -253,22 +240,6 @@ public final class KnowledgeActivity extends Activity {
                 Toast.makeText(this,delete?"已删除":"已保存",Toast.LENGTH_SHORT).show();if(external&&getIntent().hasExtra(EXTRA_EDIT_URL)){finish();return;}if(!delete&&entry!=0)detail(type,entry);else if(external)finish();else list();});});
     }
     private void leaveEditor(){hideKeyboard();if(external&&getIntent().hasExtra(EXTRA_EDIT_URL))finish();else if(id!=0)detail(kind,id);else list();}
-    @Override public boolean dispatchTouchEvent(MotionEvent event){
-        int action=event.getActionMasked();
-        if(action==MotionEvent.ACTION_DOWN){
-            edgeConsumed=false;edgeStartX=event.getX();edgeStartY=event.getY();
-            int width=getWindow().getDecorView().getWidth();edgeRight=width>0&&edgeStartX>=width-dp(20);
-            edgeTracking=page==LIST&&(edgeStartX<=dp(20)||edgeRight);
-        }else if(edgeConsumed){if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)edgeConsumed=false;return true;}
-        else if(edgeTracking&&action==MotionEvent.ACTION_MOVE){
-            float dx=event.getX()-edgeStartX,dy=event.getY()-edgeStartY,distance=edgeRight?-dx:dx;
-            if(Math.abs(dy)>dp(48)||distance< -dp(12))edgeTracking=false;
-            else if(distance>dp(88)&&distance>Math.abs(dy)*2){
-                edgeTracking=false;edgeConsumed=true;MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();onBackPressed();return true;
-            }
-        }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)edgeTracking=false;
-        return super.dispatchTouchEvent(event);
-    }
     @Override public void onBackPressed(){
         if(GlassMenu.dismiss(this)||busy)return;
         if(page==EDIT){if(!Arrays.equals(initial,form()))GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->leaveEditor()));else leaveEditor();}

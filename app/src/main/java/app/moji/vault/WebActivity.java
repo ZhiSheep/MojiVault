@@ -20,6 +20,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.HorizontalScrollView;
+import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -34,7 +35,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class WebActivity extends Activity {
+public final class WebActivity extends MojiActivity {
     static final String EXTRA_EDIT="web.editUrl";
     public static final String EXTRA_MANAGE = "web.manage";
     private static final int START=0, LIBRARY=1, EDIT=2, BATCH=40;
@@ -49,6 +50,7 @@ public final class WebActivity extends Activity {
     private String[] initialForm;
     private EditText address, searchBox, urlField, titleField, folderField, tagsField, noteField;
     private LinearLayout body, rows, bar, filters;
+    private FrameLayout screenRoot;private View scrollLayer;
 
     private TextView error;
     private View save;
@@ -113,14 +115,11 @@ public final class WebActivity extends Activity {
         queryGeneration++;
         page=mode;
         filters=null;rows=null;
-        LinearLayout root=Ui.column(this);
-        bar=Ui.row(this);Ui.pad(bar,10,4,16,4);bar.setMinimumHeight(dp(63));
-        View previous=WebViews.action(this,R.drawable.web_back,"返回",Ui.fg(this),Ui.raised(this),back);
-        bar.addView(previous,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView heading=Ui.label(this,title,mode==START?32:24,true);heading.setAccessibilityHeading(true);
-        heading.setLetterSpacing(-.025f);Ui.pad(heading,10,0,3,0);
-        bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
-        root.addView(bar);body=Ui.contentScroll(this,root);Ui.window(this,root);
+        screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        bar=Ui.row(this);Ui.pad(bar,18,4,18,4);bar.setMinimumHeight(dp(63));
+        TextView heading=Ui.label(this,title,mode==START?24:22,true);heading.setAccessibilityHeading(true);
+        heading.setLetterSpacing(-.025f);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        root.addView(bar);body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);if(mode==LIBRARY)Ui.pad(body,18,14,18,104);Ui.window(this,screenRoot);
         body.setFocusableInTouchMode(true);body.requestFocus();
     }
 
@@ -170,7 +169,7 @@ public final class WebActivity extends Activity {
 
     private void showLibrary() {
         begin(LIBRARY,"管理收藏",this::onBackPressed);
-        bar.addView(WebViews.action(this,R.drawable.web_plus,"添加收藏",Ui.fg(this),Ui.raised(this),()->newBookmark(LIBRARY)),new LinearLayout.LayoutParams(dp(44),dp(44)));
+        FloatingAdd.attach(this,screenRoot,scrollLayer,"添加收藏",v->newBookmark(LIBRARY));
         searchBox=Ui.field(this,"搜索标题、网址或笔记");searchBox.setContentDescription("搜索收藏");
         searchBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);searchBox.setText(query);
         Ui.add(body,WebViews.field(this,searchBox,R.drawable.web_search,null),0);
@@ -249,7 +248,7 @@ public final class WebActivity extends Activity {
         panel.addView(WebViews.icon(this,R.drawable.web_bookmark,Ui.mutedColor(this)),new LinearLayout.LayoutParams(dp(29),dp(29)));
         TextView heading=Ui.label(this,filtered?"没有找到匹配的收藏":"还没有收藏网页",18,true);heading.setGravity(Gravity.CENTER);Ui.add(panel,heading,10);
         TextView hint=Ui.muted(this,filtered?"试试站点名称、域名或笔记里的词。":"浏览网页时，点书签图标即可保存。");hint.setGravity(Gravity.CENTER);Ui.add(panel,hint,5);
-        LinearLayout action=WebViews.pill(this,filtered?R.drawable.web_close:R.drawable.web_plus,filtered?"清空筛选":"添加收藏",()->{
+        LinearLayout action=WebViews.pill(this,filtered?R.drawable.web_close:R.drawable.web_bookmark,filtered?"清空筛选":"添加收藏",()->{
             if(filtered){selectedFolder="";searchBox.setText("");refresh();}else newBookmark(LIBRARY);});
         LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-2,-2);ap.topMargin=dp(14);panel.addView(action,ap);
         Ui.add(rows,panel,14);
@@ -258,7 +257,7 @@ public final class WebActivity extends Activity {
     private LinearLayout addTile(){
         LinearLayout tile=Ui.column(this);tile.setGravity(Gravity.CENTER);Ui.pad(tile,5,2,5,3);
         Ui.interactive(tile,Color.TRANSPARENT,16);tile.setContentDescription("添加常用网页");
-        View plus=WebViews.icon(this,R.drawable.web_plus,Ui.accent(this));plus.setBackground(Glass.surface(this,Ui.surface(this),16));Ui.pad(plus,14,14,14,14);
+        View plus=WebViews.icon(this,R.drawable.web_bookmark,Ui.accent(this));plus.setBackground(Glass.surface(this,Ui.surface(this),16));Ui.pad(plus,14,14,14,14);
         tile.addView(plus,new LinearLayout.LayoutParams(dp(51),dp(51)));
         TextView label=Ui.label(this,"添加收藏",13,false);label.setGravity(Gravity.CENTER);Ui.add(tile,label,6);
         tile.setOnClickListener(v->newBookmark(START));return tile;

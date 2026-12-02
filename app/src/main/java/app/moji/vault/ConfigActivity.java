@@ -24,7 +24,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.DateFormat;
 import java.util.Date;
 
-public final class ConfigActivity extends Activity {
+public final class ConfigActivity extends MojiActivity {
     private static final int IMPORT=71,BIND=72,EXPORT=73,SCHEMA=74;
     private static final String SAMPLE="{\n  \"version\": 1,\n  \"modules\": {\n    \"notifications\": {\n      \"apps\": {\"com.example.chat\": \"count\"},\n      \"ads\": {\"enabled\": false, \"apps\": []}\n    }\n  }\n}";
     private String page="main",draft="";
@@ -201,5 +201,9 @@ public final class ConfigActivity extends Activity {
         LinearLayout card=Ui.card(this);card.addView(example);Ui.add(l,card,16);
         LinearLayout actions=ui.row();Ui.add(l,actions,13);actions.addView(ui.pill("复制说明和示例",true,()->{ClipboardManager c=getSystemService(ClipboardManager.class);if(c!=null){c.setPrimaryClip(ClipData.newPlainText("墨记规则",intro+"\n\n"+SAMPLE));toast("已复制");}}));ui.gap(actions,8);actions.addView(ui.pill("保存 Schema",false,()->choose(SCHEMA)));
     }
-    @Override public void onBackPressed(){if(GlassMenu.dismiss(this))return;if(applying!=null)return;if("review".equals(page)&&fromEditor){edit();return;}if("edit".equals(page)||("review".equals(page)&&source==null)){importPage();return;}if(!"main".equals(page)){home();return;}super.onBackPressed();}
+    @Override public void onBackPressed(){if(GlassMenu.dismiss(this))return;if(applying!=null)return;
+        if("edit".equals(page)&&editor!=null&&!editor.getText().toString().equals(draft)){
+            GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->importPage()));return;
+        }
+        if("review".equals(page)&&fromEditor){edit();return;}if("edit".equals(page)||("review".equals(page)&&source==null)){importPage();return;}if(!"main".equals(page)){home();return;}super.onBackPressed();}
 }

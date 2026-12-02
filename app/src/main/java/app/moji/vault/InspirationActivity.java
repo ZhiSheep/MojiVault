@@ -42,7 +42,7 @@ import okhttp3.Response;
 import okhttp3.ResponseBody;
 
 /** A foreground-only image and poetry page, with bounded downloads and source attribution. */
-public final class InspirationActivity extends Activity {
+public final class InspirationActivity extends MojiActivity {
     private static final String USER_AGENT="MojiVault/1.4 (https://github.com/ZhiSheep/MojiVault)";
     private static final String[] CATEGORIES={"Featured pictures of landscapes","Featured pictures of mountains","Featured pictures of forests","Featured pictures of sunsets","Featured pictures of architecture","Featured pictures of astronomy"};
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -59,9 +59,8 @@ public final class InspirationActivity extends Activity {
     private static final class Sentence {String text,source;}
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);if(state!=null)playing=state.getBoolean("playing",true);
-        LinearLayout root=Ui.column(this);LinearLayout bar=Ui.row(this);Ui.pad(bar,14,6,16,6);bar.setMinimumHeight(dp(60));
-        ToolIcon back=new ToolIcon(this,"back",Ui.fg(this),19);back.setBackground(Glass.control(this,Ui.surface(this),24));back.setContentDescription("返回");back.setFocusable(true);back.setOnClickListener(v->finish());bar.addView(back,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        TextView title=Ui.label(this,"片刻",22,true);Ui.pad(title,12,0,0,0);title.setAccessibilityHeading(true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(bar);
+        LinearLayout root=Ui.column(this);LinearLayout bar=Ui.row(this);Ui.pad(bar,18,6,18,6);bar.setMinimumHeight(dp(60));
+        TextView title=Ui.label(this,"片刻",22,true);title.setAccessibilityHeading(true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(bar);
         LinearLayout content=Ui.contentScroll(this,root);
         TextView eyebrow=Ui.muted(this,"给自己一点留白");eyebrow.setTextSize(14);Ui.add(content,eyebrow,4);
         FrameLayout photo=new FrameLayout(this);photo.setBackground(Ui.shape(this,Ui.raised(this),26));photo.setClipToOutline(true);

@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class VaultActivity extends Activity {
+public final class VaultActivity extends MojiActivity {
     private enum Page { GATE, LIBRARY, HISTORY, ACCOUNT, EDIT, VERSIONS }
     private static final int CAPTURE=723;
     private static final int PASS=InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
@@ -42,7 +42,7 @@ public final class VaultActivity extends Activity {
     private String startAction="",query="",historyQuery="",scope="",accountId="";
     private boolean started;
     private String pendingLookup="";
-    private boolean secretSearch,nearSearch,favorites,waitingOcr,working;
+    private boolean secretSearch,nearSearch,favorites,waitingOcr,working,editDirty;
     private int versionFilter,sourceFilter,timeFilter;
     private volatile int historyRevision;
     private int generation,selected,against,visibleCount=60;
@@ -110,7 +110,7 @@ public final class VaultActivity extends Activity {
         generation++;historyRevision++;working=false;
         if(session!=null)session.close();session=null;
         capture=null;accounts=new ArrayList<>();query="";historyQuery="";scope="";accountId="";
-        secretSearch=false;nearSearch=false;versionFilter=sourceFilter=timeFilter=0;favorites=false;selected=0;against=0;visibleCount=60;
+        secretSearch=false;nearSearch=false;versionFilter=sourceFilter=timeFilter=0;favorites=false;editDirty=false;selected=0;against=0;visibleCount=60;
     }
 
     private void screen(Page next,String title,Runnable back){
@@ -267,24 +267,20 @@ public final class VaultActivity extends Activity {
         },()->startActivity(new Intent(this,BackupActivity.class)),()->startActivity(new Intent(this,VaultAccessSettingsActivity.class)));
     }
     private void library(){
-        screen(Page.LIBRARY,"墨记",this::finish);
-        vaultNav(0);
-        int totalStars=0;for(VaultStore.Account a:accounts)if(a.favorite)totalStars++;
-        LinearLayout title=Ui.row(this);add(content,title,18);
-        LinearLayout words=Ui.column(this);VaultUi.flex(title,words);
-        head(words,"密码库",33);note(words,accounts.size()+" 个账号 · "+totalStars+" 个已星标",5);
-        title.addView(button("添加账号",false,()->editor(null,false)));
-        LinearLayout imports=Ui.row(this);add(content,imports,15);
-        imports.addView(button("截图导入",true,this::openOcr));VaultUi.space(imports,6);
-        imports.addView(VaultUi.textAction(this,"备份与恢复",()->startActivity(new Intent(this,BackupActivity.class))));
-        if(session!=null&&!session.auto)imports.addView(VaultUi.textAction(this,"立即锁定",()->{forget();gate(null);}));
-        VaultUi.section(content,"账号列表","",23);
+        screen(Page.LIBRARY,"密码库",this::finish);Ui.pad(content,18,14,18,104);vaultNav(0);
+        int totalStars=0;for(VaultStore.Account account:accounts)if(account.favorite)totalStars++;
+        LinearLayout summary=Ui.row(this);TextView count=Ui.muted(this,accounts.size()+" 个账号  ·  "+totalStars+" 个星标");VaultUi.flex(summary,count);
+        if(session!=null&&!session.auto){View lock=VaultUi.actionIcon(this,"lock","立即锁定",()->{forget();gate(null);});VaultUi.square(summary,lock,44);}
+        add(content,summary,12);
         EditText filter=searchBox("搜索名称或账号",query,false);
-        LinearLayout choices=Ui.row(this);add(content,choices,7);
-        LinearLayout list=Ui.column(this);add(content,list,5);
+        LinearLayout choices=Ui.row(this);add(content,choices,12);
+        LinearLayout list=Ui.column(this);add(content,list,8);
+        FrameLayout root=Ui.screenRoot(this);View source=Ui.scrollLayer(content);
+        if(root!=null)FloatingAdd.attach(this,root,source,"添加账号",anchor->new GlassMenu(this,anchor,source).title("添加账号")
+            .item("key-round","手动添加",()->editor(null,false)).item("scan","截图导入",this::openOcr).show());
         Runnable render=()->{
             choices.removeAllViews();
-            String[] labels={"全部账号","星标"};
+            String[] labels={"全部","星标"};
             for(int i=0;i<labels.length;i++){
                 boolean star=i==1,active=star==favorites;
                 TextView option=VaultUi.textAction(this,labels[i],()->{favorites=star;visibleCount=60;libraryOffset=0;library();});
@@ -293,24 +289,25 @@ public final class VaultActivity extends Activity {
             }
             list.removeAllViews();
             List<Hit> found=new ArrayList<>();
-            for(VaultStore.Account a:accounts){
-                if(favorites&&!a.favorite)continue;
-                int rank=VaultSearch.identity(query,a);if(rank>0)found.add(new Hit(a,0,rank));
+            for(VaultStore.Account account:accounts){
+                if(favorites&&!account.favorite)continue;
+                int rank=VaultSearch.identity(query,account);if(rank>0)found.add(new Hit(account,0,rank));
             }
-            found.sort(Comparator.<Hit>comparingInt(hit->hit.rank).reversed()
-                    .thenComparing((x,y)->Long.compare(y.a.versions.get(0).at,x.a.versions.get(0).at)));
+            found.sort(Comparator.<Hit>comparingInt(hit->hit.rank).reversed().thenComparing((x,y)->Long.compare(y.a.versions.get(0).at,x.a.versions.get(0).at)));
             if(found.isEmpty())empty(list,accounts.isEmpty()?"还没有账号":favorites&&query.isEmpty()?"还没有星标账号":"没有找到匹配账号",
-                    accounts.isEmpty()?"点「添加账号」手动录入，或从一张截图开始。":favorites&&query.isEmpty()?"点账号右侧的星形即可收藏。":"试试服务名或账号，也可以输入近似拼写。");
+                    accounts.isEmpty()?"点击右下角添加账号或导入截图。":favorites&&query.isEmpty()?"点击账号右侧的星形即可收藏。":"试试服务名或账号，也可以输入近似拼写。");
             int limit=Math.min(visibleCount,found.size());
-            for(int i=0;i<limit;i++){
-                VaultStore.Account a=found.get(i).a;VaultUi.line(list,0);
-                LinearLayout row=Ui.row(this);Ui.pad(row,4,7,0,7);Ui.interactive(row,0,10);add(list,row,0);
-                VaultUi.flex(row,VaultUi.identity(this,a.service,a.user,37));
-                View star=VaultUi.favorite(this,a.favorite,a.service,false);
-                star.setOnClickListener(v->{ScrollView sc=pageScroll();libraryOffset=sc==null?0:sc.getScrollY();
-                    change(s->{VaultStore.favorite(this,s,a.id,!a.favorite);return a.id;},id->library());});VaultUi.square(row,star,44);
-                VaultUi.chevron(row,false);
-                clickable(row,()->{ScrollView sc=pageScroll();libraryOffset=sc==null?0:sc.getScrollY();accountId=a.id;accountFrom=Page.LIBRARY;detail();});
+            if(limit>0){
+                LinearLayout group=VaultUi.shell(this);Ui.pad(group,5,3,5,3);add(list,group,0);
+                for(int i=0;i<limit;i++){
+                    VaultStore.Account account=found.get(i).a;if(i>0)VaultUi.line(group,59);
+                    LinearLayout row=Ui.row(this);Ui.pad(row,8,9,4,9);Ui.interactive(row,0,14);row.setMinimumHeight(Ui.dp(this,62));add(group,row,0);
+                    VaultUi.flex(row,VaultUi.identity(this,account.service,account.user,39));
+                    View star=VaultUi.favorite(this,account.favorite,account.service,false);
+                    star.setOnClickListener(v->{ScrollView sc=pageScroll();libraryOffset=sc==null?0:sc.getScrollY();
+                        change(open->{VaultStore.favorite(this,open,account.id,!account.favorite);return account.id;},id->library());});VaultUi.square(row,star,44);
+                    clickable(row,()->{ScrollView sc=pageScroll();libraryOffset=sc==null?0:sc.getScrollY();accountId=account.id;accountFrom=Page.LIBRARY;detail();});
+                }
             }
             if(found.size()>limit)add(list,button("加载更多",false,()->{ScrollView sc=pageScroll();libraryOffset=sc==null?0:sc.getScrollY();visibleCount+=60;library();}),8);
         };
@@ -342,7 +339,7 @@ public final class VaultActivity extends Activity {
     private void editor(VaultStore.Account existing,boolean screenshot) {
         screen(Page.EDIT,screenshot?"核对截图":existing==null?"添加账号":"更新密码",this::backEdit);
         editFrom=existing==null?Page.LIBRARY:Page.ACCOUNT;
-        OcrActivity.Result sample=screenshot?capture:null;
+        OcrActivity.Result sample=screenshot?capture:null;editDirty=sample!=null;
         if(sample!=null && sample.source!=null)thumbnail(content,sample.source);
         if(existing!=null)add(content,VaultUi.identity(this,existing.service,existing.user,48),8);
         VaultUi.section(content,sample!=null?"识别结果":existing==null?"账号信息":"新版本","",16);
@@ -361,6 +358,7 @@ public final class VaultActivity extends Activity {
         pass.setFilters(new InputFilter[]{new InputFilter.LengthFilter(VaultStore.MAX_PASSWORD)});
         pass.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|EditorInfo.IME_ACTION_DONE);
         if(sample!=null)pass.setText(sample.password);
+        if(service!=null)watch(service,()->editDirty=true);if(user!=null)watch(user,()->editDirty=true);watch(pass,()->editDirty=true);
         VaultUi.flex(passwordRow,pass);
         View eye=VaultUi.actionIcon(this,"eye","显示密码",()->{});
         eye.setOnClickListener(v->{
@@ -382,7 +380,7 @@ public final class VaultActivity extends Activity {
             LinearLayout row=Ui.row(this);Ui.pad(row,16,12,16,12);row.setBackground(Glass.surface(this,Ui.surface(this),18));add(content,row,18);
             LinearLayout copy=Ui.column(this);head(copy,"保存后询问删除原截图",15);note(copy,"保存成功后，再确认是否清理原图。",4);VaultUi.flex(row,copy);
             remove.setContentDescription("保存后询问删除原截图");VaultUi.space(row,8);row.addView(remove);
-            row.setOnClickListener(v->remove.toggle());
+            remove.setOnCheckedChangeListener((button,checked)->editDirty=true);row.setOnClickListener(v->remove.toggle());
         }
         Button save=button("保存",true,()->{
             String serviceName=existing==null?service.getText().toString().trim():existing.service;
@@ -391,7 +389,7 @@ public final class VaultActivity extends Activity {
             if(password.isEmpty()){pass.setError("请填写密码");pass.requestFocus();return;}
             Uri cleanup=sample!=null&&remove.isChecked()?sample.source:null;
             change(open->VaultStore.save(this,open,existing==null?null:existing.id,serviceName,username,password,sample!=null?"截图导入":existing!=null?"手动更新":"手动录入"),id->{
-                capture=null;accountId=id;accountFrom=Page.LIBRARY;detail();say("已保存");
+                capture=null;editDirty=false;accountId=id;accountFrom=Page.LIBRARY;detail();say("已保存");
                 if(cleanup!=null)ScreenshotCleanup.offer(this,cleanup);
             });
         });
@@ -432,9 +430,11 @@ public final class VaultActivity extends Activity {
         });
     }
     private void backEdit(){
-        if(working)return;capture=null;
-        if(editFrom==Page.ACCOUNT&&account()!=null)detail();else library();
+        if(working)return;
+        if(editDirty){dialog=VaultUi.show(VaultUi.dialog(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null)
+                .setPositiveButton("放弃",(d,w)->leaveEditor()));}else leaveEditor();
     }
+    private void leaveEditor(){editDirty=false;capture=null;if(editFrom==Page.ACCOUNT&&account()!=null)detail();else library();}
     private void detail(){
         VaultStore.Account a=account();if(a==null){library();return;}
         screen(Page.ACCOUNT,"账号详情",this::backAccount);
@@ -469,11 +469,10 @@ public final class VaultActivity extends Activity {
     private void history(){
         editingFilters=false;
         boolean scoped=!scope.isEmpty();
-        screen(Page.HISTORY,scoped?"查找账号历史":"墨记",this::backHistory);
+        screen(Page.HISTORY,scoped?"查找账号历史":"历史密码",this::backHistory);
         if(!scoped)vaultNav(1);
         VaultStore.Account owner=null;for(VaultStore.Account a:accounts)if(a.id.equals(scope))owner=a;
         if(owner!=null)add(content,VaultUi.identity(this,owner.service,owner.user,43),6);
-        else {TextView heading=Ui.label(this,"历史密码",32,true);add(content,heading,17);}
         VaultUi.segments(content,new String[]{"按账号","按密码片段"},secretSearch?1:0,index->{
             boolean requested=index==1;if(requested!=secretSearch){secretSearch=requested;nearSearch=false;historyQuery="";visibleCount=60;historyOffset=0;history();}
         });
@@ -668,7 +667,7 @@ public final class VaultActivity extends Activity {
     private void backVersions(){if(versionFrom==Page.HISTORY)history();else detail();}
 
     @Override public void onBackPressed(){
-        if(working)return;
+        if(GlassMenu.dismiss(this)||working)return;
         switch(page){case ACCOUNT:backAccount();break;case EDIT:backEdit();break;case HISTORY:backHistory();break;case VERSIONS:backVersions();break;default:super.onBackPressed();}
     }
 }

@@ -140,15 +140,15 @@ public final class Ui {
         });
         return content;
     }
+    static FrameLayout screenRoot(Activity a){
+        android.view.ViewGroup content=a.findViewById(android.R.id.content);View child=content!=null&&content.getChildCount()>0?content.getChildAt(0):null;
+        return child instanceof FrameLayout?(FrameLayout)child:null;
+    }
+    static View scrollLayer(View content){View node=content;while(node!=null&&!(node instanceof ScrollView))node=node.getParent() instanceof View?(View)node.getParent():null;return node;}
     public static LinearLayout screen(Activity a,String title,Runnable back){
-        LinearLayout frame=column(a);
-        LinearLayout bar=row(a);pad(bar,12,4,16,4);bar.setMinimumHeight(dp(a,56));
-        if(back!=null){
-            ToolIcon icon=new ToolIcon(a,"back",fg(a));icon.setContentDescription("返回");icon.setBackground(Glass.control(a,surface(a),24));icon.setFocusable(true);icon.setOnClickListener(v->back.run());
-            bar.addView(icon,new LinearLayout.LayoutParams(dp(a,44),dp(a,44)));
-        }
-        TextView heading=label(a,title,19,true);pad(heading,12,0,0,0);heading.setAccessibilityHeading(true);
-        bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));frame.addView(bar);
-        LinearLayout content=contentScroll(a,frame);window(a,frame);return content;
+        FrameLayout root=new FrameLayout(a);LinearLayout frame=column(a);root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout bar=row(a);pad(bar,18,4,18,4);bar.setMinimumHeight(dp(a,56));
+        TextView heading=label(a,title,21,true);heading.setAccessibilityHeading(true);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));frame.addView(bar);
+        LinearLayout content=contentScroll(a,frame);window(a,root);return content;
     }
 }

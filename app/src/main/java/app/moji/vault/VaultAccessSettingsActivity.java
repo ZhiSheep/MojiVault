@@ -22,12 +22,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** All access-mode changes are explicit. Existing human-protected vaults keep their mode. */
-public final class VaultAccessSettingsActivity extends Activity {
+public final class VaultAccessSettingsActivity extends MojiActivity {
     private enum Page { SUMMARY, ENABLE, CHANGE, DISABLE }
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private Page page=Page.SUMMARY;
     private volatile boolean busy;
-    private boolean started;
+    private boolean started,formDirty;
     private LinearLayout content;
 
     @Override protected void onCreate(Bundle state) {
@@ -56,7 +56,8 @@ public final class VaultAccessSettingsActivity extends Activity {
         state.remove("android:viewHierarchyState");
     }
     @Override public void onBackPressed() {
-        if(page==Page.SUMMARY || busy) super.onBackPressed(); else summary();
+        if(page==Page.SUMMARY || busy){super.onBackPressed();return;}
+        if(formDirty)VaultUi.show(VaultUi.dialog(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->summary()));else summary();
     }
 
     private void screen(String title,Runnable back) {
@@ -66,7 +67,7 @@ public final class VaultAccessSettingsActivity extends Activity {
     }
 
     private void summary() {
-        page=Page.SUMMARY;
+        formDirty=false;page=Page.SUMMARY;
         screen("密码库访问",this::finish);
         boolean auto=VaultStore.isAuto(this);
         LinearLayout hero=Ui.card(this);
@@ -99,6 +100,12 @@ public final class VaultAccessSettingsActivity extends Activity {
         return input;
     }
 
+    private void markDirty(EditText field){if(field==null)return;field.addTextChangedListener(new android.text.TextWatcher(){
+        public void beforeTextChanged(CharSequence text,int start,int count,int after){}
+        public void onTextChanged(CharSequence text,int start,int before,int count){formDirty=true;}
+        public void afterTextChanged(Editable text){}
+    });}
+
     private static char[] collect(EditText field) {
         if(field==null) return new char[0];
         Editable text=field.getText();
@@ -108,7 +115,7 @@ public final class VaultAccessSettingsActivity extends Activity {
     }
 
     private void form(Page requested,String error) {
-        page=requested;
+        page=requested;formDirty=false;
         boolean disable=page==Page.DISABLE;
         String title=disable?"关闭主密码验证":page==Page.CHANGE?"更改主密码":"开启主密码验证";
         screen(title,this::summary);
@@ -118,6 +125,7 @@ public final class VaultAccessSettingsActivity extends Activity {
         EditText current=page==Page.ENABLE?null:password(card,"当前主密码");
         EditText next=disable?null:password(card,"新主密码（至少 8 个字符）");
         EditText confirm=disable?null:password(card,"确认新主密码");
+        markDirty(current);markDirty(next);markDirty(confirm);
         if(error!=null) {
             TextView note=Ui.label(this,error,14,true);
             note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

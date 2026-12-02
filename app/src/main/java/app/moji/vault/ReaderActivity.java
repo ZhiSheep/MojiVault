@@ -40,7 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** The isolated reader never exposes native objects to web content. */
-public class ReaderActivity extends Activity {
+public class ReaderActivity extends MojiActivity {
     static final String EXTRA_URL = "reader.url";
     static final String EXTRA_PALETTE = "reader.palette";
     static final String EXTRA_COLOR = "reader.chrome";
@@ -224,7 +224,7 @@ public class ReaderActivity extends Activity {
 
     private void showMenu(){
         GlassMenu menu=new GlassMenu(this,menuButton,null).palette(chrome,surface,ink,muted);
-        if(blockedFrom!=null||(page!=null&&page.canGoBack()))menu.item("back","返回上一页",this::onBackPressed);
+        if(blockedFrom!=null||(page!=null&&page.canGoBack()))menu.item("history","返回上一页",this::onBackPressed);
         if(page!=null&&page.canGoForward())menu.item("arrow","前进",()->{if(page!=null&&page.canGoForward())page.goForward();});
         menu.item("history","重新加载",()->{if(page==null)openPage(null);else loadCurrent(true);});
         menu.item("globe","用系统浏览器打开",this::external);menu.show();

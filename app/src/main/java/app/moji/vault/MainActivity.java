@@ -35,7 +35,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends MojiActivity {
     private static final String[][] NAV={{"home","home","首页"},{"tools","grid","工具"},{"settings","settings","设置"}};
     private static final String[][] COMMANDS={
         {"vault","密码库","账号与历史版本","账号 账户 主密码 vault"},
@@ -142,13 +142,13 @@ public final class MainActivity extends Activity {
         Ui.pad(body,17,12,17,100);
         if("home".equals(page))home(body);else if("tools".equals(page))tools(body);else settings(body);
         LinearLayout bottom=dock(scrollLayer);
-        root.addView(bottom,new FrameLayout.LayoutParams(Ui.style(this)==1?-1:-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
-        // Reserve content padding but keep the floating glass surface over the scrolling area.
+        boolean minimal=Ui.style(this)==1;FrameLayout.LayoutParams navPosition=new FrameLayout.LayoutParams(minimal?-1:-2,-2,Gravity.BOTTOM|Gravity.LEFT);root.addView(bottom,navPosition);
+        FloatingAdd.attach(this,root,scrollLayer,"快捷操作",anchor->quick(anchor,scrollLayer));
         root.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
-            android.view.WindowInsets insets=view.getRootWindowInsets();
-            boolean keyboard=insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime());
-            int desired=keyboard?View.GONE:View.VISIBLE;
-            if(bottom.getVisibility()!=desired)bottom.setVisibility(desired);
+            android.view.WindowInsets insets=view.getRootWindowInsets();boolean keyboard=insets!=null&&insets.isVisible(android.view.WindowInsets.Type.ime());
+            int desired=keyboard?View.GONE:View.VISIBLE;if(bottom.getVisibility()!=desired)bottom.setVisibility(desired);
+            if(!minimal){int usable=r-l-root.getPaddingLeft()-root.getPaddingRight();int left=Math.max(d(8),(usable-d(90)-bottom.getMeasuredWidth())/2);
+                FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)bottom.getLayoutParams();if(p.leftMargin!=left){p.leftMargin=left;bottom.setLayoutParams(p);}}
         });
         Ui.window(this,root);
         if("home".equals(page))loadTimeBackground();
@@ -199,23 +199,18 @@ public final class MainActivity extends Activity {
             title.setTextColor(selected?Ui.accent(this):Ui.mutedColor(this));cell.addView(title,lp(-1,-2));
             tabs.addView(cell,new LinearLayout.LayoutParams(cellWidth,cellHeight));
         }
-        wrap.addView(nav,new LinearLayout.LayoutParams(cellWidth*NAV.length+edge*2,cellHeight+edge*2));
-        ToolIcon add=glyph("plus",Ui.onAction(this),27);add.setContentDescription("快捷操作");
-        add.setBackground(Glass.control(this,Ui.action(this),33));add.setElevation(d(6));add.setFocusable(true);
-        add.setOnClickListener(v->quick(add,scrollLayer));LinearLayout.LayoutParams ap=lp(60,60);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
+        wrap.addView(nav,new LinearLayout.LayoutParams(cellWidth*NAV.length+edge*2,cellHeight+edge*2));return wrap;
     }
     private LinearLayout minimalDock(View scrollLayer){
         LinearLayout wrap=Ui.column(this);wrap.setBackgroundColor(Ui.surface(this));View rule=new View(this);rule.setBackgroundColor(Ui.line(this));wrap.addView(rule,new LinearLayout.LayoutParams(-1,d(1)));
-        LinearLayout tabs=Ui.row(this);Ui.pad(tabs,8,5,8,7);wrap.addView(tabs);
+        LinearLayout tabs=Ui.row(this);Ui.pad(tabs,8,5,88,7);wrap.addView(tabs);
         for(String[] item:NAV){
             boolean selected=item[0].equals(page);LinearLayout cell=Ui.column(this);cell.setGravity(Gravity.CENTER);cell.setSelected(selected);cell.setContentDescription(item[2]);
             Ui.interactive(cell,selected?Ui.raised(this):Color.TRANSPARENT,15);cell.setOnClickListener(v->{if(!selected)route(item[0]);});
             cell.addView(glyph(item[1],selected?Ui.fg(this):Ui.mutedColor(this),20),lp(26,25));TextView title=Ui.label(this,item[2],10,selected);title.setGravity(Gravity.CENTER);
             title.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));cell.addView(title,lp(-1,-2));tabs.addView(cell,new LinearLayout.LayoutParams(0,d(50),1));
         }
-        LinearLayout add=Ui.column(this);add.setGravity(Gravity.CENTER);add.setContentDescription("快捷操作");Ui.interactive(add,Color.TRANSPARENT,15);
-        add.addView(glyph("plus",Ui.fg(this),22),lp(26,25));TextView title=Ui.label(this,"添加",10,false);title.setGravity(Gravity.CENTER);add.addView(title,lp(-1,-2));
-        add.setOnClickListener(v->quick(add,scrollLayer));tabs.addView(add,new LinearLayout.LayoutParams(0,d(50),1));return wrap;
+        return wrap;
     }
     private void quick(View anchor,View scrollLayer){
         new GlassMenu(this,anchor,scrollLayer).title("快捷操作")

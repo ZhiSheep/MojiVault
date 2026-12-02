@@ -46,7 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Local countdowns with optional times and a separate, derived history. */
-public final class TimeActivity extends Activity {
+public final class TimeActivity extends MojiActivity {
     private static final int LIST=0, DETAIL=1, EDIT=2;
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日");
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -85,6 +85,7 @@ public final class TimeActivity extends Activity {
     private RollingCount detailCount;
     private Instant nextTransition;
     private LinearLayout body,bar,cycleGroup,timeInputs,visualGroup;
+    private FrameLayout screenRoot;private View scrollLayer;
     private DateRecords.Row detail;
     private Occurrence detailOccurrence;
     private boolean detailIsPast;
@@ -190,16 +191,16 @@ public final class TimeActivity extends Activity {
     private ToolIcon icon(String name,int color,int size){return new ToolIcon(this,name,color,size);}
     private void begin(int next,String title,Runnable back){
         generation++;page=next;liveCards.clear();detailCount=null;nameField=null;noteField=null;dateField=null;cycleGroup=null;visualGroup=null;visualScroll=null;exactTime=null;hourField=null;minuteField=null;
-        LinearLayout root=Ui.column(this);bar=Ui.row(this);Ui.pad(bar,11,4,14,4);bar.setMinimumHeight(d(60));
-        ToolIcon previous=icon("back",Ui.fg(this),20);previous.setContentDescription("返回");previous.setBackground(Glass.control(this,Ui.surface(this),24));previous.setFocusable(true);previous.setOnClickListener(v->back.run());
-        bar.addView(previous,lp(44,44));TextView label=Ui.label(this,title,19,true);Ui.pad(label,12,0,0,0);label.setAccessibilityHeading(true);bar.addView(label,weight());root.addView(bar);
-        body=Ui.contentScroll(this,root);Ui.pad(body,18,14,18,32);Ui.window(this,root);
+        screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        bar=Ui.row(this);Ui.pad(bar,18,4,18,4);bar.setMinimumHeight(d(60));
+        TextView label=Ui.label(this,title,21,true);label.setAccessibilityHeading(true);bar.addView(label,weight());root.addView(bar);
+        body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);Ui.pad(body,18,14,18,next==LIST?104:32);Ui.window(this,screenRoot);
     }
     private void toolbar(String name,String description,Runnable action){
         ToolIcon button=icon(name,Ui.fg(this),20);button.setContentDescription(description);button.setFocusable(true);
         button.setBackground(Glass.control(this,Ui.surface(this),24));button.setOnClickListener(v->action.run());bar.addView(button,lp(44,44));
     }
-    private void showList(){detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);toolbar("plus","添加时间记录",this::add);loadList();}
+    private void showList(){detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
     private void add(){showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life","");}
 
     private static ListData prepare(List<DateRecords.Row> rows,Instant now,ZoneId zone,int limit){

@@ -35,7 +35,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.net.ssl.SSLException;
 
-public final class BackupActivity extends Activity {
+public final class BackupActivity extends MojiActivity {
     private static final int EXPORT = 71, IMPORT = 72;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private DavConnection connection;
