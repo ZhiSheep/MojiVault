@@ -37,12 +37,13 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends MojiActivity {
     private static final String[][] NAV={{"home","home","首页"},{"tools","grid","工具"},{"settings","settings","设置"}};
+    private static final int TOOL_COUNT=5;
     private static final String[][] COMMANDS={
         {"vault","密码库","账号与历史版本","账号 账户 主密码 vault"},
         {"inbox","通知助手","统计与通知记录","消息 统计 广告 推广 通知"},
         {"web","知识库","笔记与网页记录","网页 浏览 网站 网址 收藏 知识 笔记"},
         {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
-        {"time","时间记录","重要日子与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
+        {"time","时间记录","日期与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
         {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
         {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
         {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
@@ -52,23 +53,24 @@ public final class MainActivity extends MojiActivity {
     private String page="home";
     private int lastTheme,lastStyle;
     private int previousTab=-1;
-    private boolean previewVault;
+    private boolean previewVault,animateTabContent,foreground;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private TextView count,sources,webCaption,webCount,timeName,timeCaption,timeNumber,timeUnit,timeHeading,timeCredit;
     private ToolIcon timeIcon;
     private ImageView timeBackground;
     private View timeScrim;
-    private int backdropRevision;
+    private volatile int backdropRevision,noticeRevision,timeRevision,knowledgeRevision;
     private final Runnable backdropChanged=this::loadTimeBackground;
     private String noticeDestination="inbox",timeDestination="time",webDestination="web";
     private View statsCard,timeCard,webCard;
     private EditText query;
     private LinearLayout results,homeBody;
-    private int searchRevision,refreshRevision;
+    private volatile int searchRevision;
+    private LocalDate noticeDay;
     private final Runnable lookup=this::updateSearch;
-    private final Runnable notificationChanged=this::refresh;
-    private final Runnable dateChanged=()->{refresh();scheduleDateRefresh();};
+    private final Runnable notificationChanged=this::refreshNotifications;
+    private final Runnable dateChanged=()->{if(!LocalDate.now().equals(noticeDay))refreshNotifications();refreshTime();scheduleDateRefresh();};
 
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -87,11 +89,11 @@ public final class MainActivity extends MojiActivity {
         to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
-    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);TimeBackdrop.watch(backdropChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();loadTimeBackground();refresh();scheduleDateRefresh();}
-    @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);TimeBackdrop.unwatch(backdropChanged);super.onPause();}
-    @Override protected void onDestroy(){searchRevision++;refreshRevision++;backdropRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();foreground=true;NotificationStore.watch(notificationChanged);TimeBackdrop.watch(backdropChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();loadTimeBackground();refresh();scheduleDateRefresh();if(query!=null&&query.length()>0)updateSearch();}
+    @Override protected void onPause(){foreground=false;GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;backdropRevision++;NotificationStore.unwatch(notificationChanged);TimeBackdrop.unwatch(backdropChanged);super.onPause();}
+    @Override protected void onDestroy(){searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;backdropRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
-        main.removeCallbacks(dateChanged);long now=System.currentTimeMillis();
+        main.removeCallbacks(dateChanged);if(timeName==null)return;long now=System.currentTimeMillis();
         main.postDelayed(dateChanged,60_000-now%60_000+250);
     }
     private void start(Class<?> screen,String action){
@@ -121,14 +123,14 @@ public final class MainActivity extends MojiActivity {
         for(int i=0;i<NAV.length;i++)if(NAV[i][0].equals(route))return i;
         return -1;
     }
-    private void route(String next){hideKeyboard();previousTab=navIndex(page);page=next;draw();refresh();}
+    private void route(String next){hideKeyboard();previousTab=navIndex(page);int destination=navIndex(next);animateTabContent=previousTab>=0&&destination>=0&&previousTab!=destination;page=next;draw();refresh();scheduleDateRefresh();}
     private int d(int x){return Ui.dp(this,x);}
     private LinearLayout.LayoutParams lp(int width,int height){return new LinearLayout.LayoutParams(width>=0?d(width):width,height>=0?d(height):height);}
     private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,-2,1);}
     private TextView small(String text,int size){TextView t=Ui.label(this,text,size,false);t.setTextColor(Ui.mutedColor(this));return t;}
     private ToolIcon glyph(String name,int color,int size){return new ToolIcon(this,name,color,size);}
     private void draw(){
-        main.removeCallbacks(lookup);searchRevision++;refreshRevision++;backdropRevision++;
+        main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;backdropRevision++;
         timeBackground=null;timeScrim=null;timeIcon=null;timeHeading=null;timeCredit=null;
         count=null;sources=null;statsCard=null;timeCard=null;webCard=null;timeName=null;timeCaption=null;timeNumber=null;timeUnit=null;query=null;results=null;homeBody=null;
         webCaption=null;webCount=null;noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
@@ -141,6 +143,7 @@ public final class MainActivity extends MojiActivity {
         View scrollLayer=outer.getChildAt(outer.getChildCount()-1);
         Ui.pad(body,17,12,17,100);
         if("home".equals(page))home(body);else if("tools".equals(page))tools(body);else settings(body);
+        if(animateTabContent){Motion.enter(body);animateTabContent=false;}
         LinearLayout bottom=dock(scrollLayer);
         boolean minimal=Ui.style(this)==1;FrameLayout.LayoutParams navPosition=new FrameLayout.LayoutParams(minimal?-1:-2,-2,Gravity.BOTTOM|Gravity.LEFT);root.addView(bottom,navPosition);
         FloatingAdd.attach(this,root,scrollLayer,"快捷操作",anchor->quick(anchor,scrollLayer));
@@ -259,9 +262,9 @@ public final class MainActivity extends MojiActivity {
         frame.addView(card,new FrameLayout.LayoutParams(-1,-2));Ui.add(parent,frame,14);
     }
     private void loadTimeBackground(){
-        if(timeCard==null||timeBackground==null||io.isShutdown())return;
+        if(!foreground||timeCard==null||timeBackground==null||io.isShutdown())return;
         int ticket=++backdropRevision;View target=timeCard;
-        io.execute(()->{TimeBackdrop.Picture picture=TimeBackdrop.load(this);
+        io.execute(()->{if(ticket!=backdropRevision)return;TimeBackdrop.Picture picture=TimeBackdrop.load(this);
             runOnUiThread(()->{
                 if(isDestroyed()||ticket!=backdropRevision||target!=timeCard||timeBackground==null){if(picture!=null)picture.bitmap.recycle();return;}
                 boolean present=picture!=null;timeBackground.setVisibility(present?View.VISIBLE:View.GONE);timeScrim.setVisibility(present?View.VISIBLE:View.GONE);
@@ -296,14 +299,15 @@ public final class MainActivity extends MojiActivity {
         ToolIcon icon=glyph(name,color,iconSize);if(Ui.style(this)!=1)icon.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),color,.13f),size/3));row.addView(icon,lp(size,size));
     }
     private void tools(LinearLayout body){
-        for(int rowIndex=0;rowIndex<3;rowIndex++){
+        for(int rowIndex=0;rowIndex<(TOOL_COUNT+1)/2;rowIndex++){
             LinearLayout pair=Ui.row(this);pair.setBaselineAligned(false);
             for(int j=0;j<2;j++){
-                int index=rowIndex*2+j;if(index>=5){View blank=new View(this);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,0,1);p.leftMargin=d(8);pair.addView(blank,p);continue;}
+                int index=rowIndex*2+j;if(index>=TOOL_COUNT){View blank=new View(this);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,0,1);p.leftMargin=d(8);pair.addView(blank,p);continue;}
                 String[] cmd=COMMANDS[index];LinearLayout tile=Ui.column(this);Ui.interactive(tile,Ui.surface(this),24);Ui.pad(tile,16,16,14,16);
-                iconBox(tile,cmd[0].equals("inbox")?"bell":cmd[0].equals("time")?"clock":cmd[0],Ui.accent(this),44,25);tile.addView(new View(this),lp(1,17));
+                iconBox(tile,cmd[0].equals("inbox")?"bell":cmd[0].equals("time")?"clock":cmd[0].equals("web")?"book-open-text":cmd[0],Ui.accent(this),44,25);tile.addView(new View(this),lp(1,17));
                 tile.addView(Ui.label(this,cmd[1],16,true));TextView cap=small(cmd[2],12);Ui.add(tile,cap,5);
-                tile.setMinimumHeight(d(136));tile.setOnClickListener(v->go(cmd[0]));LinearLayout.LayoutParams p=weight();if(j>0)p.leftMargin=d(8);pair.addView(tile,p);
+                tile.setMinimumHeight(d(136));tile.setOnClickListener(v->go(cmd[0]));boolean paired=rowIndex*2+1<TOOL_COUNT;
+                LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,paired?-1:-2,1);if(j>0)p.leftMargin=d(8);pair.addView(tile,p);
             }
             Ui.add(body,pair,rowIndex==0?15:8);
         }
@@ -410,17 +414,20 @@ public final class MainActivity extends MojiActivity {
         String lookupTerm=term.substring(0,Math.min(256,term.length()));
         item(results,"vault","在密码库中查找","搜索“"+lookupTerm+"”",()->{hideKeyboard();startActivity(new Intent(this,VaultActivity.class).putExtra("startAction","lookup").putExtra("lookupQuery",lookupTerm));});
         int ticket=++searchRevision;io.execute(()->{
-            try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);List<NotesStore.Row> notes=NotesStore.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
+            if(ticket!=searchRevision)return;
+            try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);if(ticket!=searchRevision)return;List<NotesStore.Row> notes=NotesStore.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
                 if(ticket!=searchRevision||results==null||isDestroyed())return;
                 for(NotesStore.Row r:notes)item(results,"book-open-text",r.title,"笔记 · "+r.folder,()->{hideKeyboard();startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_OPEN_KIND,"note").putExtra(KnowledgeActivity.EXTRA_OPEN_ID,r.id));});
                 for(Bookmarks.Row r:found)item(results,"globe",r.title,"网页 · "+r.folder,()->{hideKeyboard();startActivity(KnowledgeActivity.readerIntent(this,r.url));});
             });}catch(RuntimeException ignored){}
         });
     }
-    private void refresh(){
-        if(count==null||io.isShutdown())return;
-        int ticket=++refreshRevision;LocalDate day=LocalDate.now();
+    private void refresh(){refreshNotifications();refreshTime();refreshKnowledge();}
+    private void refreshNotifications(){
+        if(!foreground||count==null||io.isShutdown())return;
+        int ticket=++noticeRevision;LocalDate day=LocalDate.now();noticeDay=day;
         io.execute(()->{
+            if(ticket!=noticeRevision)return;
             try{
                 NotificationStore.Stats stats=NotificationStore.get(this).stats(day);
                 boolean permission=InboxListener.authorized(this);
@@ -440,15 +447,20 @@ public final class MainActivity extends MojiActivity {
                 }
                 String currentStatus=status,currentAction=action,currentDestination=destination;
                 runOnUiThread(()->{
-                    if(ticket!=refreshRevision||count==null)return;
+                    if(ticket!=noticeRevision||count==null)return;
                     count.setText(String.valueOf(stats.total));sources.setText(currentStatus);noticeDestination=currentDestination;
                     statsCard.setContentDescription("通知概览，"+stats.total+" 条通知，"+currentStatus+"，"+currentAction);
                 });
             }catch(RuntimeException problem){
-                runOnUiThread(()->{if(ticket==refreshRevision&&sources!=null)sources.setText("统计暂时不可用");});
+                runOnUiThread(()->{if(ticket==noticeRevision&&sources!=null)sources.setText("统计暂时不可用");});
             }
         });
+    }
+    private void refreshTime(){
+        if(!foreground||timeName==null||io.isShutdown())return;
+        int ticket=++timeRevision;LocalDate day=LocalDate.now();
         io.execute(()->{
+            if(ticket!=timeRevision)return;
             try{
                 List<DateRecords.Row> dates=DateRecords.get(this).all(day);
                 java.time.Instant now=java.time.Instant.now(),earliest=null;java.time.ZoneId zone=java.time.ZoneId.systemDefault();
@@ -461,7 +473,7 @@ public final class MainActivity extends MojiActivity {
                 }
                 DateRecords.Row next=nearest;LocalDate due=nearestDate;java.time.Instant boundary=earliest;
                 runOnUiThread(()->{
-                    if(ticket!=refreshRevision||timeName==null)return;
+                    if(ticket!=timeRevision||timeName==null)return;
                     if(next==null){
                         timeName.setText(dates.isEmpty()?"记录一个重要的日子":"暂无进行中的时间");timeCaption.setText(dates.isEmpty()?"会员到期、纪念日，或任何期待":"查看已经过的时间");timeNumber.setText("");timeUnit.setText("");
                         timeDestination=dates.isEmpty()?"timeAdd":"time";timeCard.setContentDescription("时间记录，"+(dates.isEmpty()?"添加记录":"查看历史"));
@@ -476,14 +488,19 @@ public final class MainActivity extends MojiActivity {
                         timeDestination="time";timeCard.setContentDescription("时间记录，"+next.name+"，"+timeNumber.getText()+timeUnit.getText());
                     }
                 });
-            }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&timeCaption!=null){timeCaption.setText("日期暂时不可用");timeDestination="time";}});}
+            }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==timeRevision&&timeCaption!=null){timeCaption.setText("日期暂时不可用");timeDestination="time";}});}
         });
+    }
+    private void refreshKnowledge(){
+        if(!foreground||webCount==null||io.isShutdown())return;
+        int ticket=++knowledgeRevision;
         io.execute(()->{
+            if(ticket!=knowledgeRevision)return;
             try{int saved=Bookmarks.count(this)+NotesStore.count(this);runOnUiThread(()->{
-                if(ticket!=refreshRevision||webCount==null)return;
+                if(ticket!=knowledgeRevision||webCount==null)return;
                 webCount.setText(String.valueOf(saved));webCaption.setText(saved>0?"查看笔记和网页":"还没有记录");webDestination=saved>0?"bookmarks":"web";
                 webCard.setContentDescription("知识库，"+saved+" 条，"+(saved>0?"查看记录":"添加记录"));
-            });}catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&webCaption!=null)webCaption.setText("知识库暂时不可用");});}
+            });}catch(RuntimeException problem){runOnUiThread(()->{if(ticket==knowledgeRevision&&webCaption!=null)webCaption.setText("知识库暂时不可用");});}
         });
     }
     private void hideKeyboard(){if(query!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}}

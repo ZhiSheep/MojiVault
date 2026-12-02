@@ -16,6 +16,7 @@ final class FloatingAdd {
         plus.addView(glyph,new FrameLayout.LayoutParams(Ui.dp(activity,34),Ui.dp(activity,34),Gravity.CENTER));
         FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(size,size,Gravity.END|Gravity.BOTTOM);
         position.setMarginEnd(Ui.dp(activity,18));position.bottomMargin=Ui.dp(activity,18);root.addView(plus,position);
+        Motion.pressFeedback(plus);
         plus.setOnClickListener(v->onClick.accept(plus));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             android.view.WindowInsets in=root.getRootWindowInsets();boolean keyboard=in!=null&&in.isVisible(android.view.WindowInsets.Type.ime());

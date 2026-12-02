@@ -23,7 +23,8 @@ public final class NotificationsActivity extends MojiActivity {
     private boolean priorWeek;
     private String priorSource="";
     private boolean week,drilled,resumedBefore,scopeDirect;
-    private int hour=-1,limit=40,generation;
+    private int hour=-1,limit=40;
+    private volatile int generation;
     private String source="",query="",filter="",editingPackage="";
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -36,6 +37,7 @@ public final class NotificationsActivity extends MojiActivity {
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm"), TIME=DateTimeFormatter.ofPattern("HH:mm:ss"), DATE=DateTimeFormatter.ofPattern("M月d日"), STAMP=DateTimeFormatter.ofPattern("M月d日 HH:mm:ss");
     private final Runnable live=()->{if(!isFinishing()&&(page==Page.STATS||page==Page.LOG)&&day.equals(LocalDate.now())&&results!=null)load();};
     private final Runnable delayedSearch=this::load;
+    private Runnable delayedScopeSearch;
 
     @Override public void onCreate(Bundle b){
         super.onCreate(b);SecurityWindow.apply(this,getWindow());ui=new NoticeViews(this);
@@ -48,14 +50,15 @@ public final class NotificationsActivity extends MojiActivity {
     }
     @Override protected void onResume(){
         super.onResume();SecurityWindow.apply(this,getWindow());NotificationStore.watch(live);
-        if(resumedBefore){if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS)show();else load();}resumedBefore=true;
+        if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS){if(resumedBefore)show();}else load();resumedBefore=true;
     }
-    @Override protected void onPause(){GlassCalendar.dismiss(this);NotificationStore.unwatch(live);super.onPause();}
+    @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);NotificationStore.unwatch(live);main.removeCallbacks(delayedSearch);cancelScopeSearch();generation++;if(request!=null){request.cancel(true);request=null;}super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("page",page.name());b.putString("settingsOrigin",settingsOrigin.name());b.putString("scopeOrigin",scopeOrigin.name());b.putBoolean("scopeDirect",scopeDirect);b.putString("day",day.toString());
         b.putBoolean("week",week);b.putBoolean("drilled",drilled);b.putInt("hour",hour);b.putString("source",source);b.putString("filter",filter);b.putString("app",editingPackage);b.putString("priorDay",priorDay.toString());b.putBoolean("priorWeek",priorWeek);b.putString("priorSource",priorSource);
     }
-    @Override protected void onDestroy(){main.removeCallbacks(delayedSearch);generation++;io.shutdownNow();if(detail!=null)detail.dismiss();super.onDestroy();}
+    @Override protected void onDestroy(){main.removeCallbacks(delayedSearch);cancelScopeSearch();generation++;io.shutdownNow();if(detail!=null)detail.dismiss();super.onDestroy();}
+    private void cancelScopeSearch(){if(delayedScopeSearch!=null)main.removeCallbacks(delayedScopeSearch);delayedScopeSearch=null;}
     @Override public void onBackPressed(){
         if(GlassCalendar.dismiss(this)||GlassMenu.dismiss(this))return;
         if(page==Page.APP){page=Page.SCOPE;show();return;}
@@ -84,7 +87,7 @@ public final class NotificationsActivity extends MojiActivity {
         page=Page.LOG;show();
     }
     private void show(){
-        generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);results=null;
+        generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);cancelScopeSearch();results=null;
         if(page==Page.APP){content=Ui.screen(this,"来源设置",this::onBackPressed);appSettings();return;}
         if(page==Page.SCOPE){content=Ui.screen(this,"记录来源",this::onBackPressed);scope();return;}
         if(page==Page.SETTINGS){content=Ui.screen(this,"通知设置",this::onBackPressed);settingsBody();return;}
@@ -410,18 +413,26 @@ public final class NotificationsActivity extends MojiActivity {
         EditText search=Ui.field(this,"搜索应用名称或包名");search.setBackground(Ui.shape(this,Ui.raised(this),25));search.setText(filter);add(content,search,9);LinearLayout list=ui.col();add(content,list,8);
         int ticket=generation;
         io.submit(()->{
+            if(ticket!=generation)return;
             try{
                 Map<String,String> installed=new LinkedHashMap<>();Intent launcher=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                for(ResolveInfo info:getPackageManager().queryIntentActivities(launcher,0))if(info.activityInfo!=null&&!getPackageName().equals(info.activityInfo.packageName))
-                    installed.put(info.activityInfo.packageName,info.loadLabel(getPackageManager()).toString());
+                for(ResolveInfo info:getPackageManager().queryIntentActivities(launcher,0)){
+                    if(ticket!=generation||Thread.currentThread().isInterrupted())return;
+                    if(info.activityInfo!=null&&!getPackageName().equals(info.activityInfo.packageName))installed.put(info.activityInfo.packageName,info.loadLabel(getPackageManager()).toString());
+                }
                 Set<String> old=NotificationStore.get(this).knownPackages();old.addAll(NotificationRules.packages(this));
-                for(String p:old)if(!installed.containsKey(p)){try{installed.put(p,getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(p,0)).toString());}
+                for(String p:old){if(ticket!=generation||Thread.currentThread().isInterrupted())return;if(!installed.containsKey(p)){try{installed.put(p,getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(p,0)).toString());}
                     catch(android.content.pm.PackageManager.NameNotFoundException e){installed.put(p,p);}}
-                main.post(()->{if(ticket!=generation||isDestroyed())return;names.putAll(installed);List<String> keys=new ArrayList<>(installed.keySet());
-                    keys.sort(Comparator.<String>comparingInt(p->NotificationRules.OFF.equals(NotificationRules.options(this,p).mode)&&!NotificationRules.adSelected(this,p)?1:0).thenComparing(this::name,String.CASE_INSENSITIVE_ORDER));
-                    int on=0;for(String p:keys)if(!NotificationRules.OFF.equals(NotificationRules.options(this,p).mode))on++;
-                    counter.setText(on+" / "+keys.size()+" 个已开启");filter=search.getText().toString();paintSources(list,keys);
-                    search.addTextChangedListener(watcher(s->{filter=s;paintSources(list,keys);}));});
+                }
+                List<String> keys=new ArrayList<>(installed.keySet());Set<String> enabled=new HashSet<>();int on=0;
+                for(String p:keys){if(ticket!=generation||Thread.currentThread().isInterrupted())return;
+                    boolean record=!NotificationRules.OFF.equals(NotificationRules.options(this,p).mode);if(record)on++;
+                    if(record||NotificationRules.adSelected(this,p))enabled.add(p);
+                }
+                keys.sort(Comparator.<String>comparingInt(p->enabled.contains(p)?0:1).thenComparing(installed::get,String.CASE_INSENSITIVE_ORDER));final int enabledCount=on;
+                main.post(()->{if(ticket!=generation||isDestroyed())return;names.putAll(installed);
+                    counter.setText(enabledCount+" / "+keys.size()+" 个已开启");filter=search.getText().toString();paintSources(list,keys);
+                    search.addTextChangedListener(watcher(s->{filter=s;cancelScopeSearch();delayedScopeSearch=()->{delayedScopeSearch=null;if(ticket==generation&&!isDestroyed())paintSources(list,keys);};main.postDelayed(delayedScopeSearch,120);}));});
             }catch(RuntimeException e){main.post(()->{if(ticket==generation&&!isDestroyed())add(list,ui.small("来源列表暂时无法读取，可使用规则文件导入。"),5);});}
         });
     }

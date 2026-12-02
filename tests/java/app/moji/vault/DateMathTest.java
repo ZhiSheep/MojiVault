@@ -34,6 +34,11 @@ public final class DateMathTest {
         equal(Instant.parse("2026-03-08T07:30:00Z"),gap);
         no(DateMath.completed(LocalDate.of(2026,3,8),-1,Instant.parse("2026-03-09T03:59:59Z"),ny));
         yes(DateMath.completed(LocalDate.of(2026,3,8),-1,Instant.parse("2026-03-09T04:00:00Z"),ny));
+        long now=Instant.parse("2026-12-02T07:29:20.500Z").toEpochMilli();
+        equal(39_530L,CountdownCadence.delay(now,false,Long.MAX_VALUE));
+        equal(530L,CountdownCadence.delay(now,true,Long.MAX_VALUE));
+        equal(2_030L,CountdownCadence.delay(now,false,now+2_000));
+        equal(100L,CountdownCadence.delay(now,false,now-1));
         System.out.println("DateMath boundaries and recurrences: PASS");
     }
 }

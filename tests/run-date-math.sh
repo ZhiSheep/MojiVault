@@ -3,5 +3,5 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT HUP INT TERM
-javac -d "$out" "$root/app/src/main/java/app/moji/vault/DateMath.java" "$root/tests/java/app/moji/vault/DateMathTest.java"
+javac -d "$out" "$root/app/src/main/java/app/moji/vault/DateMath.java" "$root/app/src/main/java/app/moji/vault/CountdownCadence.java" "$root/tests/java/app/moji/vault/DateMathTest.java"
 java -cp "$out" app.moji.vault.DateMathTest

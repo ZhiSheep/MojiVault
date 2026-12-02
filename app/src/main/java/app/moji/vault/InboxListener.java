@@ -8,6 +8,7 @@ import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -88,7 +89,7 @@ public final class InboxListener extends NotificationListenerService {
     }
     private boolean mayDismiss(StatusBarNotification s,Ranking rank,String title,String body){
         Notification n=s.getNotification();
-        if(rank==null || rank.isConversation() || rank.getImportance()>=NotificationManager.IMPORTANCE_HIGH || !s.isClearable() ||
+        if(rank==null || Build.VERSION.SDK_INT<Build.VERSION_CODES.S || rank.isConversation() || rank.getImportance()>=NotificationManager.IMPORTANCE_HIGH || !s.isClearable() ||
                 s.isOngoing() || n.visibility==Notification.VISIBILITY_SECRET || n.fullScreenIntent!=null ||
                 (n.flags&(Notification.FLAG_GROUP_SUMMARY|Notification.FLAG_FOREGROUND_SERVICE|Notification.FLAG_BUBBLE))!=0 ||
                 n.extras.containsKey(Notification.EXTRA_MESSAGES) || PRIVATE.matcher(title+" "+body).find() ||

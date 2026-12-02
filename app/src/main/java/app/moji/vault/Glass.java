@@ -234,12 +234,16 @@ class Glass extends Drawable {
             if(pill.getBackground()!=this){
                 release();pill.removeOnAttachStateChangeListener(this);return true;
             }
+            if(!pill.isShown()||pill.getWindowVisibility()!=View.VISIBLE){
+                if(waiting){pill.removeCallbacks(requestFrame);waiting=false;}
+                return true;
+            }
             pill.getLocationInWindow(pillAt);source.getLocationInWindow(sourceAt);
             int x=pillAt[0]-sourceAt[0]+source.getScrollX();
             int y=pillAt[1]-sourceAt[1]+source.getScrollY();
             if(x!=left || y!=top || source.isDirty()){
                 left=x;top=y;stale=true;schedule();
-            }
+            }else if(stale)schedule();
             return true;
         }
 

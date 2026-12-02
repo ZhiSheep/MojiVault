@@ -66,7 +66,7 @@ public final class NotificationStore extends SQLiteOpenHelper {
     static void watch(Runnable callback){observers.add(callback);}
     static void unwatch(Runnable callback){observers.remove(callback);}
     private static final Runnable DISPATCH=()->{queued.set(false);for(Runnable callback:observers)callback.run();};
-    static void changed(){if(queued.compareAndSet(false,true))MAIN.postDelayed(DISPATCH,360);}
+    static void changed(){if(!observers.isEmpty()&&queued.compareAndSet(false,true))MAIN.postDelayed(DISPATCH,360);}
 
     private synchronized SecretKey key() throws GeneralSecurityException {
         if(contentKey!=null)return contentKey;

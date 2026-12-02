@@ -44,13 +44,14 @@ final class TimeVisuals {
     }
     private static final class Illustration extends View {
         private final int index;private Bitmap sheet;private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        private final Rect src=new Rect(),dst=new Rect();
         Illustration(Activity activity,int index){
             super(activity);this.index=index;Context app=activity.getApplicationContext();
             IMAGES.execute(()->{Bitmap decoded=sheet(app);MAIN.post(()->{sheet=decoded;invalidate();});});
         }
         @Override protected void onDraw(Canvas canvas){
             if(sheet==null)return;int w=sheet.getWidth()/3,h=sheet.getHeight()/2,x=(index%3)*w,y=(index/3)*h;
-            Rect src=new Rect(x+1,y+1,x+w-1,y+h-1),dst=new Rect(0,0,getWidth(),getHeight());canvas.drawBitmap(sheet,src,dst,paint);
+            src.set(x+1,y+1,x+w-1,y+h-1);dst.set(0,0,getWidth(),getHeight());canvas.drawBitmap(sheet,src,dst,paint);
         }
     }
     static View badge(Activity activity,String icon,String image,int size){

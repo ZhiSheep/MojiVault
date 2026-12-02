@@ -45,7 +45,8 @@ public final class KnowledgeActivity extends MojiActivity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final Runnable search=this::refresh;
-    private int page=LIST,filter=0,limit=BATCH,generation=0;
+    private int page=LIST,filter=0,limit=BATCH;
+    private volatile int generation;
     private String query="",folder="",kind="note",revision="";
     private long id;
     private boolean busy,external,readerLaunched;
@@ -115,11 +116,14 @@ public final class KnowledgeActivity extends MojiActivity {
         if(page!=LIST||results==null||io.isShutdown())return;
         int ticket=++generation,selected=filter,max=limit;String term=query,selectedFolder=folder;
         io.execute(()->{
+            if(ticket!=generation)return;
             try{
                 NotesStore notes=NotesStore.get(this);Bookmarks links=Bookmarks.get(this);
                 TreeSet<String> names=new TreeSet<>((a,b)->{int order=String.CASE_INSENSITIVE_ORDER.compare(a,b);return order!=0?order:a.compareTo(b);});names.addAll(notes.folders());names.addAll(links.folders());names.remove("");
+                if(ticket!=generation)return;
                 String current=names.contains(selectedFolder)?selectedFolder:"";List<Item> items=new ArrayList<>();
                 if(selected!=2)for(NotesStore.Row r:notes.rows(term,current,max+1))items.add(Item.note(r));
+                if(ticket!=generation)return;
                 if(selected!=1)for(Bookmarks.Row r:links.rows(term,current,max+1))items.add(Item.link(r));
                 Collections.sort(items,(a,b)->{int c=Long.compare(b.modified,a.modified);if(c!=0)return c;c=a.kind.compareTo(b.kind);return c!=0?c:Long.compare(b.id,a.id);});
                 boolean more=items.size()>max;if(more)items=new ArrayList<>(items.subList(0,max));final List<Item> finalItems=items;
@@ -248,6 +252,7 @@ public final class KnowledgeActivity extends MojiActivity {
     }
     private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}}
     @Override protected void onResume(){super.onResume();boolean returned=readerLaunched;readerLaunched=false;if(page==LIST&&results!=null)refresh();else if(returned&&page==DETAIL&&id!=0)detail(kind,id);}
+    @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(search);if(page==LIST)generation++;super.onPause();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("query",query);out.putString("folder",folder);out.putInt("filter",filter);out.putInt("limit",limit);out.putInt("page",page);out.putBoolean("external",external);out.putString("kind",kind);out.putLong("id",id);out.putString("revision",revision);if(page==EDIT&&title!=null){out.putStringArray("form",form());out.putStringArray("initial",initial);}}
     @Override protected void onDestroy(){generation++;main.removeCallbacks(search);io.shutdown();super.onDestroy();}
 }

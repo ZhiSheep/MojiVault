@@ -53,16 +53,20 @@ public final class TimeActivity extends MojiActivity {
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final List<LiveCard> liveCards=new ArrayList<>();
     private final List<RollingCount> changedCounts=new ArrayList<>();
+    private final Rect visibleRect=new Rect();
+    private boolean resumed,visibleSyncQueued;
     private ValueAnimator countMotion;
     private final Runnable tick=this::updateClock;
+    private final Runnable syncVisible=this::refreshVisible;
+    private void refreshVisible(){
+        visibleSyncQueued=false;if(!resumed||page!=LIST)return;
+        Instant now=Instant.now();for(LiveCard card:liveCards)if(card.visible())card.update(now,false,null);
+    }
     private void updateClock(){
         Instant now=Instant.now();boolean reload=false;changedCounts.clear();
         if(page==LIST){
             if(nextTransition!=null&&!now.isBefore(nextTransition)){nextTransition=null;reload=true;}
-            for(LiveCard card:liveCards){
-                if(!card.past&&DateMath.completed(card.occurrence.date,card.occurrence.row.timeMinute,now,ZoneId.systemDefault())){reload=true;break;}
-                card.update(now,true,changedCounts);
-            }
+            for(LiveCard card:liveCards)if(card.visible())card.update(now,true,changedCounts);
             if(reload)loadList();
         }else if(page==DETAIL&&detailCount!=null&&detailOccurrence!=null){
             if(detailCount.setValue(distance(detailOccurrence,now,detailIsPast),true))changedCounts.add(detailCount);
@@ -70,7 +74,8 @@ public final class TimeActivity extends MojiActivity {
         }
         animateCounts();scheduleClock();
     }
-    private int page=LIST,generation,historyLimit=40;
+    private int page=LIST,historyLimit=40;
+    private volatile int generation;
     private boolean history,busy,animateList=true;
     private long editingId;
     private String editingRevision="";
@@ -102,6 +107,7 @@ public final class TimeActivity extends MojiActivity {
     private final class LiveCard {
         final Occurrence occurrence;final boolean past;final RollingCount value,seconds;final TextView unit;
         LiveCard(Occurrence occurrence,boolean past,RollingCount value,TextView unit,RollingCount seconds){this.occurrence=occurrence;this.past=past;this.value=value;this.unit=unit;this.seconds=seconds;}
+        boolean visible(){return value.isShown()&&value.getGlobalVisibleRect(visibleRect);}
         void update(Instant now,boolean animate,List<RollingCount> changed){
             CardParts parts=cardParts(occurrence,now,past);
             if(value.setValue(parts.value,animate)&&changed!=null)changed.add(value);
@@ -113,6 +119,7 @@ public final class TimeActivity extends MojiActivity {
     /** Only changed digits roll; all visible counts share one brief animation. */
     private final class RollingCount extends View {
         final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final boolean centered;
+        final Paint.FontMetrics metrics=new Paint.FontMetrics();
         String value="",previous="";float phase=1f;
         RollingCount(int sp,boolean centered){this(sp,centered,Ui.fg(TimeActivity.this));}
         RollingCount(int sp,boolean centered,int color){
@@ -123,26 +130,26 @@ public final class TimeActivity extends MojiActivity {
         boolean setValue(String next,boolean animate){
             if(next.equals(value))return false;previous=value;value=next;setContentDescription(next);
             if(Math.abs(paint.measureText(previous)-paint.measureText(value))>.5f)requestLayout();
-            Rect visible=new Rect();boolean roll=animate&&ValueAnimator.areAnimatorsEnabled()&&previous.length()==value.length()&&isShown()&&getGlobalVisibleRect(visible);
+            boolean roll=animate&&ValueAnimator.areAnimatorsEnabled()&&previous.length()==value.length()&&isShown()&&getGlobalVisibleRect(visibleRect);
             phase=roll?0f:1f;invalidate();return roll;
         }
         void setPhase(float value){phase=value;invalidate();}
         @Override protected void onMeasure(int width,int height){
-            Paint.FontMetrics fm=paint.getFontMetrics();int w=(int)Math.ceil(paint.measureText(value))+d(2),h=(int)Math.ceil(fm.descent-fm.ascent)+d(4);
+            paint.getFontMetrics(metrics);int w=(int)Math.ceil(paint.measureText(value))+d(2),h=(int)Math.ceil(metrics.descent-metrics.ascent)+d(4);
             setMeasuredDimension(resolveSize(w,width),resolveSize(h,height));
         }
         @Override protected void onDraw(Canvas canvas){
-            Paint.FontMetrics fm=paint.getFontMetrics();float textWidth=paint.measureText(value);
+            paint.getFontMetrics(metrics);float textWidth=paint.measureText(value);
             float x=centered?(getWidth()-textWidth)/2f:getWidth()-textWidth;
-            float baseline=(getHeight()-fm.ascent-fm.descent)/2f,shift=(fm.descent-fm.ascent)*.42f;
+            float baseline=(getHeight()-metrics.ascent-metrics.descent)/2f,shift=(metrics.descent-metrics.ascent)*.42f;
             canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());
             for(int i=0;i<value.length();i++){
-                String character=value.substring(i,i+1);boolean changed=phase<1f&&previous.length()==value.length()&&previous.charAt(i)!=value.charAt(i)&&Character.isDigit(value.charAt(i));
+                boolean changed=phase<1f&&previous.length()==value.length()&&previous.charAt(i)!=value.charAt(i)&&Character.isDigit(value.charAt(i));
                 if(changed){
-                    paint.setAlpha(Math.round(255*(1f-phase)));canvas.drawText(previous.substring(i,i+1),x,baseline+phase*shift,paint);
-                    paint.setAlpha(Math.round(255*phase));canvas.drawText(character,x,baseline-(1f-phase)*shift,paint);
-                }else{paint.setAlpha(255);canvas.drawText(character,x,baseline,paint);}
-                x+=paint.measureText(character);
+                    paint.setAlpha(Math.round(255*(1f-phase)));canvas.drawText(previous,i,i+1,x,baseline+phase*shift,paint);
+                    paint.setAlpha(Math.round(255*phase));canvas.drawText(value,i,i+1,x,baseline-(1f-phase)*shift,paint);
+                }else{paint.setAlpha(255);canvas.drawText(value,i,i+1,x,baseline,paint);}
+                x+=paint.measureText(value,i,i+1);
             }
             paint.setAlpha(255);canvas.restore();
         }
@@ -150,7 +157,7 @@ public final class TimeActivity extends MojiActivity {
     private void animateCounts(){
         if(changedCounts.isEmpty())return;
         if(countMotion!=null)countMotion.cancel();
-        List<RollingCount> visible=new ArrayList<>(changedCounts);countMotion=ValueAnimator.ofFloat(0f,1f);countMotion.setDuration(220);
+        List<RollingCount> visible=new ArrayList<>(changedCounts);countMotion=ValueAnimator.ofFloat(0f,1f);countMotion.setDuration(220);countMotion.setInterpolator(Motion.EASE_OUT);
         countMotion.addUpdateListener(a->{float phase=(float)a.getAnimatedValue();for(RollingCount count:visible)count.setPhase(phase);});countMotion.start();
     }
 
@@ -180,21 +187,32 @@ public final class TimeActivity extends MojiActivity {
             out.putString("originalName",originalName);out.putString("originalNote",originalNote);out.putString("originalDate",originalDate.toString());out.putInt("originalTime",originalTime);out.putInt("originalCycle",originalCycle);
         }else if(page==DETAIL&&detail!=null){out.putLong("id",detail.id);if(detailIsPast&&detailOccurrence!=null)out.putString("occurrence",detailOccurrence.date.toString());}
     }
-    @Override protected void onResume(){super.onResume();if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null)loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);scheduleClock();}
-    @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(countMotion!=null)countMotion.cancel();super.onPause();}
+    @Override protected void onResume(){super.onResume();resumed=true;if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null)loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);scheduleClock();}
+    @Override protected void onPause(){resumed=false;GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;if(countMotion!=null)countMotion.cancel();for(RollingCount count:changedCounts)count.setPhase(1f);changedCounts.clear();super.onPause();}
     @Override protected void onDestroy(){generation++;clock.removeCallbacks(tick);io.shutdownNow();super.onDestroy();}
-    private void scheduleClock(){clock.removeCallbacks(tick);clock.postDelayed(tick,Math.max(100,1000-System.currentTimeMillis()%1000+30));}
+    private void scheduleClock(){
+        clock.removeCallbacks(tick);if(!resumed||page==EDIT)return;
+        boolean showSeconds=page==DETAIL&&detailOccurrence!=null&&!detailIsPast&&detailOccurrence.row.timeMinute>=0;
+        if(page==LIST&&!history)for(LiveCard card:liveCards)if(!card.past&&card.occurrence.row.timeMinute>=0){showSeconds=true;break;}
+        long now=System.currentTimeMillis();
+        Instant boundary=page==LIST?nextTransition:page==DETAIL&&!detailIsPast&&detailOccurrence!=null?
+                DateMath.boundary(detailOccurrence.date,detailOccurrence.row.timeMinute,ZoneId.systemDefault()):null;
+        clock.postDelayed(tick,CountdownCadence.delay(now,showSeconds,boundary==null?Long.MAX_VALUE:boundary.toEpochMilli()));
+    }
     private int d(int value){return Ui.dp(this,value);}
     private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:d(w),h<0?h:d(h));}
     private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,-2,1);}
     private TextView small(String value,int size){TextView v=Ui.label(this,value,size,false);v.setTextColor(Ui.mutedColor(this));return v;}
     private ToolIcon icon(String name,int color,int size){return new ToolIcon(this,name,color,size);}
     private void begin(int next,String title,Runnable back){
-        generation++;page=next;liveCards.clear();detailCount=null;nameField=null;noteField=null;dateField=null;cycleGroup=null;visualGroup=null;visualScroll=null;exactTime=null;hourField=null;minuteField=null;
+        if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;
+        generation++;page=next;nextTransition=null;liveCards.clear();detailCount=null;nameField=null;noteField=null;dateField=null;cycleGroup=null;visualGroup=null;visualScroll=null;exactTime=null;hourField=null;minuteField=null;
         screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
         bar=Ui.row(this);Ui.pad(bar,18,4,18,4);bar.setMinimumHeight(d(60));
         TextView label=Ui.label(this,title,21,true);label.setAccessibilityHeading(true);bar.addView(label,weight());root.addView(bar);
         body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);Ui.pad(body,18,14,18,next==LIST?104:32);Ui.window(this,screenRoot);
+        if(next==LIST)scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(resumed&&!visibleSyncQueued){visibleSyncQueued=true;v.postDelayed(syncVisible,80);}});
+        scheduleClock();
     }
     private void toolbar(String name,String description,Runnable action){
         ToolIcon button=icon(name,Ui.fg(this),20);button.setContentDescription(description);button.setFocusable(true);
@@ -226,7 +244,7 @@ public final class TimeActivity extends MojiActivity {
     }
     private void loadList(){
         if(io.isShutdown())return;int ticket=++generation,take=historyLimit;Instant now=Instant.now();ZoneId zone=ZoneId.systemDefault();
-        io.execute(()->{try{
+        io.execute(()->{if(ticket!=generation)return;try{
             ListData data=prepare(DateRecords.get(this).all(now.atZone(zone).toLocalDate()),now,zone,take);
             runOnUiThread(()->{if(ticket==generation&&page==LIST&&!isFinishing()&&!isDestroyed())renderList(data,now);});
         }catch(RuntimeException e){runOnUiThread(()->{if(ticket==generation&&page==LIST){body.removeAllViews();Ui.add(body,Ui.muted(this,"时间记录暂时无法读取"),10);}});}});
@@ -256,7 +274,7 @@ public final class TimeActivity extends MojiActivity {
             for(int i=0;i<chosen.size();i++)Ui.add(body,card(chosen.get(i),history,now,i),10);
             if(history&&data.more)Ui.add(body,Ui.button(this,"查看更多历史",false,()->{historyLimit+=40;animateList=false;loadList();}),14);
         }
-        animateList=false;
+        animateList=false;scheduleClock();
     }
     private View card(Occurrence occurrence,boolean past,Instant now,int index){
         DateRecords.Row row=occurrence.row;LinearLayout card=Ui.row(this);Ui.pad(card,12,11,15,11);card.setMinimumHeight(d(78));
@@ -271,7 +289,7 @@ public final class TimeActivity extends MojiActivity {
         RollingCount seconds=new RollingCount(11,false,Ui.mutedColor(this));LinearLayout.LayoutParams secondary=new LinearLayout.LayoutParams(-1,-2);secondary.topMargin=d(2);numbers.addView(seconds,secondary);card.addView(numbers);
         LiveCard live=new LiveCard(occurrence,past,remaining,unit,seconds);live.update(now,false,null);liveCards.add(live);
         if(animateList&&ValueAnimator.areAnimatorsEnabled()){
-            card.setAlpha(0f);card.setTranslationY(d(7));card.animate().alpha(1f).translationY(0).setStartDelay(Math.min(index,5)*35L).setDuration(210).start();
+            card.setAlpha(0f);card.setTranslationY(d(7));card.animate().alpha(1f).translationY(0).setStartDelay(Math.min(index,5)*35L).setDuration(210).setInterpolator(Motion.EASE_OUT).start();
         }
         return card;
     }
@@ -287,9 +305,10 @@ public final class TimeActivity extends MojiActivity {
         long days=seconds/86400,hours=seconds%86400/3600,minutes=seconds%3600/60,secs=seconds%60;
         if(past){if(days>0)return new CardParts(Long.toString(days),"天前","");if(hours>0)return new CardParts(Long.toString(hours),"小时前","");
             if(minutes>0)return new CardParts(Long.toString(minutes),"分钟前","");return new CardParts("刚刚","","");}
-        String clock=String.format(Locale.ROOT,"%02d:%02d:%02d",hours,minutes,secs);
+        String clock=twoDigits(hours)+":"+twoDigits(minutes)+":"+twoDigits(secs);
         return days>0?new CardParts(Long.toString(days),"天",clock):new CardParts(occurrence.date.equals(today)?"今天":"明天","",clock);
     }
+    private static String twoDigits(long value){return value<10?"0"+value:Long.toString(value);}
     private static String format(LocalDate date,int minute){return DATE.format(date)+(minute<0?" · 全天":String.format(Locale.ROOT,"  %02d:%02d",minute/60,minute%60));}
     private static String distance(Occurrence occurrence,Instant now,boolean past){
         DateRecords.Row row=occurrence.row;ZoneId zone=ZoneId.systemDefault();LocalDate today=now.atZone(zone).toLocalDate();

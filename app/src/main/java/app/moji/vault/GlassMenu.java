@@ -10,7 +10,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
-import android.view.accessibility.AccessibilityEvent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -69,14 +68,15 @@ final class GlassMenu {
         private final List<View> siblings=new ArrayList<>();
         private final List<Integer> importance=new ArrayList<>();
         private FrameLayout panel;
-        private boolean closed;
+        private boolean closed,closing;
+        private Runnable afterClose;
 
         Overlay(Activity activity,View anchor,FrameLayout host,int background,int surface,int raised,int foreground,int muted){
             super(activity);this.activity=activity;this.anchor=anchor;this.host=host;
             this.surface=surface;this.raised=raised;this.foreground=foreground;this.muted=muted;
             setBackgroundColor(Color.luminance(background)>.42f?0x12000000:0x30000000);
             setClickable(true);setFocusableInTouchMode(true);setContentDescription("关闭菜单");
-            setOnClickListener(v->close());setAccessibilityPaneTitle("操作菜单");
+            setOnClickListener(v->closeAnimated(null));setAccessibilityPaneTitle("操作菜单");
         }
         private int d(int n){return Ui.dp(activity,n);}
         void populate(View source,String heading,List<Item> items){
@@ -109,7 +109,7 @@ final class GlassMenu {
                 TextView label=Ui.label(activity,item.label,15,true);label.setTextColor(foreground);Ui.pad(label,9,0,0,0);
                 label.setMaxLines(2);label.setEllipsize(TextUtils.TruncateAt.END);
                 row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-                row.setOnClickListener(v->{close();item.action.run();});list.addView(row,new LinearLayout.LayoutParams(-1,-2));
+                row.setOnClickListener(v->closeAnimated(item.action));list.addView(row,new LinearLayout.LayoutParams(-1,-2));
             }
             panel.addView(scroll,new FrameLayout.LayoutParams(-1,-2));
             int width=Math.max(1,Math.min(d(288),host.getWidth()-d(24)));
@@ -136,19 +136,32 @@ final class GlassMenu {
             panel.setX(x);panel.setY(y);panel.setPivotX(panel.getWidth());panel.setPivotY(useAbove?panel.getHeight():0);
             if(ValueAnimator.areAnimatorsEnabled()){
                 panel.setScaleX(.97f);panel.setScaleY(.97f);
-                panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160).start();
+                panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
             }else panel.setAlpha(1f);
-            panel.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
         }
         @Override public boolean dispatchKeyEvent(KeyEvent event){
-            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)close();return true;}
+            if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)closeAnimated(null);return true;}
             return super.dispatchKeyEvent(event);
+        }
+        private void closeAnimated(Runnable action){
+            if(closed||closing)return;
+            closing=true;afterClose=action;
+            Runnable finish=()->{
+                Runnable next=afterClose;afterClose=null;close();
+                if(next!=null&&!activity.isFinishing()&&!activity.isDestroyed())next.run();
+            };
+            if(panel==null||!isAttachedToWindow()||!Motion.enabled()){finish.run();return;}
+            panel.animate().cancel();
+            panel.animate().alpha(0f).scaleX(.98f).scaleY(.98f).setDuration(120).setInterpolator(Motion.EASE_OUT).withEndAction(finish).start();
+            animate().alpha(0f).setDuration(120).setInterpolator(Motion.EASE_OUT).start();
         }
         void close(){
             if(closed)return;closed=true;
+            afterClose=null;if(panel!=null)panel.animate().cancel();animate().cancel();
             for(int i=0;i<siblings.size();i++)siblings.get(i).setImportantForAccessibility(importance.get(i));
             ViewParent parent=getParent();if(parent instanceof ViewGroup)((ViewGroup)parent).removeView(this);
             if(anchor.isAttachedToWindow())anchor.requestFocus();
         }
+        @Override protected void onDetachedFromWindow(){super.onDetachedFromWindow();if(!closed)close();}
     }
 }
