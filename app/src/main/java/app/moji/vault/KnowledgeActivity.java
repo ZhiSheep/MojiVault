@@ -96,8 +96,11 @@ public final class KnowledgeActivity extends MojiActivity {
             .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
             .item(filter==2?"check":"globe","仅网页",()->setFilter(2)).show());
         searchField=Ui.field(this,"搜索标题、内容或标签");searchField.setContentDescription("搜索知识库");searchField.setSingleLine(true);searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);searchField.setText(query);
-        Ui.add(content,WebViews.field(this,searchField,R.drawable.web_search,null),2);
-        searchField.addTextChangedListener(watch(()->{query=searchField.getText().toString();limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);}));
+        LinearLayout searchBar=WebViews.field(this,searchField,R.drawable.web_search,null);
+        ToolIcon clear=new ToolIcon(this,"close",Ui.mutedColor(this),16);Ui.interactive(clear,Color.TRANSPARENT,24);clear.setContentDescription("清除搜索");
+        clear.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);clear.setOnClickListener(v->searchField.setText(""));searchBar.addView(clear,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        Ui.add(content,searchBar,2);
+        searchField.addTextChangedListener(watch(()->{query=searchField.getText().toString();clear.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);}));
         searchField.setOnEditorActionListener((v,action,event)->{if(action==EditorInfo.IME_ACTION_SEARCH){hideKeyboard();refresh();return true;}return false;});
         HorizontalScrollView strip=new HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);filters=Ui.row(this);strip.addView(filters);Ui.add(content,strip,13);
         results=Ui.column(this);Ui.add(content,results,8);

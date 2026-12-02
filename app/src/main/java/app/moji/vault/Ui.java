@@ -146,9 +146,13 @@ public final class Ui {
     }
     static View scrollLayer(View content){View node=content;while(node!=null&&!(node instanceof ScrollView))node=node.getParent() instanceof View?(View)node.getParent():null;return node;}
     public static LinearLayout screen(Activity a,String title,Runnable back){
+        return screen(a,title,back,null);
+    }
+    static LinearLayout screen(Activity a,String title,Runnable back,java.util.function.Consumer<LinearLayout> actions){
         FrameLayout root=new FrameLayout(a);LinearLayout frame=column(a);root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout bar=row(a);pad(bar,18,4,18,4);bar.setMinimumHeight(dp(a,56));
-        TextView heading=label(a,title,21,true);heading.setAccessibilityHeading(true);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));frame.addView(bar);
+        TextView heading=label(a,title,21,true);heading.setAccessibilityHeading(true);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        if(actions!=null)actions.accept(bar);frame.addView(bar);
         LinearLayout content=contentScroll(a,frame);window(a,root);return content;
     }
 }

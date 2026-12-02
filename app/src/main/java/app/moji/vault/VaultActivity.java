@@ -115,7 +115,18 @@ public final class VaultActivity extends MojiActivity {
 
     private void screen(Page next,String title,Runnable back){
         historyRevision++;page=next;
-        content=Ui.screen(this,title,back);
+        boolean overview=next==Page.LIBRARY||(next==Page.HISTORY&&scope.isEmpty());
+        content=Ui.screen(this,title,back,overview?bar->{
+            LinearLayout more=HeaderChip.create(this,"ellipsis","",false,"密码库更多操作");
+            more.setOnClickListener(v->{
+                GlassMenu menu=new GlassMenu(this,more,Ui.scrollLayer(content));
+                menu.item("backup","备份与恢复",()->startActivity(new Intent(this,BackupActivity.class)))
+                    .item("settings","密码库设置",()->startActivity(new Intent(this,VaultAccessSettingsActivity.class)));
+                if(session!=null&&!session.auto)menu.item("lock","立即锁定",()->{forget();gate(null);});
+                menu.show();
+            });
+            bar.addView(more,new LinearLayout.LayoutParams(-2,Ui.dp(this,48)));
+        }:null);
         content.setSaveFromParentEnabled(false);
         content.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
     }
@@ -264,13 +275,12 @@ public final class VaultActivity extends MojiActivity {
     private void vaultNav(int selected){
         VaultUi.nav(content,selected,()->{if(page!=Page.LIBRARY)library();},()->{
             if(page!=Page.HISTORY){scope="";visibleCount=60;historyOffset=0;history();}
-        },()->startActivity(new Intent(this,BackupActivity.class)),()->startActivity(new Intent(this,VaultAccessSettingsActivity.class)));
+        });
     }
     private void library(){
         screen(Page.LIBRARY,"密码库",this::finish);Ui.pad(content,18,14,18,104);vaultNav(0);
         int totalStars=0;for(VaultStore.Account account:accounts)if(account.favorite)totalStars++;
         LinearLayout summary=Ui.row(this);TextView count=Ui.muted(this,accounts.size()+" 个账号  ·  "+totalStars+" 个星标");VaultUi.flex(summary,count);
-        if(session!=null&&!session.auto){View lock=VaultUi.actionIcon(this,"lock","立即锁定",()->{forget();gate(null);});VaultUi.square(summary,lock,44);}
         add(content,summary,12);
         EditText filter=searchBox("搜索名称或账号",query,false);
         LinearLayout choices=Ui.row(this);add(content,choices,12);

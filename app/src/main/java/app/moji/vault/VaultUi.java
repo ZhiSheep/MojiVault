@@ -144,10 +144,10 @@ final class VaultUi {
         Ui.add(parent,row,12);return row;
     }
     static void nav(LinearLayout parent,int selected,Runnable... destinations) {
-        Context c=parent.getContext();String[] names={"账号","历史密码","备份","偏好"};
-        String[] glyphs={"vault","history","backup","settings"};
+        Context c=parent.getContext();String[] names={"账号","历史密码"};
+        String[] glyphs={"vault","history"};
         HorizontalScrollView strip=new HorizontalScrollView(c);strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout items=Ui.row(c);
+        LinearLayout items=Ui.row(c);Ui.pad(items,2,2,2,2);items.setBackground(Glass.surface(c,Ui.surface(c),25));
         for(int i=0;i<names.length;i++){
             boolean active=i==selected;LinearLayout item=Ui.row(c);item.setGravity(Gravity.CENTER);Ui.pad(item,11,4,11,4);
             item.setMinimumHeight(Ui.dp(c,46));
