@@ -14,7 +14,7 @@ import java.util.UUID;
 /** Single source of truth shared by the native bookmark manager and isolated reader. */
 final class Bookmarks extends SQLiteOpenHelper {
     private static final String FILE = "web-bookmarks.db";
-    private static final String[] COLUMNS = {"id", "url", "title", "folder", "tags", "note", "revision"};
+    private static final String[] COLUMNS = {"id", "url", "title", "folder", "tags", "note", "revision", "modified"};
     private static Bookmarks instance;
 
     static synchronized Bookmarks get(Context context) {
@@ -39,7 +39,7 @@ final class Bookmarks extends SQLiteOpenHelper {
     }
 
     static final class Row {
-        final long id;
+        final long id, modified;
         final String url, title, folder, tags, note, revision;
 
         Row(Cursor c) {
@@ -50,6 +50,7 @@ final class Bookmarks extends SQLiteOpenHelper {
             tags = c.getString(4);
             note = c.getString(5);
             revision = c.getString(6);
+            modified = c.getLong(7);
         }
     }
 

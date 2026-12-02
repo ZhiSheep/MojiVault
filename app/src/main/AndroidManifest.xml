@@ -23,6 +23,8 @@
         <activity android:name=".NotificationsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ConfigActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".TimeActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".KnowledgeActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".InspirationActivity" android:exported="false"/>
         <activity android:name=".WebActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ReaderActivity" android:process=":reader" android:exported="false"
             android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|smallestScreenSize" android:windowSoftInputMode="adjustResize"/>

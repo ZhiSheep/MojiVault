@@ -125,32 +125,16 @@ public final class WebActivity extends Activity {
     }
 
     private void showStart() {
-        begin(START,"网页",this::finish);
-        bar.addView(WebViews.pill(this,R.drawable.web_bookmark,"管理收藏",()->{rememberPosition();showLibrary();}));
-        address=Ui.field(this,"输入网址或搜索收藏");address.setContentDescription("网址");
-        address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
-        address.setImeOptions(EditorInfo.IME_ACTION_GO);
-        address.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8192)});
-        address.setText(draftAddress);Ui.add(body,WebViews.field(this,address,R.drawable.web_globe,this::openTyped),4);
+        begin(START,"打开网页",this::finish);
+        TextView intro=Ui.muted(this,"输入网址，在墨记中全屏浏览。");Ui.add(body,intro,2);
+        address=Ui.field(this,"输入网址，例如 example.org");address.setContentDescription("网址");
+        address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);address.setImeOptions(EditorInfo.IME_ACTION_GO);
+        address.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8192)});address.setText(draftAddress);
+        Ui.add(body,WebViews.field(this,address,R.drawable.web_globe,this::openTyped),18);
         address.setOnEditorActionListener((v,id,event)->{
-            if(id==EditorInfo.IME_ACTION_GO || event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER
-                    &&event.getAction()==KeyEvent.ACTION_DOWN){openTyped();return true;}return false;
+            if(id==EditorInfo.IME_ACTION_GO || event!=null&&event.getKeyCode()==KeyEvent.KEYCODE_ENTER&&event.getAction()==KeyEvent.ACTION_DOWN){openTyped();return true;}return false;
         });
-        TextView choice=Ui.label(this,"搜索收藏",14,true);choice.setTextColor(Ui.accent(this));
-        Ui.pad(choice,12,8,12,8);choice.setGravity(Gravity.CENTER_VERTICAL);choice.setMinimumHeight(dp(42));
-        Ui.interactive(choice,Color.TRANSPARENT,15);choice.setOnClickListener(v->searchBookmarks(address.getText().toString()));
-        Ui.add(body,choice,2);
-        Runnable syncChoice=()->{
-            boolean show=address.hasFocus()&&address.length()>0;
-            choice.setVisibility(show?View.VISIBLE:View.GONE);
-            if(show){String value=address.getText().toString().trim();if(value.length()>35)value=value.substring(0,35)+"…";choice.setText("在收藏中搜索  “"+value+"”");}
-        };
-        android.view.View.OnFocusChangeListener border=address.getOnFocusChangeListener();
-        address.setOnFocusChangeListener((v,f)->{if(border!=null)border.onFocusChange(v,f);syncChoice.run();});
-        address.addTextChangedListener(watch(syncChoice));syncChoice.run();
-        TextView section=Ui.label(this,"常用网页",17,true);section.setAccessibilityHeading(true);Ui.add(body,section,25);
-        rows=Ui.column(this);Ui.add(body,rows,10);
-        Ui.add(body,WebViews.feature(this,()->open(WebViews.EARTHRISE)),24);
+        TextView hint=Ui.muted(this,"浏览时可将网页保存到知识库，并添加笔记与标签。");hint.setLineSpacing(dp(3),1f);Ui.add(body,hint,16);
     }
 
     private static TextWatcher watch(Runnable change) {
@@ -167,9 +151,8 @@ public final class WebActivity extends Activity {
 
     private void openTyped(){
         String raw=address.getText().toString().trim();
-        if(raw.isEmpty()){address.setError("请输入网址或收藏关键词");address.requestFocus();return;}
+        if(raw.isEmpty()){address.setError("请输入网址");address.requestFocus();return;}
         String url=WebAddress.input(raw);
-        if(url==null&&!raw.contains("://")&&!raw.contains("/")&&!raw.contains(":")){searchBookmarks(raw);return;}
         if(url==null){address.setError("请输入有效的网页地址，例如 example.org");address.requestFocus();return;}
         address.setError(null);open(url);
     }

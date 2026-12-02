@@ -38,7 +38,7 @@ public final class MainActivity extends Activity {
     private static final String[][] COMMANDS={
         {"vault","密码库","账号与历史版本","账号 账户 主密码 vault"},
         {"inbox","通知助手","统计与通知记录","消息 统计 广告 推广 通知"},
-        {"web","网页","打开网址与常用网站","网页 浏览 网站 网址 收藏"},
+        {"web","知识库","笔记与网页记录","网页 浏览 网站 网址 收藏 知识 笔记"},
         {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
         {"time","时间记录","重要日子与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
         {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
@@ -97,9 +97,9 @@ public final class MainActivity extends Activity {
             case "history":start(VaultActivity.class,"history");break;
             case "scan":start(VaultActivity.class,"import");break;
             case "add":start(VaultActivity.class,"add");break;
-            case "web":start(WebActivity.class,null);break;
+            case "web":start(KnowledgeActivity.class,null);break;
             case "address":start(WebActivity.class,"address");break;
-            case "bookmarks":startActivity(new Intent(this,WebActivity.class).putExtra(WebActivity.EXTRA_MANAGE,true));break;
+            case "bookmarks":start(KnowledgeActivity.class,null);break;
             case "inbox":start(NotificationsActivity.class,null);break;
             case "sources":start(NotificationsActivity.class,"settings");break;
             case "backup":start(BackupActivity.class,null);break;
@@ -148,7 +148,7 @@ public final class MainActivity extends Activity {
         FrameLayout bar=new FrameLayout(this);
         TextView title=Ui.label(this,"墨记",17,true);title.setGravity(Gravity.CENTER);
         bar.addView(title,new FrameLayout.LayoutParams(-1,-1));
-        addToolbarButton(bar,"menu","打开导航菜单",Gravity.LEFT,this::drawer);
+        addToolbarButton(bar,"images","片刻：图片和短句",Gravity.LEFT,()->start(InspirationActivity.class,null));
         addToolbarButton(bar,"shield","密码库安全设置",Gravity.RIGHT,()->go("shield"));
         return bar;
     }
@@ -215,22 +215,6 @@ public final class MainActivity extends Activity {
             .item("key-round","手动添加账号",()->go("add"))
             .item("globe","打开网址",()->go("address")).show();
     }
-    private void drawer(){
-        Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout panel=Ui.column(this);Ui.pad(panel,15,24,15,20);panel.setBackgroundColor(Ui.bg(this));
-        TextView word=Ui.label(this,"墨记",24,true);Ui.add(panel,word,0);
-        groupLabel(panel,"导航");
-        for(String[] n:NAV)drawerItem(panel,n[1],n[2],()->{dialog.dismiss();go(n[0]);});
-        groupLabel(panel,"我的工具");
-        for(int i=0;i<5;i++){String[] cmd=COMMANDS[i];drawerItem(panel,cmd[0],cmd[1],()->{dialog.dismiss();go(cmd[0]);});}
-        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.bg(this));scroll.addView(panel);dialog.setContentView(scroll);
-        Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Ui.bg(this)));w.setGravity(Gravity.LEFT|Gravity.TOP);
-            int width=Math.min(d(325),Math.round(getResources().getDisplayMetrics().widthPixels*.82f));w.setLayout(width,-1);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.54f);}
-        dialog.show();
-    }
-    private void drawerItem(LinearLayout parent,String glyph,String label,Runnable action){LinearLayout row=Ui.row(this);Ui.interactive(row,Ui.bg(this),13);Ui.pad(row,11,0,11,0);
-        row.addView(glyph(glyph,Ui.accent(this),19),lp(30,32));TextView t=Ui.label(this,label,16,false);Ui.pad(t,9,0,0,0);
-        row.addView(t,weight());row.setOnClickListener(v->action.run());parent.addView(row,lp(-1,46));}
     private void heading(LinearLayout p,String text){TextView h=Ui.label(this,text,31,true);h.setAccessibilityHeading(true);Ui.add(p,h,0);}
     private void groupLabel(LinearLayout p,String text){TextView h=Ui.label(this,text,17,true);h.setAccessibilityHeading(true);Ui.add(p,h,20);}
     private void home(LinearLayout body){
@@ -269,7 +253,7 @@ public final class MainActivity extends Activity {
     private void widgets(LinearLayout parent){
         LinearLayout notification=widget("bell","今日通知");statsCard=notification;notification.setOnClickListener(v->go(noticeDestination));
         count=widgetValue(notification,"条");sources=small("正在读取",11);sources.setMaxLines(2);Ui.add(notification,sources,6);
-        LinearLayout web=widget("bookmark","网页收藏");webCard=web;web.setOnClickListener(v->go(webDestination));
+        LinearLayout web=widget("book-open-text","知识库");webCard=web;web.setOnClickListener(v->go(webDestination));
         webCount=widgetValue(web,"个");webCaption=small("正在读取",11);webCaption.setMaxLines(2);Ui.add(web,webCaption,6);
         boolean stack=getResources().getConfiguration().screenWidthDp<340||getResources().getConfiguration().fontScale>=1.3f;
         if(stack){Ui.add(parent,notification,10);Ui.add(parent,web,8);}
@@ -309,9 +293,9 @@ public final class MainActivity extends Activity {
         item(vault,"shield","进入密码库时验证","选择直接进入或使用主密码",()->go("shield"));
         item(vault,"backup","备份与恢复","WebDAV 网盘与加密文件",()->go("backup"));
         groupLabel(body,"隐私");securitySetting(group(body));
-        groupLabel(body,"通知与网页");LinearLayout mods=group(body);
+        groupLabel(body,"通知与知识库");LinearLayout mods=group(body);
         item(mods,"bell","通知记录范围","选择应用、记录内容与推广处理",()->go("sources"));
-        item(mods,"bookmark","管理网页收藏","收藏夹、标签与笔记",()->go("bookmarks"));
+        item(mods,"book-open-text","管理知识库","笔记、网页、文件夹与标签",()->go("bookmarks"));
     }
     private void securitySetting(LinearLayout list){
         LinearLayout row=Ui.row(this);Ui.pad(row,2,10,1,10);Ui.interactive(row,Color.TRANSPARENT,12);row.setFocusable(false);
@@ -371,7 +355,7 @@ public final class MainActivity extends Activity {
     private void searchBar(LinearLayout body){
         LinearLayout field=Ui.row(this);field.setMinimumHeight(d(47));Ui.pad(field,14,0,5,0);field.setBackground(Ui.shape(this,Ui.mix(Ui.bg(this),Ui.surface(this),.84f),19));
         field.addView(glyph("search",Ui.mutedColor(this),18),lp(22,24));
-        query=Ui.field(this,"搜索工具、账号或网页");query.setTextSize(14);query.setBackgroundColor(Color.TRANSPARENT);Ui.pad(query,9,0,3,0);
+        query=Ui.field(this,"搜索工具、账号或笔记");query.setTextSize(14);query.setBackgroundColor(Color.TRANSPARENT);Ui.pad(query,9,0,3,0);
         query.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);query.setSingleLine(true);query.setImeOptions(EditorInfo.IME_ACTION_SEARCH|EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);query.setSaveEnabled(false);query.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setOnClickListener(v->{query.requestFocus();InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.showSoftInput(query,InputMethodManager.SHOW_IMPLICIT);});
         field.addView(query,new LinearLayout.LayoutParams(0,d(47),1));ToolIcon clear=glyph("close",Ui.mutedColor(this),15);clear.setContentDescription("清除搜索");clear.setVisibility(View.GONE);
@@ -395,10 +379,10 @@ public final class MainActivity extends Activity {
         String lookupTerm=term.substring(0,Math.min(256,term.length()));
         item(results,"vault","在密码库中查找","搜索“"+lookupTerm+"”",()->{hideKeyboard();startActivity(new Intent(this,VaultActivity.class).putExtra("startAction","lookup").putExtra("lookupQuery",lookupTerm));});
         int ticket=++searchRevision;io.execute(()->{
-            try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
+            try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);List<NotesStore.Row> notes=NotesStore.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
                 if(ticket!=searchRevision||results==null||isDestroyed())return;
-                for(Bookmarks.Row r:found)item(results,"bookmark",r.title,r.url,()->{hideKeyboard();startActivity(new Intent(this,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,r.url).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this))
-                        .putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(this),Ui.fg(this),Ui.mutedColor(this),Ui.accent(this)}).putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(this)));});
+                for(NotesStore.Row r:notes)item(results,"book-open-text",r.title,"笔记 · "+r.folder,()->{hideKeyboard();startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_OPEN_KIND,"note").putExtra(KnowledgeActivity.EXTRA_OPEN_ID,r.id));});
+                for(Bookmarks.Row r:found)item(results,"globe",r.title,"网页 · "+r.folder,()->{hideKeyboard();startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_OPEN_KIND,"web").putExtra(KnowledgeActivity.EXTRA_OPEN_ID,r.id));});
             });}catch(RuntimeException ignored){}
         });
     }
@@ -464,11 +448,11 @@ public final class MainActivity extends Activity {
             }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&timeCaption!=null){timeCaption.setText("日期暂时不可用");timeDestination="time";}});}
         });
         io.execute(()->{
-            try{int saved=Bookmarks.count(this);runOnUiThread(()->{
+            try{int saved=Bookmarks.count(this)+NotesStore.count(this);runOnUiThread(()->{
                 if(ticket!=refreshRevision||webCount==null)return;
-                webCount.setText(String.valueOf(saved));webCaption.setText(saved>0?"查看保存的网页":"还没有收藏");webDestination=saved>0?"bookmarks":"web";
-                webCard.setContentDescription("网页收藏，"+saved+" 个，"+(saved>0?"查看收藏":"打开网页"));
-            });}catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&webCaption!=null)webCaption.setText("收藏暂时不可用");});}
+                webCount.setText(String.valueOf(saved));webCaption.setText(saved>0?"查看笔记和网页":"还没有记录");webDestination=saved>0?"bookmarks":"web";
+                webCard.setContentDescription("知识库，"+saved+" 条，"+(saved>0?"查看记录":"添加记录"));
+            });}catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&webCaption!=null)webCaption.setText("知识库暂时不可用");});}
         });
     }
     private void hideKeyboard(){if(query!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}}

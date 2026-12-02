@@ -136,9 +136,9 @@ public class ReaderActivity extends Activity {
         addressChip.addView(identity,new LinearLayout.LayoutParams(0,-1,1));
         LinearLayout commands=new LinearLayout(this);commands.setGravity(Gravity.CENTER_VERTICAL);
         commands.setBackground(Glass.surface(this,surface,23));fullBar.addView(commands,new LinearLayout.LayoutParams(-2,dp(46)));
-        bookmarkButton=iconButton(R.drawable.web_bookmark,"收藏此页");
+        bookmarkButton=iconButton(R.drawable.web_bookmark,"加入知识库");
         bookmarkButton.setOnClickListener(v->{
-            if(bookmarked)startActivity(new Intent(this,WebActivity.class).putExtra(WebActivity.EXTRA_EDIT,current));
+            if(bookmarked)startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_EDIT_URL,current));
             else saveBookmark();
         });
         commands.addView(bookmarkButton,new LinearLayout.LayoutParams(dp(44),dp(46)));
@@ -246,7 +246,7 @@ public class ReaderActivity extends Activity {
             runOnUiThread(()->{
                 if(!isDestroyed()&&!isFinishing()){
                     if(saved&&url.equals(current)){checkedUrl=null;checkBookmark();}
-                    Toast.makeText(this,saved?"已加入收藏":"收藏未保存，请重试",Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this,saved?"已加入知识库，再次点击可添加笔记":"保存失败，请重试",Toast.LENGTH_SHORT).show();
                 }
             });
         });
@@ -254,7 +254,7 @@ public class ReaderActivity extends Activity {
     private void checkBookmark(){
         if(bookmarkButton==null||current.equals(checkedUrl)||isDestroyed()||isFinishing())return;
         String url=current;checkedUrl=url;bookmarked=false;bookmarkButton.setSelected(false);
-        bookmarkButton.setImageResource(R.drawable.web_bookmark);bookmarkButton.setContentDescription("收藏此页");bookmarkButton.setTooltipText("收藏此页");
+        bookmarkButton.setImageResource(R.drawable.web_bookmark);bookmarkButton.setContentDescription("加入知识库");bookmarkButton.setTooltipText("加入知识库");
         boolean allowed=!isHttp(url);bookmarkButton.setVisibility(allowed?View.VISIBLE:View.GONE);
         if(!allowed)return;
         bookmarkWriter.execute(()->{
@@ -264,7 +264,7 @@ public class ReaderActivity extends Activity {
                 if(isDestroyed()||isFinishing()||!url.equals(checkedUrl))return;
                 bookmarked=exists;bookmarkButton.setSelected(exists);
                 bookmarkButton.setImageResource(exists?R.drawable.web_bookmark_saved:R.drawable.web_bookmark);
-                bookmarkButton.setContentDescription(exists?"编辑此收藏":"收藏此页");bookmarkButton.setTooltipText(bookmarkButton.getContentDescription());
+                bookmarkButton.setContentDescription(exists?"编辑网页记录":"加入知识库");bookmarkButton.setTooltipText(bookmarkButton.getContentDescription());
             });
         });
     }
