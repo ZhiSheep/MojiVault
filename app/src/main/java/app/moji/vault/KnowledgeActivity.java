@@ -89,8 +89,8 @@ public final class KnowledgeActivity extends MojiActivity {
     }
     private void list(){
         hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
-        if(filter!=0){TextView selected=Ui.muted(this,filter==1?"仅笔记":"仅网页");selected.setTextSize(12);Ui.pad(selected,0,0,8,0);bar.addView(selected);}
-        ToolIcon scope=action("settings",filter==0?"筛选记录":filter==1?"筛选记录，当前仅笔记":"筛选记录，当前仅网页",()->{});bar.addView(scope,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        String current=filter==0?"全部内容":filter==1?"笔记":"网页";
+        LinearLayout scope=HeaderChip.create(this,"",current,true,"筛选记录，当前"+current);bar.addView(scope,new LinearLayout.LayoutParams(-2,dp(44)));
         scope.setOnClickListener(v->new GlassMenu(this,scope,scrollLayer).title("内容范围")
             .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
             .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
@@ -133,7 +133,7 @@ public final class KnowledgeActivity extends MojiActivity {
     }
     private void renderFolders(List<String> names){
         filters.removeAllViews();if(names.isEmpty())return;names.add(0,"");
-        for(String name:names){boolean selected=name.equals(folder);TextView chip=Ui.label(this,name.isEmpty()?"全部":name,13,selected);Ui.pad(chip,11,7,11,7);chip.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));Ui.interactive(chip,selected?Ui.raised(this):Color.TRANSPARENT,16);chip.setOnClickListener(v->{folder=name;limit=BATCH;refresh();});filters.addView(chip);}
+        for(String name:names){boolean selected=name.equals(folder);TextView chip=Ui.label(this,name.isEmpty()?"全部文件夹":name,13,selected);Ui.pad(chip,11,7,11,7);chip.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));Ui.interactive(chip,selected?Ui.raised(this):Color.TRANSPARENT,16);chip.setOnClickListener(v->{folder=name;limit=BATCH;refresh();});filters.addView(chip);}
     }
     private void renderItems(List<Item> items,boolean more){
         results.removeAllViews();

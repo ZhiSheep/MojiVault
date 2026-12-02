@@ -160,15 +160,15 @@ public final class MainActivity extends MojiActivity {
         FrameLayout bar=new FrameLayout(this);
         TextView title=Ui.label(this,"墨记",17,true);title.setGravity(Gravity.CENTER);
         bar.addView(title,new FrameLayout.LayoutParams(-1,-1));
-        addToolbarButton(bar,"images","片刻：图片和短句",Gravity.LEFT,()->start(InspirationActivity.class,null));
-        addToolbarButton(bar,"shield","密码库安全设置",Gravity.RIGHT,()->go("shield"));
+        addToolbarButton(bar,"images","片刻","片刻：图片和短句",Gravity.LEFT,()->start(InspirationActivity.class,null));
+        addToolbarButton(bar,"shield","安全","密码库安全设置",Gravity.RIGHT,()->go("shield"));
         return bar;
     }
-    private void addToolbarButton(FrameLayout bar,String icon,String label,int gravity,Runnable act){
-        FrameLayout hit=new FrameLayout(this);hit.setContentDescription(label);hit.setFocusable(true);hit.setOnClickListener(v->act.run());
-        ToolIcon button=glyph(icon,Ui.fg(this),17);if(Ui.style(this)==1)Ui.interactive(button,Color.TRANSPARENT,8);else button.setBackground(Glass.control(this,Ui.surface(this),28));button.setFocusable(false);
-        hit.addView(button,new FrameLayout.LayoutParams(d(35),d(35),Gravity.CENTER));FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(d(48),d(48),gravity|Gravity.CENTER_VERTICAL);
-        p.leftMargin=d(9);p.rightMargin=d(9);bar.addView(hit,p);
+    private void addToolbarButton(FrameLayout bar,String icon,String title,String description,int gravity,Runnable act){
+        boolean compact=getResources().getConfiguration().fontScale>=1.5f;
+        LinearLayout hit=HeaderChip.create(this,icon,compact?"":title,false,description);hit.setOnClickListener(v->act.run());
+        FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,d(44),gravity|Gravity.CENTER_VERTICAL);
+        p.leftMargin=d(14);p.rightMargin=d(14);bar.addView(hit,p);
     }
     private LinearLayout dock(View scrollLayer){
         if(Ui.style(this)==1)return minimalDock(scrollLayer);

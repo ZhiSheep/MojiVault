@@ -105,8 +105,8 @@ public final class NotificationsActivity extends MojiActivity {
     private LinearLayout mainScreen(){
         LinearLayout frame=ui.col(),bar=ui.row();Ui.pad(bar,18,4,18,4);bar.setMinimumHeight(dp(60));
         TextView title=Ui.label(this,"通知助手",21,true);title.setAccessibilityHeading(true);ui.weight(bar,title);
-        ToolIcon settings=new ToolIcon(this,"settings",Ui.fg(this),20);settings.setContentDescription("通知设置");settings.setBackground(Glass.control(this,Ui.surface(this),24));settings.setFocusable(true);settings.setOnClickListener(v->settings());
-        bar.addView(settings,new LinearLayout.LayoutParams(dp(44),dp(44)));frame.addView(bar);
+        LinearLayout settings=HeaderChip.create(this,"settings","范围",false,"通知设置，选择时间和应用");settings.setOnClickListener(v->settings());
+        bar.addView(settings,new LinearLayout.LayoutParams(-2,dp(44)));frame.addView(bar);
         LinearLayout body=Ui.contentScroll(this,frame);Ui.window(this,frame);return body;
     }
     private void settingsBody(){
