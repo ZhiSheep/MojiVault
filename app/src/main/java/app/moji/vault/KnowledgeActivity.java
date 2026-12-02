@@ -41,6 +41,8 @@ import java.util.concurrent.Executors;
 /** A local notebook for text and web references; bookmarks stay in the existing store. */
 public final class KnowledgeActivity extends MojiActivity {
     static final String EXTRA_EDIT_URL="knowledge.editUrl", EXTRA_OPEN_KIND="knowledge.kind", EXTRA_OPEN_ID="knowledge.id";
+    static final String EXTRA_SHARED_KIND="knowledge.shared.kind",EXTRA_SHARED_TITLE="knowledge.shared.title",
+            EXTRA_SHARED_URL="knowledge.shared.url",EXTRA_SHARED_BODY="knowledge.shared.body";
     private static final int LIST=0,DETAIL=1,EDIT=2,BATCH=40;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -69,8 +71,10 @@ public final class KnowledgeActivity extends MojiActivity {
             int restored=state.getInt("page");kind=state.getString("kind","note");id=state.getLong("id");revision=state.getString("revision","");
             if(restored==EDIT&&state.getStringArray("form")!=null){edit(kind,id,revision,state.getStringArray("form"));String[] original=state.getStringArray("initial");if(original!=null)initial=original;return;}
             if(restored==DETAIL&&id!=0){detail(kind,id);return;}
+            if(restored==DETAIL&&getIntent().hasExtra(EXTRA_SHARED_KIND)){openShared();return;}
             list();return;
         }
+        if(getIntent().hasExtra(EXTRA_SHARED_KIND)){external=true;openShared();return;}
         String link=WebAddress.absolute(getIntent().getStringExtra(EXTRA_EDIT_URL));
         if(link!=null){external=true;loadByUrl(link);return;}
         String openKind=getIntent().getStringExtra(EXTRA_OPEN_KIND);long openId=getIntent().getLongExtra(EXTRA_OPEN_ID,0);
@@ -90,7 +94,8 @@ public final class KnowledgeActivity extends MojiActivity {
     private void list(){
         hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
         String current=filter==0?"全部内容":filter==1?"笔记":"网页";
-        LinearLayout scope=HeaderChip.create(this,"",current,true,"筛选记录，当前"+current);bar.addView(scope,new LinearLayout.LayoutParams(-2,dp(48)));
+        String visible=filter==0&&getResources().getConfiguration().fontScale>=1.5f?"全部":current;
+        LinearLayout scope=HeaderChip.create(this,"",visible,true,"筛选记录，当前"+current);bar.addView(scope,new LinearLayout.LayoutParams(-2,dp(48)));
         scope.setOnClickListener(v->new GlassMenu(this,scope,scrollLayer).title("内容范围")
             .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
             .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
@@ -185,6 +190,25 @@ public final class KnowledgeActivity extends MojiActivity {
         begin(DETAIL,"知识库",this::finish);Ui.add(content,Ui.muted(this,"正在读取…"),12);int ticket=generation;
         io.execute(()->{Bookmarks.Row row=null;try{row=Bookmarks.get(this).forUrl(link);}catch(RuntimeException ignored){}final Bookmarks.Row value=row;runOnUiThread(()->{if(ticket!=generation||isDestroyed())return;if(value==null){Toast.makeText(this,"网页记录不存在",Toast.LENGTH_SHORT).show();finish();}else{Item item=Item.link(value);edit("web",item.id,item.revision,formOf(item));}});});
     }
+    private static String extra(Intent intent,String key){String value=intent.getStringExtra(key);return value==null?"":value;}
+    private boolean externalEditor(){return external&&(getIntent().hasExtra(EXTRA_EDIT_URL)||getIntent().hasExtra(EXTRA_SHARED_KIND));}
+    private void openShared(){
+        Intent incoming=getIntent();String type=extra(incoming,EXTRA_SHARED_KIND),label=extra(incoming,EXTRA_SHARED_TITLE);
+        if(!"web".equals(type)){edit("note",0,"",new String[]{label,"",extra(incoming,EXTRA_SHARED_BODY),"",""});return;}
+        String link=WebAddress.absolute(extra(incoming,EXTRA_SHARED_URL));
+        if(link==null){Toast.makeText(this,"网页地址无效",Toast.LENGTH_SHORT).show();finish();return;}
+        begin(DETAIL,"知识库",this::finish);Ui.add(content,Ui.muted(this,"正在查找…"),12);int ticket=generation;
+        io.execute(()->{
+            Bookmarks.Row found=null;boolean failed=false;
+            try{found=Bookmarks.get(this).forUrl(link);}catch(RuntimeException error){failed=true;}
+            final Bookmarks.Row existing=found;final boolean unavailable=failed;
+            runOnUiThread(()->{if(ticket!=generation||isDestroyed()||isFinishing())return;
+                if(unavailable){Toast.makeText(this,"知识库暂时无法读取",Toast.LENGTH_SHORT).show();finish();}
+                else if(existing!=null){Item item=Item.link(existing);edit("web",item.id,item.revision,formOf(item));}
+                else edit("web",0,"",new String[]{label,link,"","",""});
+            });
+        });
+    }
     private void detail(String itemKind,long itemId){
         kind=itemKind;id=itemId;begin(DETAIL,itemKind.equals("note")?"笔记":"网页记录",this::onBackPressed);Ui.add(content,Ui.muted(this,"正在读取…"),10);int ticket=generation;
         io.execute(()->{Item found=null;try{if(itemKind.equals("note")){NotesStore.Row r=NotesStore.get(this).find(itemId);if(r!=null)found=Item.note(r);}else{Bookmarks.Row r=Bookmarks.get(this).find(itemId);if(r!=null)found=Item.link(r);}}catch(RuntimeException ignored){}final Item item=found;
@@ -221,6 +245,7 @@ public final class KnowledgeActivity extends MojiActivity {
         folderField=metadataField(metadata,"文件夹",isWeb?"常用网页":"未分类",values[3],80);
         View separator=new View(this);separator.setBackgroundColor(Ui.line(this));metadata.addView(separator,new LinearLayout.LayoutParams(-1,dp(1)));
         tags=metadataField(metadata,"标签","用逗号分隔",values[4],240);Ui.add(content,metadata,8);
+        if(getIntent().hasExtra(EXTRA_SHARED_KIND)){TextView local=Ui.muted(this,"本机知识库未加密 · 不含在密码库备份中");local.setTextSize(12);Ui.add(content,local,12);}
         error=Ui.muted(this,"");error.setVisibility(View.GONE);error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);Ui.add(content,error,10);
         if(itemId!=0)Ui.add(content,Ui.button(this,"删除记录",false,()->GlassDialogs.show(GlassDialogs.builder(this).setTitle("删除这条记录？").setMessage("这条记录及其中的笔记将从此设备移除。")
             .setNegativeButton("取消",null).setPositiveButton("删除",(dialog,which)->persist(true)))),20);
@@ -245,9 +270,9 @@ public final class KnowledgeActivity extends MojiActivity {
             else{NotesStore db=NotesStore.get(this);if(delete){if(!db.remove(entry,rev))throw new IllegalStateException("记录已变更，请重新打开");}else db.save(entry,rev,fields[0],fields[2],fields[3],fields[4]);}
         }catch(IllegalArgumentException|IllegalStateException issue){failure=issue.getMessage();}catch(RuntimeException issue){failure="存储暂不可用，请重试";}final String message=failure;
             runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;save.setEnabled(true);if(message!=null){error.setText(message);error.setVisibility(View.VISIBLE);return;}
-                Toast.makeText(this,delete?"已删除":"已保存",Toast.LENGTH_SHORT).show();if(external&&getIntent().hasExtra(EXTRA_EDIT_URL)){finish();return;}if(!delete&&entry!=0)detail(type,entry);else if(external)finish();else list();});});
+                Toast.makeText(this,delete?"已删除":"已保存",Toast.LENGTH_SHORT).show();if(externalEditor()){finish();return;}if(!delete&&entry!=0)detail(type,entry);else if(external)finish();else list();});});
     }
-    private void leaveEditor(){hideKeyboard();if(external&&getIntent().hasExtra(EXTRA_EDIT_URL))finish();else if(id!=0)detail(kind,id);else list();}
+    private void leaveEditor(){hideKeyboard();if(externalEditor())finish();else if(id!=0)detail(kind,id);else list();}
     @Override public void onBackPressed(){
         if(GlassMenu.dismiss(this)||busy)return;
         if(page==EDIT){if(!Arrays.equals(initial,form()))GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->leaveEditor()));else leaveEditor();}

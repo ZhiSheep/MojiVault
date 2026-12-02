@@ -154,7 +154,10 @@ class Glass extends Drawable {
         canvas.drawRoundRect(face,r,r,overBlur?blurredFill:fill);
         if(!edge.isEmpty())canvas.drawRoundRect(edge,Math.max(0,r-line/2),Math.max(0,r-line/2),rim);
     }
-    @Override public void getOutline(Outline o){o.setRoundRect(getBounds(),radius);o.setAlpha(alpha/255f);}
+    @Override public void getOutline(Outline o){
+        Rect bounds=getBounds();if(bounds.isEmpty()){o.setEmpty();return;}
+        o.setRoundRect(bounds,Math.min(radius,Math.min(bounds.width(),bounds.height())/2f));o.setAlpha(alpha/255f);
+    }
     @Override public void setAlpha(int value){alpha=value;fill.setAlpha(value);blurredFill.setAlpha(value);rim.setAlpha(value);invalidateSelf();}
     @Override public int getAlpha(){return alpha;}
     @Override public void setColorFilter(ColorFilter filter){fill.setColorFilter(filter);blurredFill.setColorFilter(filter);rim.setColorFilter(filter);invalidateSelf();}

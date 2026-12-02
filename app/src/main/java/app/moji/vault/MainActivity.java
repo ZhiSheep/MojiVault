@@ -170,7 +170,7 @@ public final class MainActivity extends MojiActivity {
         return bar;
     }
     private void addToolbarButton(FrameLayout bar,String icon,String title,String description,int gravity,Runnable act){
-        boolean compact=getResources().getConfiguration().fontScale>=1.5f;
+        boolean compact=getResources().getConfiguration().fontScale>=2f;
         LinearLayout hit=HeaderChip.create(this,icon,compact?"":title,false,description);hit.setOnClickListener(v->act.run());
         FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(-2,d(48),gravity|Gravity.CENTER_VERTICAL);
         p.setMarginStart(d(14));p.setMarginEnd(d(14));bar.addView(hit,p);
@@ -181,7 +181,7 @@ public final class MainActivity extends MojiActivity {
     }
     private LinearLayout dock(View scrollLayer){
         if(Ui.style(this)==1)return minimalDock(scrollLayer);
-        LinearLayout wrap=Ui.row(this);wrap.setGravity(Gravity.CENTER);Ui.pad(wrap,0,4,0,16);
+        LinearLayout wrap=Ui.row(this);wrap.setGravity(Gravity.CENTER);wrap.setClipChildren(false);wrap.setClipToPadding(false);Ui.pad(wrap,0,4,0,16);
         int cellWidth=d(64),cellHeight=d(54),edge=d(4);
         FrameLayout nav=new FrameLayout(this);nav.setElevation(d(7));
         Glass.dock(nav,scrollLayer,Ui.mix(Ui.surface(this),Ui.raised(this),.27f),36);
@@ -259,7 +259,7 @@ public final class MainActivity extends MojiActivity {
         timeHeading=Ui.label(this,"时间记录",13,true);Ui.pad(timeHeading,5,0,0,0);top.addView(timeHeading,weight());card.addView(top);
         LinearLayout content=Ui.row(this);content.setBaselineAligned(false);LinearLayout words=Ui.column(this);
         timeName=Ui.label(this,"记录一个重要的日子",18,true);timeName.setMaxLines(2);timeName.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(timeName);
-        timeCaption=small("会员到期、纪念日，或任何期待",12);timeCaption.setMaxLines(2);Ui.add(words,timeCaption,6);content.addView(words,weight());
+        timeCaption=small("日期、纪念日与倒计时",12);timeCaption.setMaxLines(2);Ui.add(words,timeCaption,6);content.addView(words,weight());
         LinearLayout numbers=Ui.column(this);numbers.setGravity(Gravity.RIGHT);timeNumber=Ui.label(this,"",40,true);timeNumber.setTextColor(Ui.accent(this));numbers.addView(timeNumber);
         timeUnit=small("",11);timeUnit.setGravity(Gravity.RIGHT);numbers.addView(timeUnit);content.addView(numbers);
         Ui.add(card,content,16);
@@ -481,7 +481,7 @@ public final class MainActivity extends MojiActivity {
                 runOnUiThread(()->{
                     if(ticket!=timeRevision||timeName==null)return;
                     if(next==null){
-                        timeName.setText(dates.isEmpty()?"记录一个重要的日子":"暂无进行中的时间");timeCaption.setText(dates.isEmpty()?"会员到期、纪念日，或任何期待":"查看已经过的时间");timeNumber.setText("");timeUnit.setText("");
+                        timeName.setText(dates.isEmpty()?"记录一个重要的日子":"暂无进行中的时间");timeCaption.setText(dates.isEmpty()?"日期、纪念日与倒计时":"查看已经过的时间");timeNumber.setText("");timeUnit.setText("");
                         timeDestination=dates.isEmpty()?"timeAdd":"time";timeCard.setContentDescription("时间记录，"+(dates.isEmpty()?"添加记录":"查看历史"));
                     }else{
                         long days=java.time.temporal.ChronoUnit.DAYS.between(day,due);

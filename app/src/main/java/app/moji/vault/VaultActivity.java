@@ -117,15 +117,16 @@ public final class VaultActivity extends MojiActivity {
         historyRevision++;page=next;
         boolean overview=next==Page.LIBRARY||(next==Page.HISTORY&&scope.isEmpty());
         content=Ui.screen(this,title,back,overview?bar->{
-            LinearLayout more=HeaderChip.create(this,"ellipsis","",false,"密码库更多操作");
+            LinearLayout actions=HeaderChip.group(this);
+            if(session!=null&&!session.auto)HeaderChip.action(actions,"lock","立即锁定",()->{forget();gate(null);});
+            ToolIcon more=HeaderChip.action(actions,"ellipsis","密码库更多操作",()->{});
             more.setOnClickListener(v->{
                 GlassMenu menu=new GlassMenu(this,more,Ui.scrollLayer(content));
                 menu.item("backup","备份与恢复",()->startActivity(new Intent(this,BackupActivity.class)))
                     .item("settings","密码库设置",()->startActivity(new Intent(this,VaultAccessSettingsActivity.class)));
-                if(session!=null&&!session.auto)menu.item("lock","立即锁定",()->{forget();gate(null);});
                 menu.show();
             });
-            bar.addView(more,new LinearLayout.LayoutParams(-2,Ui.dp(this,48)));
+            bar.addView(actions,new LinearLayout.LayoutParams(-2,Ui.dp(this,48)));
         }:null);
         content.setSaveFromParentEnabled(false);
         content.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -282,21 +283,17 @@ public final class VaultActivity extends MojiActivity {
         int totalStars=0;for(VaultStore.Account account:accounts)if(account.favorite)totalStars++;
         LinearLayout summary=Ui.row(this);TextView count=Ui.muted(this,accounts.size()+" 个账号  ·  "+totalStars+" 个星标");VaultUi.flex(summary,count);
         add(content,summary,12);
-        EditText filter=searchBox("搜索名称或账号",query,false);
-        LinearLayout choices=Ui.row(this);add(content,choices,12);
-        LinearLayout list=Ui.column(this);add(content,list,8);
+        EditText filter=searchBox("搜索账号",query,false);filter.setContentDescription("搜索名称或账号");
+        LinearLayout starFilter=HeaderChip.create(this,"star","星标",false,favorites?"显示全部账号":"只显示星标账号");
+        if(favorites)starFilter.setBackground(Glass.control(this,Ui.tint(this),22));else Ui.interactive(starFilter,android.graphics.Color.TRANSPARENT,22);
+        starFilter.setSelected(favorites);starFilter.setStateDescription(favorites?"筛选已开启":"筛选已关闭");
+        starFilter.setOnClickListener(v->{favorites=!favorites;visibleCount=60;libraryOffset=0;library();});
+        ((LinearLayout)filter.getParent()).addView(starFilter,new LinearLayout.LayoutParams(-2,Ui.dp(this,48)));
+        LinearLayout list=Ui.column(this);add(content,list,12);
         FrameLayout root=Ui.screenRoot(this);View source=Ui.scrollLayer(content);
         if(root!=null)FloatingAdd.attach(this,root,source,"添加账号",anchor->new GlassMenu(this,anchor,source).title("添加账号")
             .item("key-round","手动添加",()->editor(null,false)).item("scan","截图导入",this::openOcr).show());
         Runnable render=()->{
-            choices.removeAllViews();
-            String[] labels={"全部","星标"};
-            for(int i=0;i<labels.length;i++){
-                boolean star=i==1,active=star==favorites;
-                TextView option=VaultUi.textAction(this,labels[i],()->{favorites=star;visibleCount=60;libraryOffset=0;library();});
-                option.setSelected(active);option.setTextColor(active?Ui.accent(this):Ui.mutedColor(this));
-                Ui.interactive(option,active?Ui.tint(this):0x00000000,23);choices.addView(option);VaultUi.space(choices,4);
-            }
             list.removeAllViews();
             List<Hit> found=new ArrayList<>();
             for(VaultStore.Account account:accounts){

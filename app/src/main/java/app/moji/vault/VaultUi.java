@@ -118,7 +118,7 @@ final class VaultUi {
         LinearLayout row=Ui.row(c);square(row,serviceIcon(c,service,size),size);space(row,12);
         LinearLayout copy=Ui.column(c);
         TextView title=Ui.label(c,service,size>=48?25:16,true);limited(title,2);Ui.add(copy,title,0);
-        TextView subtitle=Ui.muted(c,user.isEmpty()?"未填写账号":user);limited(subtitle,2);Ui.add(copy,subtitle,2);
+        TextView subtitle=Ui.muted(c,user.isEmpty()?"未填写账号":user);limited(subtitle,size<42?1:2);Ui.add(copy,subtitle,2);
         flex(row,copy);return row;
     }
     static void limited(TextView text,int lines){text.setMaxLines(lines);text.setEllipsize(TextUtils.TruncateAt.END);}

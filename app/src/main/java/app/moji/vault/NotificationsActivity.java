@@ -203,6 +203,7 @@ public final class NotificationsActivity extends MojiActivity {
             add(setup,ui.entry(icon,!authorized?"开启通知访问":"选择记录来源",!authorized?"在系统设置中授权后，选择要记录的应用。":"可按应用选择保留正文或仅计数量。",null,!authorized?this::access:()->next(Page.SCOPE)),0);
             if(!authorized)add(setup,ui.link("先选择应用",()->next(Page.SCOPE)),0);add(results,setup,10);
         }
+        if(r.total==0&&r.records.isEmpty()){statusFooters(r);return;}
         LinearLayout sources=Ui.card(this);ui.padded(sources,18,16);add(results,sources,12);
         LinearLayout head=ui.row();TextView appHeading=Ui.label(this,"应用来源",17,true);appHeading.setAccessibilityHeading(true);ui.weight(head,appHeading);head.addView(ui.small(r.apps.size()+" 个"));add(sources,head,0);
         if(r.apps.isEmpty()){TextView empty=ui.small("所选时间内还没有通知记录。");Ui.pad(empty,0,7,0,2);add(sources,empty,4);}
@@ -226,6 +227,9 @@ public final class NotificationsActivity extends MojiActivity {
         LinearLayout recent=Ui.card(this);add(results,recent,12);LinearLayout recentHead=ui.row();TextView recentTitle=Ui.label(this,"最近通知",17,true);recentTitle.setAccessibilityHeading(true);ui.weight(recentHead,recentTitle);recentHead.addView(ui.link("全部记录 ›",()->drill(source,null,null)));add(recent,recentHead,0);
         if(r.records.isEmpty())add(recent,ui.small(r.total==0?"有新记录时会显示在这里。":"所选范围没有保留正文的通知。"),3);
         for(NotificationStore.Item i:r.records)recordRow(recent,i);
+        statusFooters(r);
+    }
+    private void statusFooters(Report r){
         if(r.summaries>0)add(results,ui.small("已排除 "+r.summaries+" 条分组摘要。"),12);
         if(getSharedPreferences("notification-health",0).getLong("errorTime",0)>System.currentTimeMillis()-86_400_000L)add(results,ui.small("过去一天有通知未能完整读取或保存。"),8);
     }

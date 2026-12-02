@@ -37,9 +37,9 @@ final class HeaderChip {
         group.setBackground(Glass.surface(c,Ui.mix(Ui.surface(c),Ui.raised(c),.20f),25));
         return group;
     }
-    static void action(LinearLayout group,String glyph,String description,Runnable click){
+    static ToolIcon action(LinearLayout group,String glyph,String description,Runnable click){
         Context c=group.getContext();ToolIcon button=new ToolIcon(c,glyph,Ui.fg(c),19);
         Ui.interactive(button,android.graphics.Color.TRANSPARENT,22);button.setContentDescription(description);
-        button.setOnClickListener(v->click.run());group.addView(button,new LinearLayout.LayoutParams(Ui.dp(c,48),Ui.dp(c,48)));
+        button.setTooltipText(description);button.setOnClickListener(v->click.run());group.addView(button,new LinearLayout.LayoutParams(Ui.dp(c,48),Ui.dp(c,48)));return button;
     }
 }

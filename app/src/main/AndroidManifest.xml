@@ -17,6 +17,10 @@
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/></intent-filter>
         </activity>
         <activity android:name=".VaultAccessSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+        <activity android:name=".ShareActivity" android:exported="true" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="保存到知识库">
+            <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
+        </activity>
         <activity android:name=".VaultActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".OcrActivity" android:exported="false"/>
         <activity android:name=".BackupActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
