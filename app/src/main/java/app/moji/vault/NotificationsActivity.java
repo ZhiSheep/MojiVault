@@ -22,7 +22,7 @@ public final class NotificationsActivity extends MojiActivity {
     private LocalDate day=LocalDate.now(),priorDay=day;
     private boolean priorWeek;
     private String priorSource="";
-    private boolean week,drilled,resumedBefore,scopeDirect;
+    private boolean week,drilled,resumedBefore,scopeDirect,animateChart;
     private int hour=-1,limit=40;
     private volatile int generation;
     private String source="",query="",filter="",editingPackage="";
@@ -88,6 +88,7 @@ public final class NotificationsActivity extends MojiActivity {
     }
     private void show(){
         generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);cancelScopeSearch();results=null;
+        if(page==Page.STATS)animateChart=true;
         if(page==Page.APP){content=Ui.screen(this,"来源设置",this::onBackPressed);appSettings();return;}
         if(page==Page.SCOPE){content=Ui.screen(this,"记录来源",this::onBackPressed);scope();return;}
         if(page==Page.SETTINGS){content=Ui.screen(this,"通知设置",this::onBackPressed);settingsBody();return;}
@@ -184,16 +185,19 @@ public final class NotificationsActivity extends MojiActivity {
         LinearLayout top=ui.row(),heading=ui.col();heading.addView(Ui.label(this,"收到的通知",15,true));
         TextView scopeLabel=ui.small((week?span():date(day))+" · "+(source.isEmpty()?"全部应用":name(source)));
         scopeLabel.setMaxLines(1);scopeLabel.setEllipsize(TextUtils.TruncateAt.END);add(heading,scopeLabel,5);ui.weight(top,heading);
-        ToolIcon mark=new ToolIcon(this,"bell",Ui.fg(this),20);mark.setBackground(Ui.shape(this,Ui.raised(this),16));
-        top.addView(mark,new LinearLayout.LayoutParams(dp(42),dp(42)));add(hero,top,0);
-        LinearLayout value=ui.row();value.setGravity(Gravity.BOTTOM);TextView number=Ui.label(this,Integer.toString(r.total),48,true);number.setIncludeFontPadding(false);value.addView(number);
+        add(hero,top,0);
+        LinearLayout value=ui.row();value.setGravity(Gravity.BOTTOM);TextView number=Ui.label(this,Integer.toString(r.total),44,true);number.setIncludeFontPadding(false);value.addView(number);
         TextView unit=ui.small("条");Ui.pad(unit,7,0,0,7);value.addView(unit);add(hero,value,14);
-        int delta=r.total-r.previous;String change=delta==0?"与前日相同":("较前日"+(delta>0?"多 ":"少 ")+Math.abs(delta)+" 条");
+        int delta=r.total-r.previous;String change=r.total==0&&r.previous==0?"":delta==0?"与前日相同":("较前日"+(delta>0?"多 ":"少 ")+Math.abs(delta)+" 条");
         LinearLayout context=ui.row();ui.weight(context,ui.small(r.apps.size()+" 个应用来源"));
-        context.addView(ui.small(week?"日均 "+String.format(Locale.CHINA,"%.1f",r.total/7.0)+" 条":change));add(hero,context,3);
-        View divider=new View(this);divider.setBackgroundColor(Ui.line(this));LinearLayout.LayoutParams rule=new LinearLayout.LayoutParams(-1,dp(1));rule.topMargin=dp(18);hero.addView(divider,rule);
-        LinearLayout chartHead=ui.row();ui.weight(chartHead,Ui.label(this,week?"每日分布":"时段分布",15,true));chartHead.addView(ui.small("点击查看记录"));add(hero,chartHead,17);
-        chart(hero,r.bins);add(results,hero,12);
+        String comparison=week?(r.total>0?"日均 "+String.format(Locale.CHINA,"%.1f",r.total/7.0)+" 条":""):change;
+        if(!comparison.isEmpty())context.addView(ui.small(comparison));add(hero,context,3);
+        if(r.total>0){
+            View divider=new View(this);divider.setBackgroundColor(Ui.line(this));LinearLayout.LayoutParams rule=new LinearLayout.LayoutParams(-1,dp(1));rule.topMargin=dp(18);hero.addView(divider,rule);
+            LinearLayout chartHead=ui.row();ui.weight(chartHead,Ui.label(this,week?"每日分布":"时段分布",15,true));chartHead.addView(ui.small("点击查看记录"));add(hero,chartHead,17);
+            chart(hero,r.bins,animateChart);animateChart=false;
+        }
+        add(results,hero,12);
         if(!authorized||!configured){
             LinearLayout setup=Ui.card(this);View icon=ui.badge("settings",40);
             add(setup,ui.entry(icon,!authorized?"开启通知访问":"选择记录来源",!authorized?"在系统设置中授权后，选择要记录的应用。":"可按应用选择保留正文或仅计数量。",null,!authorized?this::access:()->next(Page.SCOPE)),0);
@@ -225,7 +229,7 @@ public final class NotificationsActivity extends MojiActivity {
         if(r.summaries>0)add(results,ui.small("已排除 "+r.summaries+" 条分组摘要。"),12);
         if(getSharedPreferences("notification-health",0).getLong("errorTime",0)>System.currentTimeMillis()-86_400_000L)add(results,ui.small("过去一天有通知未能完整读取或保存。"),8);
     }
-    private void chart(LinearLayout hero,int[] data){
+    private void chart(LinearLayout hero,int[] data,boolean animate){
         int max=1;for(int n:data)max=Math.max(n,max);
         FrameLayout grid=new FrameLayout(this);
         for(int h:new int[]{22,48,74}){View rule=new View(this);rule.setBackgroundColor(Ui.line(this));
@@ -243,6 +247,10 @@ public final class NotificationsActivity extends MojiActivity {
             col.setContentDescription((week?DATE.format(day.minusDays(6-i)):range(i*3))+"，"+n+" 条通知，查看记录");
             ui.click(col,Color.TRANSPARENT,8,()->{if(week)drill(source,null,day.minusDays(6-idx));else drill(source,idx*3,null);});
             plot.addView(col,new LinearLayout.LayoutParams(0,dp(100),1));
+            if(n>0&&animate&&Motion.enabled()){
+                bar.setPivotY(dp(Math.max(5,64*n/max)));bar.setScaleY(.35f);bar.setAlpha(.5f);
+                bar.animate().scaleY(1f).alpha(1f).setStartDelay(i*15L).setDuration(230).setInterpolator(Motion.EASE_OUT).start();
+            }
         }
     }
     private void recordRow(LinearLayout group,NotificationStore.Item item){

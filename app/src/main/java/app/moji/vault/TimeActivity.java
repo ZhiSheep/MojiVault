@@ -215,8 +215,8 @@ public final class TimeActivity extends MojiActivity {
         scheduleClock();
     }
     private void toolbar(String name,String description,Runnable action){
-        ToolIcon button=icon(name,Ui.fg(this),20);button.setContentDescription(description);button.setFocusable(true);
-        button.setBackground(Glass.control(this,Ui.surface(this),24));button.setOnClickListener(v->action.run());bar.addView(button,lp(44,44));
+        LinearLayout button=HeaderChip.create(this,name,"",false,description);button.setOnClickListener(v->action.run());
+        bar.addView(button,new LinearLayout.LayoutParams(-2,d(48)));
     }
     private void showList(){detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
     private void add(){showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life","");}
@@ -268,8 +268,8 @@ public final class TimeActivity extends MojiActivity {
             LinearLayout empty=Ui.card(this);Ui.pad(empty,19,23,19,23);ToolIcon mark=icon(history?"history":"clock",Ui.fg(this),23);
             mark.setBackground(Ui.shape(this,Ui.raised(this),17));empty.addView(mark,lp(48,48));
             Ui.add(empty,Ui.label(this,history?"还没有到期记录":"从一个重要时刻开始",18,true),17);
-            TextView hint=small(history?"单次记录到期后会出现在这里；重复记录会保留每次已到期的时间。":"可以只记录日期，也可以精确到时分。",13);hint.setLineSpacing(d(3),1);Ui.add(empty,hint,7);
-            if(!history)Ui.add(empty,Ui.button(this,"添加时间记录",true,this::add),18);Ui.add(body,empty,14);
+            TextView hint=small(history?"单次记录到期后会出现在这里；重复记录会保留每次已到期的时间。":"点击右下角，添加日期或具体时间。",13);hint.setLineSpacing(d(3),1);Ui.add(empty,hint,7);
+            Ui.add(body,empty,14);
         }else{
             for(int i=0;i<chosen.size();i++)Ui.add(body,card(chosen.get(i),history,now,i),10);
             if(history&&data.more)Ui.add(body,Ui.button(this,"查看更多历史",false,()->{historyLimit+=40;animateList=false;loadList();}),14);
