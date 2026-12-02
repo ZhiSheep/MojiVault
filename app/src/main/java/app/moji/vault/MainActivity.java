@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
         {"inbox","通知助手","统计与通知记录","消息 统计 广告 推广 通知"},
         {"web","网页","打开网址与常用网站","网页 浏览 网站 网址 收藏"},
         {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
+        {"time","时间记录","重要日子与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
         {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
         {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
         {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
@@ -51,14 +52,15 @@ public final class MainActivity extends Activity {
     private boolean previewVault;
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private TextView count,sources,webCaption;
-    private DayChart chart;
-    private FrameLayout statsCard;
+    private TextView count,sources,webCaption,webCount,timeName,timeCaption,timeNumber,timeUnit;
+    private String noticeDestination="inbox",timeDestination="time",webDestination="web";
+    private View statsCard,timeCard,webCard;
     private EditText query;
     private LinearLayout results,homeBody;
     private int searchRevision,refreshRevision;
     private final Runnable lookup=this::updateSearch;
     private final Runnable notificationChanged=this::refresh;
+    private final Runnable dateChanged=()->{refresh();scheduleDateRefresh();};
 
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -77,9 +79,13 @@ public final class MainActivity extends Activity {
         to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
-    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this))draw();refresh();}
-    @Override protected void onPause(){NotificationStore.unwatch(notificationChanged);super.onPause();}
-    @Override protected void onDestroy(){searchRevision++;refreshRevision++;main.removeCallbacks(lookup);io.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this))draw();refresh();scheduleDateRefresh();}
+    @Override protected void onPause(){main.removeCallbacks(dateChanged);NotificationStore.unwatch(notificationChanged);super.onPause();}
+    @Override protected void onDestroy(){searchRevision++;refreshRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
+    private void scheduleDateRefresh(){
+        main.removeCallbacks(dateChanged);long next=LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        main.postDelayed(dateChanged,Math.max(1000,next-System.currentTimeMillis()+250));
+    }
     private void start(Class<?> screen,String action){
         Intent i=new Intent(this,screen);if(action!=null)i.putExtra("startAction",action);startActivity(i);
     }
@@ -97,6 +103,8 @@ public final class MainActivity extends Activity {
             case "sources":start(NotificationsActivity.class,"settings");break;
             case "backup":start(BackupActivity.class,null);break;
             case "config":start(ConfigActivity.class,null);break;
+            case "time":start(TimeActivity.class,null);break;
+            case "timeAdd":start(TimeActivity.class,"add");break;
             case "palette":route("appearance");break;
             case "shield":start(VaultAccessSettingsActivity.class,null);break;
         }
@@ -113,7 +121,8 @@ public final class MainActivity extends Activity {
     private ToolIcon glyph(String name,int color,int size){return new ToolIcon(this,name,color,size);}
     private void draw(){
         main.removeCallbacks(lookup);searchRevision++;refreshRevision++;
-        count=null;sources=null;chart=null;statsCard=null;query=null;results=null;homeBody=null;webCaption=null;lastTheme=Ui.theme(this);
+        count=null;sources=null;statsCard=null;timeCard=null;webCard=null;timeName=null;timeCaption=null;timeNumber=null;timeUnit=null;query=null;results=null;homeBody=null;
+        webCaption=null;webCount=null;noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);
         if("appearance".equals(page)){appearance();return;}
         FrameLayout root=new FrameLayout(this);
         LinearLayout outer=Ui.column(this);
@@ -180,23 +189,23 @@ public final class MainActivity extends Activity {
             tabs.addView(cell,new LinearLayout.LayoutParams(cellWidth,cellHeight));
         }
         wrap.addView(nav,new LinearLayout.LayoutParams(cellWidth*NAV.length+edge*2,cellHeight+edge*2));
-        ToolIcon add=glyph("plus",Color.WHITE,25);add.setContentDescription("快捷操作");
+        ToolIcon add=glyph("plus",Ui.onAction(this),25);add.setContentDescription("快捷操作");
         add.setBackground(Glass.control(this,Ui.action(this),30));add.setElevation(d(5));add.setFocusable(true);
         add.setOnClickListener(this::quick);LinearLayout.LayoutParams ap=lp(54,54);ap.leftMargin=d(10);wrap.addView(add,ap);return wrap;
     }
     private void quick(View anchor){
         PopupMenu p=new PopupMenu(this,anchor,Gravity.END);
-        String[][] items={{"scan","从截图保存账号"},{"add","手动添加账号"},{"address","打开网址"}};
+        String[][] items={{"timeAdd","添加日期"},{"scan","从截图保存账号"},{"add","手动添加账号"},{"address","打开网址"}};
         for(String[] i:items)p.getMenu().add(i[1]).setOnMenuItemClickListener(v->{go(i[0]);return true;});p.show();
     }
     private void drawer(){
         Dialog dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout panel=Ui.column(this);Ui.pad(panel,15,24,15,20);panel.setBackgroundColor(Ui.bg(this));
         TextView word=Ui.label(this,"墨记",24,true);Ui.add(panel,word,0);
-        groupLabel(panel,"工作台");
+        groupLabel(panel,"导航");
         for(String[] n:NAV)drawerItem(panel,n[1],n[2],()->{dialog.dismiss();go(n[0]);});
         groupLabel(panel,"我的工具");
-        for(int i=0;i<4;i++){String[] cmd=COMMANDS[i];drawerItem(panel,cmd[0],cmd[1],()->{dialog.dismiss();go(cmd[0]);});}
+        for(int i=0;i<5;i++){String[] cmd=COMMANDS[i];drawerItem(panel,cmd[0],cmd[1],()->{dialog.dismiss();go(cmd[0]);});}
         ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Ui.bg(this));scroll.addView(panel);dialog.setContentView(scroll);
         Window w=dialog.getWindow();if(w!=null){w.setBackgroundDrawable(new ColorDrawable(Ui.bg(this)));w.setGravity(Gravity.LEFT|Gravity.TOP);
             int width=Math.min(d(325),Math.round(getResources().getDisplayMetrics().widthPixels*.82f));w.setLayout(width,-1);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.54f);}
@@ -208,59 +217,59 @@ public final class MainActivity extends Activity {
     private void heading(LinearLayout p,String text){TextView h=Ui.label(this,text,31,true);h.setAccessibilityHeading(true);Ui.add(p,h,0);}
     private void groupLabel(LinearLayout p,String text){TextView h=Ui.label(this,text,17,true);h.setAccessibilityHeading(true);Ui.add(p,h,20);}
     private void home(LinearLayout body){
-        heading(body,"工作台");searchBar(body);
+        heading(body,"首页");searchBar(body);
         homeBody=Ui.column(this);Ui.add(body,homeBody,0);
-        summary(homeBody);
-        LinearLayout tiles=Ui.row(this);tiles.setBaselineAligned(false);
-        compactTile(tiles,"vault","密码库","账号与历史",false);
-        webCaption=compactTile(tiles,"web","网页","常用网站",true);Ui.add(homeBody,tiles,10);
+        timeSummary(homeBody);
+        groupLabel(homeBody,"我的组件");
+        widgets(homeBody);
         groupLabel(homeBody,"快捷操作");LinearLayout list=group(homeBody);
+        item(list,"scan","从截图保存账号","识别后核对，再存入密码库",()->go("scan"));
         item(list,"history","查找历史密码","按服务、时间或密码线索查找",()->go("history"));
-        item(list,"settings","通知记录范围","选择应用与记录方式",()->go("sources"));
-        item(list,"web","打开网址","直接输入或粘贴链接",()->go("address"));
     }
-    private void summary(LinearLayout parent){
-        FrameLayout card=new FrameLayout(this){
-            private final android.graphics.Paint face=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            @Override protected void dispatchDraw(android.graphics.Canvas canvas){
-                float w=getWidth(),h=getHeight();face.setColor(Ui.mix(Ui.surface(getContext()),Ui.action(getContext()),.18f));
-                canvas.drawOval(w*.40f,-h*1.44f,w*1.57f,h*1.72f,face);super.dispatchDraw(canvas);
-            }
-        };
-        statsCard=card;Ui.interactive(card,Ui.surface(this),24);card.setClipToOutline(true);
-        card.setOnClickListener(v->go("inbox"));card.setContentDescription("通知概览，查看统计");
-        LinearLayout content=Ui.column(this);Ui.pad(content,18,15,18,16);card.addView(content,new FrameLayout.LayoutParams(-1,-2));
-        LinearLayout header=Ui.row(this);header.addView(glyph("bell",Ui.fg(this),17),lp(18,21));TextView title=Ui.label(this,"通知概览",14,true);
-        Ui.pad(title,6,0,0,0);header.addView(title,weight());header.addView(small(LocalDate.now().format(DateTimeFormatter.ofPattern("M 月 d 日")),12));content.addView(header);
-        LinearLayout numbers=Ui.row(this);numbers.setBaselineAligned(false);
-        count=Ui.label(this,"—",48,true);numbers.addView(count,lp(-2,-2));TextView unit=small("条通知",12);Ui.pad(unit,6,15,0,0);numbers.addView(unit,lp(-2,-2));numbers.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        chart=new DayChart(this);
-        boolean stack=getResources().getConfiguration().fontScale>=1.35f||getResources().getConfiguration().screenWidthDp<320;
-        if(!stack)numbers.addView(chart,new LinearLayout.LayoutParams(0,d(52),3));
-        Ui.add(content,numbers,12);if(stack)Ui.add(content,chart,3);
-        if(stack)chart.setLayoutParams(new LinearLayout.LayoutParams(-1,d(48)));
-        LinearLayout foot=Ui.row(this);sources=small("正在读取",12);foot.addView(sources,weight());
-        LinearLayout cta=Ui.row(this);cta.setBackground(Ui.shape(this,Ui.action(this),18));Ui.pad(cta,11,6,9,6);
-        TextView open=Ui.label(this,"查看统计",12,true);open.setTextColor(Color.WHITE);cta.addView(open);cta.addView(glyph("arrow",Color.WHITE,13),lp(19,16));
-        foot.addView(cta);Ui.add(content,foot,13);Ui.add(parent,card,13);
+    private void timeSummary(LinearLayout parent){
+        LinearLayout card=Ui.column(this);timeCard=card;Ui.pad(card,18,16,18,17);
+        Ui.interactive(card,Ui.mix(Ui.surface(this),Ui.action(this),.12f),23);card.setOnClickListener(v->go(timeDestination));
+        LinearLayout top=Ui.row(this);top.addView(glyph("clock",Ui.accent(this),17),lp(21,22));
+        TextView label=Ui.label(this,"时间记录",13,true);Ui.pad(label,5,0,0,0);top.addView(label,weight());
+        top.addView(glyph("forward",Ui.mutedColor(this),15),lp(20,22));card.addView(top);
+        LinearLayout content=Ui.row(this);content.setBaselineAligned(false);LinearLayout words=Ui.column(this);
+        timeName=Ui.label(this,"记录一个重要的日子",18,true);timeName.setMaxLines(2);timeName.setEllipsize(android.text.TextUtils.TruncateAt.END);words.addView(timeName);
+        timeCaption=small("会员到期、纪念日，或任何期待",12);timeCaption.setMaxLines(2);Ui.add(words,timeCaption,6);content.addView(words,weight());
+        LinearLayout numbers=Ui.column(this);numbers.setGravity(Gravity.RIGHT);timeNumber=Ui.label(this,"",40,true);timeNumber.setTextColor(Ui.accent(this));numbers.addView(timeNumber);
+        timeUnit=small("",11);timeUnit.setGravity(Gravity.RIGHT);numbers.addView(timeUnit);content.addView(numbers);
+        Ui.add(card,content,16);Ui.add(parent,card,14);
     }
-    private TextView compactTile(LinearLayout row,String glyph,String title,String sub,boolean second){
-        LinearLayout cell=Ui.row(this);Ui.pad(cell,11,12,8,12);Ui.interactive(cell,Ui.surface(this),24);cell.setMinimumHeight(d(84));
-        iconBox(cell,glyph,second?Ui.mix(Ui.accent(this),0xff72c38e,.74f):Ui.accent(this),36,19);
-        LinearLayout labels=Ui.column(this);Ui.pad(labels,8,0,0,0);labels.addView(Ui.label(this,title,15,true));
-        TextView caption=small(sub,11);Ui.add(labels,caption,3);cell.addView(labels,weight());
-        cell.setOnClickListener(v->go(glyph));LinearLayout.LayoutParams cp=weight();if(second)cp.leftMargin=d(9);row.addView(cell,cp);return caption;
+    private LinearLayout widget(String icon,String title){
+        LinearLayout card=Ui.column(this);Ui.pad(card,15,15,15,15);Ui.interactive(card,Ui.surface(this),21);
+        LinearLayout header=Ui.row(this);header.addView(glyph(icon,Ui.accent(this),17),lp(20,22));
+        TextView label=Ui.label(this,title,13,true);Ui.pad(label,6,0,0,0);header.addView(label,weight());
+        header.addView(glyph("forward",Ui.mutedColor(this),13),lp(17,22));card.addView(header);return card;
+    }
+    private TextView widgetValue(LinearLayout parent,String unit){
+        LinearLayout line=Ui.row(this);line.setGravity(Gravity.BOTTOM);TextView value=Ui.label(this,"—",30,true);line.addView(value);
+        TextView suffix=small(unit,12);Ui.pad(suffix,5,0,0,4);line.addView(suffix);Ui.add(parent,line,14);return value;
+    }
+    private void widgets(LinearLayout parent){
+        LinearLayout notification=widget("bell","今日通知");statsCard=notification;notification.setOnClickListener(v->go(noticeDestination));
+        count=widgetValue(notification,"条");sources=small("正在读取",11);sources.setMaxLines(2);Ui.add(notification,sources,6);
+        LinearLayout web=widget("bookmark","网页收藏");webCard=web;web.setOnClickListener(v->go(webDestination));
+        webCount=widgetValue(web,"个");webCaption=small("正在读取",11);webCaption.setMaxLines(2);Ui.add(web,webCaption,6);
+        boolean stack=getResources().getConfiguration().screenWidthDp<340||getResources().getConfiguration().fontScale>=1.3f;
+        if(stack){Ui.add(parent,notification,10);Ui.add(parent,web,8);}
+        else{LinearLayout row=Ui.row(this);row.setBaselineAligned(false);row.addView(notification,new LinearLayout.LayoutParams(0,-1,1));
+            LinearLayout.LayoutParams second=new LinearLayout.LayoutParams(0,-1,1);second.leftMargin=d(8);row.addView(web,second);Ui.add(parent,row,10);}
     }
     private void iconBox(LinearLayout row,String name,int color,int size,int iconSize){
         ToolIcon icon=glyph(name,color,iconSize);icon.setBackground(Ui.shape(this,Ui.mix(Ui.surface(this),color,.13f),size/3));row.addView(icon,lp(size,size));
     }
     private void tools(LinearLayout body){
         heading(body,"工具");
-        for(int rowIndex=0;rowIndex<2;rowIndex++){
+        for(int rowIndex=0;rowIndex<3;rowIndex++){
             LinearLayout pair=Ui.row(this);pair.setBaselineAligned(false);
             for(int j=0;j<2;j++){
-                String[] cmd=COMMANDS[rowIndex*2+j];LinearLayout tile=Ui.column(this);Ui.interactive(tile,Ui.surface(this),24);Ui.pad(tile,16,16,14,16);
-                iconBox(tile,cmd[0].equals("inbox")?"bell":cmd[0],Ui.accent(this),44,25);tile.addView(new View(this),lp(1,17));
+                int index=rowIndex*2+j;if(index>=5){View blank=new View(this);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,0,1);p.leftMargin=d(8);pair.addView(blank,p);continue;}
+                String[] cmd=COMMANDS[index];LinearLayout tile=Ui.column(this);Ui.interactive(tile,Ui.surface(this),24);Ui.pad(tile,16,16,14,16);
+                iconBox(tile,cmd[0].equals("inbox")?"bell":cmd[0].equals("time")?"clock":cmd[0],Ui.accent(this),44,25);tile.addView(new View(this),lp(1,17));
                 tile.addView(Ui.label(this,cmd[1],16,true));TextView cap=small(cmd[2],12);Ui.add(tile,cap,5);
                 tile.setMinimumHeight(d(136));tile.setOnClickListener(v->go(cmd[0]));LinearLayout.LayoutParams p=weight();if(j>0)p.leftMargin=d(8);pair.addView(tile,p);
             }
@@ -294,7 +303,7 @@ public final class MainActivity extends Activity {
             row.setSelected(selected);row.setFocusable(true);row.setOnClickListener(v->{if(!selected){Ui.theme(this,n);draw();}});
             DashboardArt miniature=new DashboardArt(this,n);row.addView(miniature,lp(73,50));
             LinearLayout words=Ui.column(this);Ui.pad(words,11,0,3,0);words.addView(Ui.label(this,Ui.THEMES[i],16,true));Ui.add(words,small(Ui.DESCRIPTIONS[i],12),4);row.addView(words,weight());
-            ToolIcon check=glyph(selected?"check":"",selected?Color.WHITE:Color.TRANSPARENT,13);
+            ToolIcon check=glyph(selected?"check":"",selected?Ui.onAction(this):Color.TRANSPARENT,13);
             check.setBackground(Ui.outline(this,selected?Ui.action(this):Ui.surface(this),16,selected?Ui.action(this):Ui.mutedColor(this)));row.addView(check,lp(21,21));Ui.add(body,row,i==0?0:7);
         }
         LinearLayout previewHeading=Ui.row(this);TextView previewTitle=Ui.label(this,"效果预览",17,true);previewTitle.setAccessibilityHeading(true);
@@ -351,14 +360,58 @@ public final class MainActivity extends Activity {
     }
     private void refresh(){
         if(count==null||io.isShutdown())return;
-        int ticket=++refreshRevision;
+        int ticket=++refreshRevision;LocalDate day=LocalDate.now();
         io.execute(()->{
-            try{NotificationStore.Stats stats=NotificationStore.get(this).stats(LocalDate.now());int saved=Bookmarks.count(this);
-                runOnUiThread(()->{if(ticket==refreshRevision&&count!=null){
-                    count.setText(String.valueOf(stats.total));sources.setText(stats.apps.size()+" 个应用来源");chart.hours(stats.hours);statsCard.setContentDescription("通知概览，"+stats.total+" 条通知，"+stats.apps.size()+" 个应用来源，查看统计");
-                    if(webCaption!=null)webCaption.setText(saved>0?saved+" 个收藏":"常用网站");
-                }});
-            }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&sources!=null)sources.setText("统计暂不可用");});}
+            try{
+                NotificationStore.Stats stats=NotificationStore.get(this).stats(day);
+                boolean permission=InboxListener.authorized(this);
+                int selected=0;
+                for(String pkg:NotificationRules.packages(this)){
+                    if(!NotificationRules.OFF.equals(NotificationRules.options(this,pkg).mode))selected++;
+                }
+                String status,action,destination;
+                if(!permission){
+                    status="通知访问未开启";action="开启通知";destination="sources";
+                }else if(selected==0){
+                    status="尚未选择记录的应用";action="选择来源";destination="sources";
+                }else if(!InboxListener.connected){
+                    status="等待通知服务连接";action="查看设置";destination="sources";
+                }else{
+                    status=stats.apps.size()+" 个应用来源";action="查看统计";destination="inbox";
+                }
+                String currentStatus=status,currentAction=action,currentDestination=destination;
+                runOnUiThread(()->{
+                    if(ticket!=refreshRevision||count==null)return;
+                    count.setText(String.valueOf(stats.total));sources.setText(currentStatus);noticeDestination=currentDestination;
+                    statsCard.setContentDescription("通知概览，"+stats.total+" 条通知，"+currentStatus+"，"+currentAction);
+                });
+            }catch(RuntimeException problem){
+                runOnUiThread(()->{if(ticket==refreshRevision&&sources!=null)sources.setText("统计暂时不可用");});
+            }
+        });
+        io.execute(()->{
+            try{
+                List<DateRecords.Row> dates=DateRecords.get(this).all(day);
+                runOnUiThread(()->{
+                    if(ticket!=refreshRevision||timeName==null)return;
+                    if(dates.isEmpty()){
+                        timeName.setText("记录一个重要的日子");timeCaption.setText("会员到期、纪念日，或任何期待");timeNumber.setText("");timeUnit.setText("");
+                        timeDestination="timeAdd";timeCard.setContentDescription("时间记录，添加日期");
+                    }else{
+                        DateRecords.Row next=dates.get(0);LocalDate due=next.due(day);long days=java.time.temporal.ChronoUnit.DAYS.between(day,due);
+                        timeName.setText(next.name);timeCaption.setText(due.format(DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日"))+(next.cycle==DateMath.ONCE?"":" · 推算"));
+                        timeNumber.setText(Long.toString(Math.abs(days)));timeUnit.setText(days<0?"天前":days==0?"就是今天":"天后");timeDestination="time";
+                        timeCard.setContentDescription("时间记录，"+next.name+"，"+Math.abs(days)+(days<0?"天前":days==0?"天，就是今天":"天后"));
+                    }
+                });
+            }catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&timeCaption!=null){timeCaption.setText("日期暂时不可用");timeDestination="time";}});}
+        });
+        io.execute(()->{
+            try{int saved=Bookmarks.count(this);runOnUiThread(()->{
+                if(ticket!=refreshRevision||webCount==null)return;
+                webCount.setText(String.valueOf(saved));webCaption.setText(saved>0?"查看保存的网页":"还没有收藏");webDestination=saved>0?"bookmarks":"web";
+                webCard.setContentDescription("网页收藏，"+saved+" 个，"+(saved>0?"查看收藏":"打开网页"));
+            });}catch(RuntimeException problem){runOnUiThread(()->{if(ticket==refreshRevision&&webCaption!=null)webCaption.setText("收藏暂时不可用");});}
         });
     }
     private void hideKeyboard(){if(query!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(query.getWindowToken(),0);query.clearFocus();}}

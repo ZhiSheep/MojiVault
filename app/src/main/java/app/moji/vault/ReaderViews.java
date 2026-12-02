@@ -99,7 +99,7 @@ final class ReaderViews {
         text.setLineSpacing(dp(activity,2),1f);
         text.setPadding(0,dp(activity,9),0,dp(activity,24));
         panel.addView(text);
-        recoveryButton(activity,panel,primary,retry,0xff235fc2,Color.WHITE,0);
+        recoveryButton(activity,panel,primary,retry,light?0xff202020:0xfff0f0f0,light?Color.WHITE:0xff161616,0);
         recoveryButton(activity,panel,secondary,alternative,surface,ink,10);
         return scroll;
     }

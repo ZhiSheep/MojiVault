@@ -150,6 +150,11 @@ class Glass extends Drawable {
         private float scale=3;
         private int margin;
         private float effectRadius;
+        private int effectWidth,effectHeight,effectMargin;
+        private float effectScale;
+        private final float cornerPx,edgePx,refractionPx;
+        private GlassRefraction refraction;
+        private boolean refractionUnavailable;
 
         LiveDock(View pill,View source,int tint,int radiusDp) {
             super(pill.getContext(),tint,radiusDp);
@@ -161,6 +166,9 @@ class Glass extends Drawable {
             backdropTone=new ColorMatrixColorFilter(new float[]{gain,0,0,0,offset, 0,gain,0,0,offset,
                     0,0,gain,0,offset, 0,0,0,1,0});
             this.blurPx=Ui.dp(pill.getContext(),12);
+            this.cornerPx=Ui.dp(pill.getContext(),radiusDp);
+            this.edgePx=Ui.dp(pill.getContext(),12);
+            this.refractionPx=Ui.dp(pill.getContext(),7);
             sample.setClipToBounds(true);
         }
 
@@ -252,10 +260,23 @@ class Glass extends Drawable {
             scale=Math.max(3f,Math.max(width/400f,height/180f));
             int w=(int)Math.ceil(width/scale),h=(int)Math.ceil(height/scale);
             float radius=Math.max(.5f,blurPx/scale);
-            if(radius!=effectRadius){
+            if(radius!=effectRadius || b.width()!=effectWidth || b.height()!=effectHeight
+                    || margin!=effectMargin || scale!=effectScale){
                 RenderEffect blur=RenderEffect.createBlurEffect(radius,radius,Shader.TileMode.CLAMP);
-                sample.setRenderEffect(RenderEffect.createColorFilterEffect(backdropTone,blur));
-                effectRadius=radius;
+                RenderEffect effect=RenderEffect.createColorFilterEffect(backdropTone,blur);
+                if(Build.VERSION.SDK_INT>=33 && !refractionUnavailable){
+                    try {
+                        if(refraction==null)refraction=new GlassRefraction();
+                        effect=refraction.apply(effect,margin/scale,b.width()/scale,b.height()/scale,
+                                cornerPx/scale,edgePx/scale,refractionPx/scale);
+                    } catch(RuntimeException | LinkageError unsupported) {
+                        refractionUnavailable=true;
+                        refraction=null;
+                    }
+                }
+                sample.setRenderEffect(effect);
+                effectRadius=radius;effectWidth=b.width();effectHeight=b.height();
+                effectMargin=margin;effectScale=scale;
             }
             sample.setPosition(0,0,w,h);
             Canvas frame=sample.beginRecording(w,h);

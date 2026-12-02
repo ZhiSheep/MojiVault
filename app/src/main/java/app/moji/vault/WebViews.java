@@ -48,7 +48,7 @@ final class WebViews {
         bar.addView(icon(c,glyph,Ui.mutedColor(c)),new LinearLayout.LayoutParams(Ui.dp(c,22),Ui.dp(c,22)));
         edit.setBackground(null);Ui.pad(edit,10,6,5,6);edit.setMinHeight(Ui.dp(c,48));edit.setSingleLine();
         bar.addView(edit,new LinearLayout.LayoutParams(0,-2,1));
-        if(submit!=null)bar.addView(action(c,R.drawable.web_go,"打开网址",Color.WHITE,Ui.action(c),submit),
+        if(submit!=null)bar.addView(action(c,R.drawable.web_go,"打开网址",Ui.onAction(c),Ui.action(c),submit),
                 new LinearLayout.LayoutParams(Ui.dp(c,48),Ui.dp(c,48)));
         edit.setOnFocusChangeListener((v,focused)->{
             if(focused){

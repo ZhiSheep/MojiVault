@@ -37,6 +37,7 @@ final class ToolIcon extends View {
             case "circle-help": return R.drawable.lucide_circle_help;
             case "clapperboard": return R.drawable.lucide_clapperboard;
             case "clock": return R.drawable.lucide_clock;
+            case "time": return R.drawable.lucide_clock;
             case "close": return R.drawable.lucide_x;
             case "cloud": return R.drawable.lucide_cloud;
             case "code-xml": return R.drawable.lucide_code_xml;

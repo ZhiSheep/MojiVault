@@ -83,7 +83,7 @@ public class ReaderActivity extends Activity {
         ink = light ? 0xff202124 : 0xfff2f4f6;
         muted = light ? 0xff565c65 : 0xffb5bcc6;
         surface = light ? 0xfff1f2f4 : 0xff292c31;
-        accent = light ? 0xff3471bd : 0xff96bded;
+        accent = light ? 0xff282828 : 0xffededed;
         int[] palette=getIntent().getIntArrayExtra(EXTRA_PALETTE);
         if(palette!=null&&palette.length==4){surface=palette[0];ink=palette[1];muted=palette[2];accent=palette[3];}
 

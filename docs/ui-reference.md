@@ -1,4 +1,4 @@
-# 1.2 UI 参考
+# UI 参考
 
 ## FlClash 与 Prism UI
 
@@ -20,3 +20,17 @@
 ## 材质
 
 信息卡和文字使用具有明确对比度的主题色。悬浮导航、短时浮层和工具栏使用玻璃材质的色膜、渐变边缘及圆角。选择状态使用移动透镜形状。Android 12 及以上设备在支持硬件加速时，通过 RenderNode 对悬浮导航覆盖的同窗口滚动内容进行小范围采样，并以 RenderEffect 完成背景模糊。Android 11、软件渲染及高对比度环境使用主题化静态玻璃底色。详情与阅读工具栏使用色膜和轮廓，具体实现见 `Glass.java`。
+
+## 原生 View 组件调研
+
+- [BlurView 4.0.0](https://github.com/Dimezis/BlurView/tree/version-4.0.0) 使用 Android View 体系，支持动态背景模糊，Apache-2.0。
+- [Liquid Glass Android](https://github.com/opiumfive/Liquid-glass-android/tree/835f0c4dd33867ef36c42160e71e12c316e497ce) 使用原生 View、AGSL 与低版本渲染降级，MIT。项目当前没有正式 Release。
+- [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) 提供 Compose Multiplatform 玻璃效果，Apache-2.0。
+
+墨记保留原有 View 界面。1.3 的悬浮导航在 Android 13 及以上可对模糊后的真实背层执行边缘折射。折射着色器改编自 Liquid Glass Android，MIT 许可随应用提供。着色器不可用时回退为动态模糊；Android 11、软件渲染或高对比度使用原有静态材质。
+
+## 时间记录与首页
+
+研究了 App Store 中 [Countdown Day](https://apps.apple.com/us/app/countdown-day-widget-timer/id1128078431) 和 [Countdown](https://apps.apple.com/cn/app/countdown-%E5%80%92%E8%AE%A1%E6%97%B6/id6768804877) 的日期排版和信息层级。墨记使用自己的黑白灰配色、图标和原生控件；不包含这些产品的素材。
+
+时间记录使用独立日期表，只存本机。月、年重复基于最初设定的日期推算；创建系统日历事件使用 Android 的 `ACTION_INSERT`，不请求日历读写权限。事件和提醒需在日历应用确认保存，后续变更也由用户在日历中管理。

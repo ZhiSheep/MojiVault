@@ -22,20 +22,17 @@ import android.widget.TextView;
 
 /** View primitives shared by all native tools. Colors follow functional roles. */
 public final class Ui {
-    static final String[] THEMES={"星蓝","素白","石墨","纸白","松影"};
+    static final String[] THEMES={"深色","浅色"};
     // background, card, raised, primary text, secondary text, accent, selected, on selected
     private static final int[][] PALETTES={
-        {0xff101113,0xff232426,0xff303236,0xfff5f6f8,0xffb6bbc4,0xff8ab5ff,0xff2468ce,0xffffffff},
-        {0xfffafafa,0xfff6f6f5,0xffebebe9,0xff171717,0xff575755,0xff282829,0xff202226,0xffffffff},
-        {0xff101216,0xff191c22,0xff242830,0xffeff1fa,0xffb0b9ca,0xffbbcaff,0xff4e609c,0xffffffff},
-        {0xfff6f4ef,0xfffffefb,0xffefebe2,0xff30291f,0xff6d6253,0xff874526,0xff884526,0xffffffff},
-        {0xff0e1917,0xff192b26,0xff233a31,0xffeaf3eb,0xffb1c5b6,0xff9cdeb4,0xff2c6a49,0xffffffff}
+        {0xff101010,0xff202020,0xff303030,0xfff5f5f5,0xffb6b6b6,0xffededed,0xfff0f0f0,0xff161616},
+        {0xfff7f7f7,0xffffffff,0xffeaeaea,0xff171717,0xff626262,0xff282828,0xff202020,0xffffffff}
     };
     private Ui() {}
-    static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i>=0&&i<THEMES.length?i:0;}
+    static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i==1||i==3?1:0;}
     static void theme(Context c,int i){if(i>=0&&i<THEMES.length)c.getSharedPreferences("appearance",0).edit().putInt("theme",i).apply();}
     static int sample(int i){return PALETTES[i][5];}
-    static final String[] DESCRIPTIONS={"深灰底色 · 钴蓝操作","白色底面 · 黑色控件","炭黑底色 · 雾蓝强调","暖白底色 · 赤陶强调","墨绿底色 · 薄荷强调"};
+    static final String[] DESCRIPTIONS={"黑色底面 · 浅色文字","白色底面 · 深色文字"};
     static int palette(int theme,int role){return PALETTES[theme][role];}
     static int mix(int a,int b,float amount){return android.graphics.Color.rgb(
             Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*amount),
@@ -54,6 +51,7 @@ public final class Ui {
     public static int mutedColor(Context c){return tone(c,4);}
     public static int accent(Context c){return tone(c,5);}
     static int action(Context c){return tone(c,6);}
+    static int onAction(Context c){return tone(c,7);}
     public static int dp(Context c,int d){return Math.round(d*c.getResources().getDisplayMetrics().density);}
     static void pad(View v,int l,int t,int r,int b){Context c=v.getContext();v.setPadding(dp(c,l),dp(c,t),dp(c,r),dp(c,b));}
     static GradientDrawable shape(Context c,int color,int radius){
