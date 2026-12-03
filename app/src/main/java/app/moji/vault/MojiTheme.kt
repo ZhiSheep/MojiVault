@@ -1,0 +1,127 @@
+package app.moji.vault
+
+import android.content.SharedPreferences
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** The existing UI remains the source of truth for persisted appearance values. */
+@Immutable
+data class MojiAppearance(val style: Int, val theme: Int)
+
+@Immutable
+data class MojiColors(
+    val background: Color,
+    val surface: Color,
+    val raised: Color,
+    val foreground: Color,
+    val muted: Color,
+    val accent: Color,
+    val action: Color,
+    val onAction: Color,
+    val line: Color,
+    val tint: Color,
+)
+
+private data class MojiDesign(val appearance: MojiAppearance, val colors: MojiColors)
+private val LocalMojiDesign = staticCompositionLocalOf<MojiDesign> {
+    error("MojiTheme must wrap this component")
+}
+
+/** Observe the same preferences as legacy screens; no secret or user content is saved here. */
+@Composable
+fun rememberMojiAppearance(): MojiAppearance {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("appearance", 0) }
+    var current by remember(context) { mutableStateOf(MojiAppearance(Ui.style(context), Ui.theme(context))) }
+    DisposableEffect(prefs, context) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "style" || key == "theme" || key == null) {
+                current = MojiAppearance(Ui.style(context), Ui.theme(context))
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        // Close the gap between reading the value and registering the listener.
+        current = MojiAppearance(Ui.style(context), Ui.theme(context))
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return current
+}
+
+/** Semantic tokens and shape policy shared by Compose screens. */
+object MojiTheme {
+    val colors: MojiColors @Composable get() = LocalMojiDesign.current.colors
+    val style: Int @Composable get() = LocalMojiDesign.current.appearance.style
+    val isDark: Boolean @Composable get() = LocalMojiDesign.current.appearance.theme == 0
+
+    /** Mirrors Ui.shape: the minimal style intentionally uses tighter corners. */
+    @Composable fun corner(base: Int): Dp =
+        (if (style == 1 && base > 0) max(4, (base * .42f).roundToInt()) else base).dp
+}
+
+@Composable
+fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
+    val safeStyle = style.takeIf { it in Ui.STYLES.indices } ?: 0
+    val safeTheme = if (theme == 1 || theme == 3) 1 else 0
+    val design = remember(safeStyle, safeTheme) {
+        fun token(role: Int) = Ui.palette(safeStyle, safeTheme, role)
+        val surface = token(1)
+        val foreground = token(3)
+        val action = token(6)
+        MojiDesign(
+            MojiAppearance(safeStyle, safeTheme),
+            MojiColors(
+                background = Color(token(0)), surface = Color(surface), raised = Color(token(2)),
+                foreground = Color(foreground), muted = Color(token(4)), accent = Color(token(5)),
+                action = Color(action), onAction = Color(token(7)),
+                line = Color(Ui.mix(surface, foreground, .115f)), tint = Color(Ui.mix(surface, action, .23f)),
+            ),
+        )
+    }
+    val c = design.colors
+    // Material controls use the action/onAction pair, keeping their labels readable.
+    val scheme = if (safeTheme == 0) darkColorScheme(
+        primary = c.action, onPrimary = c.onAction, background = c.background,
+        primaryContainer = c.tint, onPrimaryContainer = c.foreground,
+        secondary = c.accent, onSecondary = c.background,
+        secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
+        tertiary = c.accent, onTertiary = c.background,
+        onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
+        surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
+    ) else lightColorScheme(
+        primary = c.action, onPrimary = c.onAction, background = c.background,
+        primaryContainer = c.tint, onPrimaryContainer = c.foreground,
+        secondary = c.accent, onSecondary = Color.White,
+        secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
+        tertiary = c.accent, onTertiary = Color.White,
+        onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
+        surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
+    )
+    fun shape(radius: Int): RoundedCornerShape = RoundedCornerShape(
+        (if (safeStyle == 1) max(4, (radius * .42f).roundToInt()) else radius).dp
+    )
+    val shapes = remember(safeStyle) { Shapes(
+        extraSmall = shape(4), small = shape(8), medium = shape(12),
+        large = shape(16), extraLarge = shape(28),
+    ) }
+    CompositionLocalProvider(LocalMojiDesign provides design) {
+        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+    }
+}

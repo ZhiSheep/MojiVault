@@ -11,7 +11,7 @@ import java.util.Locale;
 
 /** Site identities ship in the APK. Looking up a bookmark never makes a network request. */
 final class WebMarks {
-    private enum Mark {
+    enum Mark {
         GITHUB(R.drawable.web_brand_github,0x58647c,"github.com","github.dev"),
         GITLAB(R.drawable.web_brand_gitlab,0xdb6126,"gitlab.com"),
         GITEE(R.drawable.web_brand_gitee,0xc71e28,"gitee.com"),
@@ -50,7 +50,7 @@ final class WebMarks {
         }
     }
 
-    private static Mark identify(String url){
+    static Mark identify(String url){
         String host=URI.create(url).getHost();
         if(host==null)return Mark.WEBSITE;
         host=host.toLowerCase(Locale.ROOT);
@@ -89,6 +89,12 @@ final class WebMarks {
 
     /** Recognized account service mark, or null so its owner can show a suitable category. */
     static View knownService(Context c,String service,int glyphDp){
+        Mark matched=knownServiceMark(service);
+        return matched==null?null:badge(c,matched,glyphDp);
+    }
+
+    /** Shared local-only identity lookup for native and Compose renderers. */
+    static Mark knownServiceMark(String service){
         if(service==null)return null;
         String name=service.trim().toLowerCase(Locale.ROOT);
         if(name.indexOf('.')>=0){
@@ -97,7 +103,7 @@ final class WebMarks {
             String host=URI.create(url).getHost();
             if(host!=null&&host.endsWith("."))host=host.substring(0,host.length()-1);
             Mark mark=brandForHost(host);
-            return mark==null?null:badge(c,mark,glyphDp);
+            return mark;
         }
         Mark matched=null;
         for(Mark mark:Mark.values()){
@@ -119,7 +125,7 @@ final class WebMarks {
             case "apple id":case "icloud":matched=Mark.APPLE;break;
             default:return null;
         }
-        return badge(c,matched,glyphDp);
+        return matched;
     }
 
     static View badge(Context c,String url,int glyphDp){return badge(c,identify(url),glyphDp);}

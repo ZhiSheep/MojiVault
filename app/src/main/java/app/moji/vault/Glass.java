@@ -24,6 +24,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewParent;
@@ -44,6 +45,7 @@ class Glass extends Drawable {
     private final boolean light;
     private final boolean floating;
     private final boolean opaque;
+    private final boolean apple;
     final boolean highContrast;
     private int alpha=255;
 
@@ -113,8 +115,9 @@ class Glass extends Drawable {
         this.light=Color.luminance(this.tint)>.42f;
         this.floating=floating;
         this.opaque=opaque;
+        this.apple=Ui.style(c)==2;
         this.radius=Math.max(0,radiusDp)*density;
-        this.line=Math.max(1,.85f*density);
+        this.line=Math.max(1,(apple?.65f:.85f)*density);
         UiModeManager mode=c.getSystemService(UiModeManager.class);
         highContrast=Build.VERSION.SDK_INT>=34 && mode!=null && mode.getContrast()>=.5f;
         rim.setStyle(Paint.Style.STROKE);
@@ -130,18 +133,21 @@ class Glass extends Drawable {
         if(b.isEmpty())return;
         outlinePath.addRoundRect(face,r,r,Path.Direction.CW);
         int plain=highContrast||opaque?255:light?232:224;
-        int upper=Ui.mix(tint,Color.WHITE,light?.12f:.085f);
-        int lower=Ui.mix(tint,Color.BLACK,light?.02f:.08f);
+        int upper=Ui.mix(tint,Color.WHITE,apple?(light?.055f:.07f):(light?.12f:.085f));
+        int lower=Ui.mix(tint,Color.BLACK,apple?(light?.012f:.035f):(light?.02f:.08f));
         fill.setShader(new LinearGradient(face.left,face.top,face.left+face.width()*.28f,face.bottom,
                 new int[]{opacity(upper,plain),opacity(tint,highContrast||opaque?255:plain-12),opacity(lower,plain)},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP));
-        int dockTop=Ui.mix(tint,Color.WHITE,light?.12f:.038f);
-        int glassTop=floating?(light?164:180):(light?194:188),glassCenter=floating?(light?150:168):(light?182:176);
+        int dockTop=Ui.mix(tint,Color.WHITE,apple?(light?.07f:.055f):(light?.12f:.038f));
+        int glassTop=apple?(floating?(light?186:192):(light?202:198)):(floating?(light?164:180):(light?194:188));
+        int glassCenter=apple?(floating?(light?176:182):(light?192:188)):(floating?(light?150:168):(light?182:176));
         blurredFill.setShader(new LinearGradient(face.left,face.top,face.left+face.width()*.28f,face.bottom,
                 new int[]{opacity(dockTop,glassTop),opacity(tint,glassCenter),opacity(lower,glassTop)},
                 new float[]{0,.56f,1},Shader.TileMode.CLAMP));
-        int[] colors=light?new int[]{0xf2ffffff,0xafffffff,0x37565050,0x261f292b,0x9effffff}
-                :new int[]{0x9affffff,0x55ffffff,0x19ffffff,0x44000000,0x61ffffff};
+        int[] colors=apple?(light?new int[]{0xcfffffff,0x98ffffff,0x24787980,0x1f363a40,0x70ffffff}
+                :new int[]{0x75ffffff,0x48ffffff,0x1cffffff,0x33000000,0x48ffffff})
+                :(light?new int[]{0xf2ffffff,0xafffffff,0x37565050,0x261f292b,0x9effffff}
+                :new int[]{0x9affffff,0x55ffffff,0x19ffffff,0x44000000,0x61ffffff});
         rim.setShader(new LinearGradient(face.left,face.top,face.right,face.bottom,colors,
                 new float[]{0,.16f,.46f,.74f,1},Shader.TileMode.CLAMP));
     }
@@ -174,6 +180,8 @@ class Glass extends Drawable {
         private final RenderNode sample=new RenderNode("Moji dock backdrop");
         private final int[] pillAt=new int[2],sourceAt=new int[2];
         private final int ground;
+        private final PowerManager powerManager;
+        private final boolean appleMode;
         private final ColorMatrixColorFilter backdropTone;
         private final float blurPx;
         private final Runnable requestFrame=()->{waiting=false;invalidateSelf();};
@@ -194,15 +202,18 @@ class Glass extends Drawable {
             super(pill.getContext(),tint,radiusDp,floating,opaqueFallback);
             this.pill=pill;this.source=source;
             this.ground=Ui.bg(pill.getContext());
+            this.powerManager=pill.getContext().getSystemService(PowerManager.class);
+            this.appleMode=Ui.style(pill.getContext())==2;
             // Preserve contrast even when a bright glyph or dark content passes under a 78% face.
             boolean light=Color.luminance(tint|0xff000000)>.42;
             float gain=light?.37f:.62f,offset=light?160:0;
             backdropTone=new ColorMatrixColorFilter(new float[]{gain,0,0,0,offset, 0,gain,0,0,offset,
                     0,0,gain,0,offset, 0,0,0,1,0});
-            this.blurPx=Ui.dp(pill.getContext(),floating?12:16);
+            boolean apple=Ui.style(pill.getContext())==2;
+            this.blurPx=Ui.dp(pill.getContext(),apple?(floating?15:18):(floating?12:16));
             this.cornerPx=Ui.dp(pill.getContext(),radiusDp);
-            this.edgePx=Ui.dp(pill.getContext(),floating?12:14);
-            this.refractionPx=Ui.dp(pill.getContext(),floating?7:9);
+            this.edgePx=Ui.dp(pill.getContext(),apple?(floating?10:12):(floating?12:14));
+            this.refractionPx=Ui.dp(pill.getContext(),apple?(floating?3:4):(floating?7:9));
             sample.setClipToBounds(true);
         }
 
@@ -253,8 +264,13 @@ class Glass extends Drawable {
         private void schedule() {
             if(waiting||observer==null||failed)return;
             waiting=true;
-            long delay=Math.max(0,33-(SystemClock.uptimeMillis()-recordedAt));
+            long delay=Math.max(0,frameIntervalMs()-(SystemClock.uptimeMillis()-recordedAt));
             pill.postDelayed(requestFrame,delay);
+        }
+
+        // Limit backdrop updates in battery saver; static surfaces and other styles are unchanged.
+        private int frameIntervalMs() {
+            return appleMode&&powerManager!=null&&powerManager.isPowerSaveMode()?100:33;
         }
 
         @Override protected void onBoundsChange(Rect bounds) {super.onBoundsChange(bounds);stale=true;}
@@ -265,7 +281,7 @@ class Glass extends Drawable {
                     && source.isAttachedToWindow() && source.getWindowToken()==pill.getWindowToken()
                     && eligible(pill,source) && intersectsSource()) {
                 try {
-                    if(stale && (!sample.hasDisplayList()||SystemClock.uptimeMillis()-recordedAt>=32))record();
+                    if(stale && (!sample.hasDisplayList()||SystemClock.uptimeMillis()-recordedAt>=frameIntervalMs()))record();
                     if(sample.hasDisplayList()){
                         int save=canvas.save();
                         try {

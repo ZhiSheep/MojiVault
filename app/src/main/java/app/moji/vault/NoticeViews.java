@@ -47,12 +47,17 @@ final class NoticeViews {
         click(t,Color.TRANSPARENT,22,run);padded(t,8,0);return t;
     }
     LinearLayout segmented(String[] labels,int selected,IntConsumer select){
-        LinearLayout rail=row();rail.setBackground(Ui.shape(c,Ui.raised(c),26));padded(rail,3,3);
+        boolean apple=Ui.apple(c);
+        LinearLayout rail=row();rail.setBackground(Ui.shape(c,Ui.raised(c),apple?12:26));padded(rail,3,3);
         for(int i=0;i<labels.length;i++){
             int idx=i;boolean on=i==selected;Button b=pill(labels[i],on,()->select.accept(idx));
-            if(!on)Ui.interactive(b,Color.TRANSPARENT,23);
+            if(apple){
+                int selectedSurface=Ui.theme(c)==1?Ui.surface(c):Ui.mix(Ui.raised(c),Ui.fg(c),.14f);
+                b.setTextColor(on?Ui.fg(c):Ui.mutedColor(c));
+                Ui.interactive(b,on?selectedSurface:Color.TRANSPARENT,9);
+            }else if(!on)Ui.interactive(b,Color.TRANSPARENT,23);
             b.setSelected(on);b.setMinHeight(0);b.setMinimumHeight(0);padded(b,3,2);
-            rail.addView(b,new LinearLayout.LayoutParams(0,d(38),1));
+            rail.addView(b,new LinearLayout.LayoutParams(0,d(apple?48:38),1));
         }
         return rail;
     }

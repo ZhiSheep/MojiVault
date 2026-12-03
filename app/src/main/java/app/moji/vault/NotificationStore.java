@@ -34,7 +34,7 @@ import org.json.JSONException;
 public final class NotificationStore extends SQLiteOpenHelper {
     private static NotificationStore shared;
     private static final String ALIAS="moji.notifications.content.v1";
-    private static final long RETENTION=7L*24*60*60*1000;
+    private static final String RETENTION_PREF="notification-storage",RETENTION_DAYS="retention-days";
     private final Context context;
     private SecretKey contentKey;
     private long nextPrune;
@@ -51,6 +51,24 @@ public final class NotificationStore extends SQLiteOpenHelper {
         super(context,"notifications-v1.db",null,1);this.context=context;
         setWriteAheadLoggingEnabled(true);
     }
+    /** 0 means no expiry. The default preserves the original seven-day policy. */
+    static int retentionDays(Context c){
+        int days=c.getSharedPreferences(RETENTION_PREF,0).getInt(RETENTION_DAYS,NotificationRetention.DEFAULT_DAYS);
+        return NotificationRetention.normalize(days);
+    }
+    /** Call off the UI thread: shortening the period removes old content immediately. */
+    static void setRetentionDays(Context c,int days){
+        if(!NotificationRetention.supported(days))throw new IllegalArgumentException("不支持的保存时间");
+        if(!c.getSharedPreferences(RETENTION_PREF,0).edit().putInt(RETENTION_DAYS,days).commit())
+            throw new IllegalStateException("无法保存通知存储设置");
+        NotificationStore store=get(c);SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();
+        try{store.nextPrune=0;store.trim(db,System.currentTimeMillis());db.setTransactionSuccessful();}
+        finally{db.endTransaction();}
+        changed();
+    }
+    private long retentionCutoff(long now){
+        return NotificationRetention.cutoff(now,retentionDays(context));
+    }
     @Override public void onConfigure(SQLiteDatabase db){db.setForeignKeyConstraintsEnabled(true);}
     @Override public void onUpgrade(SQLiteDatabase db,int old,int next){throw new IllegalStateException("未知的通知数据库版本");}
     @Override public void onCreate(SQLiteDatabase db){
@@ -61,6 +79,7 @@ public final class NotificationStore extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE versions(id INTEGER PRIMARY KEY,rid INTEGER NOT NULL REFERENCES records(id) ON DELETE CASCADE,at INTEGER NOT NULL,payload BLOB NOT NULL)");
         db.execSQL("CREATE INDEX version_record ON versions(rid,id)");
         db.execSQL("CREATE TABLE active(k TEXT PRIMARY KEY,pkg TEXT NOT NULL,rid INTEGER REFERENCES records(id) ON DELETE SET NULL)");
+        db.execSQL("CREATE INDEX active_record ON active(rid)");
     }
 
     static void watch(Runnable callback){observers.add(callback);}
@@ -101,6 +120,9 @@ public final class NotificationStore extends SQLiteOpenHelper {
         cipher.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,sealed,0,12));cipher.updateAAD(binding);
         return new String(cipher.doFinal(sealed,12,sealed.length-12),StandardCharsets.UTF_8);
     }
+    String decryptForExport(long rid,String pkg,long at,byte[] payload) throws GeneralSecurityException{
+        return decrypt(payload,aad(rid,at,pkg));
+    }
     static final class Sample {
         final String k,pkg,mode,title,body; final long at; final boolean summary,ad;
         Sample(String k,String pkg,String mode,String title,String body,long at,boolean summary,boolean ad){
@@ -109,7 +131,12 @@ public final class NotificationStore extends SQLiteOpenHelper {
     }
     private void trim(SQLiteDatabase db,long now){
         if(now<nextPrune && nextPrune-now<3_600_001)return;
-        db.delete("records","at<?",new String[]{""+(now-RETENTION)});nextPrune=now+3_600_000;
+        // Existing databases acquire this small index on the background cleanup path,
+        // rather than blocking whichever thread first opens the database.
+        db.execSQL("CREATE INDEX IF NOT EXISTS active_record ON active(rid)");
+        long cutoff=retentionCutoff(now);
+        if(cutoff!=Long.MIN_VALUE)db.delete("records","at<?",new String[]{Long.toString(cutoff)});
+        nextPrune=now>Long.MAX_VALUE-3_600_000?Long.MAX_VALUE:now+3_600_000;
     }
     private static void track(SQLiteDatabase db,String k,String pkg,Long rid){
         ContentValues v=new ContentValues();v.put("k",k);v.put("pkg",pkg);if(rid!=null)v.put("rid",rid);
@@ -183,11 +210,12 @@ public final class NotificationStore extends SQLiteOpenHelper {
     Stats stats(LocalDate day){return stats(day,"");}
     Stats stats(LocalDate day,String selectedPkg){
         Stats s=new Stats();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT pkg,moment,added,summaries FROM buckets WHERE moment>=? AND moment<? ORDER BY moment",
-                new String[]{""+start(day),""+start(day.plusDays(1))})){
+        boolean filtered=selectedPkg!=null&&!selectedPkg.isEmpty();
+        String sql="SELECT pkg,moment,added,summaries FROM buckets WHERE moment>=? AND moment<?"+(filtered?" AND pkg=?":"")+" ORDER BY moment";
+        String[] args=filtered?new String[]{""+start(day),""+start(day.plusDays(1)),selectedPkg}:new String[]{""+start(day),""+start(day.plusDays(1))};
+        try(Cursor c=getReadableDatabase().rawQuery(sql,args)){
             ZoneId zone=ZoneId.systemDefault();
             while(c.moveToNext()){
-                if(!selectedPkg.isEmpty()&&!selectedPkg.equals(c.getString(0)))continue;
                 int added=c.getInt(2);s.total+=added;s.summaries+=c.getInt(3);
                 if(added>0){s.hours[Instant.ofEpochMilli(c.getLong(1)).atZone(zone).getHour()]+=added;
                     String pkg=c.getString(0);s.apps.put(pkg,s.apps.getOrDefault(pkg,0)+added);}
@@ -215,10 +243,12 @@ public final class NotificationStore extends SQLiteOpenHelper {
     List<Item> items(long from,long until,String pkg,String query,int limit){
         String low=query.trim().toLowerCase(Locale.ROOT);
         List<Item> out=new ArrayList<>();
-        ArrayList<String> args=new ArrayList<>();args.add(""+Math.max(from,System.currentTimeMillis()-RETENTION));args.add(""+until);
+        if(limit<=0)return out;
+        ArrayList<String> args=new ArrayList<>();args.add(""+Math.max(from,retentionCutoff(System.currentTimeMillis())));args.add(""+until);
         String where="r.at>=? AND r.at<?";
         if(pkg!=null&&!pkg.isEmpty()){where+=" AND r.pkg=?";args.add(pkg);}
         String sql="SELECT r.id,r.pkg,r.at,r.removed,r.ad,v.at,v.payload FROM records r JOIN versions v ON v.id=(SELECT id FROM versions WHERE rid=r.id ORDER BY id DESC LIMIT 1) WHERE "+where+" ORDER BY r.at DESC,r.id DESC";
+        if(low.isEmpty()){sql+=" LIMIT ?";args.add(Integer.toString(limit));}
         try(Cursor c=getReadableDatabase().rawQuery(sql,args.toArray(new String[0]))){
             while(c.moveToNext()&&out.size()<limit){
                 if(Thread.currentThread().isInterrupted())break;
@@ -247,7 +277,7 @@ public final class NotificationStore extends SQLiteOpenHelper {
     }
     HistoryPage history(Item item,int offset,long newestId){
         HistoryPage page=new HistoryPage();page.offset=offset;page.newestId=newestId;
-        if(item.at<System.currentTimeMillis()-RETENTION)return page;
+        if(item.at<retentionCutoff(System.currentTimeMillis()))return page;
         if(newestId==0)try(Cursor c=getReadableDatabase().rawQuery("SELECT MAX(id) FROM versions WHERE rid=?",new String[]{""+item.id})){
             if(c.moveToFirst())page.newestId=c.getLong(0);
         }

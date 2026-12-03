@@ -55,37 +55,56 @@ final class TimeVisuals {
         }
     }
     static View badge(Activity activity,String icon,String image,int size){
-        boolean minimal=Ui.style(activity)==1;FrameLayout box=new FrameLayout(activity);
-        box.setBackground(Ui.shape(activity,minimal&&(image==null||image.isEmpty())?android.graphics.Color.TRANSPARENT:Ui.raised(activity),15));box.setClipToOutline(true);
+        FrameLayout box=new FrameLayout(activity);
+        box.setBackground(Ui.shape(activity,Ui.raised(activity),15));box.setClipToOutline(true);
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        int category=illustration(icon);View fallback=category>=0&&!minimal?new Illustration(activity,category):
-                new ToolIcon(activity,category>=0?MINIMAL[category]:validIcon(icon)?icon:"clock",Ui.fg(activity),Math.round(size*.48f));
-        box.addView(fallback,new FrameLayout.LayoutParams(-1,-1));
-        if(image==null||image.isEmpty())return box;
+        final String chosen=image==null||image.isEmpty()?TimeRandomPhoto.offline(icon):image;
         ImageView picture=new ImageView(activity);picture.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(picture,new FrameLayout.LayoutParams(-1,-1));
-        Bitmap existing=CACHE.get(image);if(existing!=null){picture.setImageBitmap(existing);fallback.setVisibility(View.INVISIBLE);return box;}
+        Bitmap existing=CACHE.get(chosen);if(existing!=null){picture.setImageBitmap(existing);return box;}
         Context app=activity.getApplicationContext();int target=Ui.dp(activity,128);
         IMAGES.execute(()->{try{
-            ImageDecoder.Source source=ImageDecoder.createSource(app.getContentResolver(),Uri.parse(image));
-            Bitmap bitmap=ImageDecoder.decodeBitmap(source,(decoder,info,src)->{
-                int width=info.getSize().getWidth(),height=info.getSize().getHeight();float scale=Math.min(1f,(float)target/Math.max(width,height));
-                decoder.setTargetSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
-            });
-            CACHE.put(image,bitmap);MAIN.post(()->{picture.setImageBitmap(bitmap);fallback.setVisibility(View.INVISIBLE);});
-        }catch(IOException|RuntimeException ignored){/* The original document may have been moved or access revoked. */}});
+            Bitmap bitmap;boolean original=true;
+            try{bitmap=decode(app,chosen,target);}catch(IOException|RuntimeException unavailable){original=false;bitmap=decode(app,TimeRandomPhoto.offline(icon),target);}
+            Bitmap result=bitmap;if(original)CACHE.put(chosen,result);MAIN.post(()->picture.setImageBitmap(result));
+        }catch(IOException|RuntimeException ignored){/* Keep a neutral placeholder if even the offline resource is unavailable. */}});
         return box;
     }
+    private static Bitmap decode(Context app,String value,int target) throws IOException {
+        ImageDecoder.Source source=TimeRandomPhoto.owns(value)?TimeRandomPhoto.source(app,value):ImageDecoder.createSource(app.getContentResolver(),Uri.parse(value));
+        return ImageDecoder.decodeBitmap(source,(decoder,info,src)->{
+            int width=info.getSize().getWidth(),height=info.getSize().getHeight();float scale=Math.min(1f,(float)target/Math.max(width,height));
+            decoder.setTargetSize(Math.max(1,Math.round(width*scale)),Math.max(1,Math.round(height*scale)));decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+        });
+    }
+    /** Decode for Compose off the UI thread, sharing the same bounded image cache. */
+    static Bitmap picture(Context context,String icon,String image,int target){
+        Context app=context.getApplicationContext();
+        String chosen=image==null||image.isEmpty()?TimeRandomPhoto.offline(icon):image;
+        Bitmap cached=CACHE.get(chosen);if(cached!=null&&!cached.isRecycled())return cached;
+        try{
+            Bitmap bitmap;
+            try{bitmap=decode(app,chosen,target);CACHE.put(chosen,bitmap);}
+            catch(IOException|RuntimeException unavailable){bitmap=decode(app,TimeRandomPhoto.offline(icon),target);}
+            return bitmap;
+        }catch(IOException|RuntimeException ignored){return null;}
+    }
     static void persist(Context context,String value){
-        if(value.isEmpty())return;Uri uri=Uri.parse(value);boolean existing=false;
+        if(value.isEmpty()||TimeRandomPhoto.owns(value))return;Uri uri=Uri.parse(value);boolean existing=false;
         for(UriPermission permission:context.getContentResolver().getPersistedUriPermissions())if(permission.isReadPermission()&&permission.getUri().equals(uri)){existing=true;break;}
         context.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if(!existing)context.getSharedPreferences(OWNED,0).edit().putBoolean(value,true).apply();
     }
     static void releaseIfUnused(Context context,String value){
         try{
-            if(value==null||value.isEmpty()||!context.getSharedPreferences(OWNED,0).getBoolean(value,false)||DateRecords.get(context).usesImage(value))return;
+            if(value==null||value.isEmpty()||DateRecords.get(context).usesImage(value))return;
+            if(TimeRandomPhoto.owns(value)){TimeRandomPhoto.release(context,value);CACHE.remove(value);return;}
+            if(!context.getSharedPreferences(OWNED,0).getBoolean(value,false))return;
             context.getContentResolver().releasePersistableUriPermission(Uri.parse(value),Intent.FLAG_GRANT_READ_URI_PERMISSION);
             context.getSharedPreferences(OWNED,0).edit().remove(value).apply();CACHE.remove(value);
         }catch(RuntimeException ignored){/* A revoked provider or a failed cleanup must not undo a saved record. */}
+    }
+    static void releaseAsync(Context context,String value){
+        if(context==null||value==null||value.isEmpty())return;
+        Context app=context.getApplicationContext();IMAGES.execute(()->releaseIfUnused(app,value));
     }
 }

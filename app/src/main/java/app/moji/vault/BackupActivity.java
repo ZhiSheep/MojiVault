@@ -57,9 +57,7 @@ public final class BackupActivity extends MojiActivity {
         }
     }
     private String viewName = "home", notice = "";
-    private LinearLayout body;
-    private ProgressBar progress;
-    private TextView message;
+    private final BackupUiState uiState=new BackupUiState();
     private String restoreFile;
     private Uri restoreUri;
 
@@ -124,180 +122,52 @@ public final class BackupActivity extends MojiActivity {
         }
     }
 
-    private void screen(String view, String title) {
-        viewName = view;
-        body = Ui.screen(this, title, this::onBackPressed);
-        progress = null;
-        message = null;
+    private void show(String view,android.view.View content) {
+        viewName=view;uiState.updateNotice(notice);uiState.updateBusy(busy);
+        android.widget.FrameLayout root=new android.widget.FrameLayout(this);
+        root.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);root.setSaveFromParentEnabled(false);
+        root.addView(content,new android.widget.FrameLayout.LayoutParams(-1,-1));Ui.window(this,root);
     }
-
-    private ScrollView scroll() {
-        ViewParent parent=body.getParent();
-        while (parent!=null && !(parent instanceof ScrollView)) parent=parent.getParent();
-        return (ScrollView)parent;
-    }
-
-    private void rememberListPosition() {
-        ScrollView scrolling=scroll();
-        if(scrolling!=null)listScroll=scrolling.getScrollY();
-    }
-
-    private LinearLayout group(String title) {
-        LinearLayout box = Ui.card(this);
-        Ui.add(body, box, 14);
-        Ui.add(box, Ui.label(this, title, 18, true), 0);
-        return box;
-    }
-
-    private Button action(LinearLayout container, String text, boolean primary, Runnable callback) {
-        Button button = Ui.button(this, text, primary, () -> { if (!busy) callback.run(); });
-        Ui.add(container, button, 8);
-        return button;
-    }
-
-    private void status(LinearLayout parent) {
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        progress.setIndeterminate(true);
-        progress.setVisibility(View.GONE);
-        Ui.add(parent, progress, 8);
-        message = Ui.muted(this, notice);
-        message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        message.setVisibility(notice.isEmpty() ? View.GONE : View.VISIBLE);
-        Ui.add(parent, message, 8);
-    }
-
-    private void say(String text) {
-        notice = text == null ? "" : text;
-        if (message != null) {
-            message.setText(notice);
-            message.setVisibility(notice.isEmpty() ? View.GONE : View.VISIBLE);
-        }
-    }
+    private void rememberListPosition() {if("list".equals(viewName))listScroll=uiState.listPosition();}
+    private void say(String text) {notice=text==null?"":text;uiState.updateNotice(notice);}
 
     private void home() {
-        screen("home", "备份与恢复");
-        boolean hasVault = VaultStore.exists(this);
-        LinearLayout cloud = Ui.card(this);
-        int tint = Ui.accent(this), card = Ui.surface(this);
-        int blend = Color.rgb((Color.red(card)*8+Color.red(tint)*2)/10,
-                (Color.green(card)*8+Color.green(tint)*2)/10, (Color.blue(card)*8+Color.blue(tint)*2)/10);
-        GradientDrawable hero = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{blend, card});
-        hero.setCornerRadius(Ui.dp(this,24));
-        cloud.setBackground(hero);
-        Ui.pad(cloud,20,19,20,20);
-        Ui.add(body,cloud,2);
-        TextView connectionState = Ui.muted(this, client == null ? "WebDAV · 未连接" : "WebDAV · 已配置");
-        Ui.add(cloud,connectionState,0);
-        Ui.add(cloud,Ui.label(this,client == null ? "连接你的网盘" : "个人备份空间",24,true),6);
-        Ui.add(cloud,Ui.muted(this,client == null ? "把账号和历史密码加密后保存到自己的网盘。" : client.location()),6);
-        if (client == null) action(cloud, "连接 WebDAV", true, this::setup);
-        else if (hasVault) action(cloud, "备份到网盘", true, () -> beginBackup(true));
-        else action(cloud, "查看网盘备份", true, this::refresh);
-        status(cloud);
-
-        if (client != null) {
-            LinearLayout remote = group("网盘");
-            if (hasVault) row(remote,"history","查看网盘备份","按时间选择要恢复的版本",this::refresh);
-            row(remote,"settings","连接设置","更换目录或网盘凭据",this::setup);
-        }
-        LinearLayout files = group("加密文件");
-        if (hasVault) row(files,"vault","导出加密文件",VaultStore.isAuto(this) ? "自设备份口令，可在其他设备恢复" : "使用当前主密码保护备份",() -> beginBackup(false));
-        row(files,"history","从文件恢复","导入备份，并保留本机已有的密码",() -> filePicker(false));
-    }
-
-    private void row(LinearLayout parent, String icon, String title, String detail, Runnable click) {
-        LinearLayout row = Ui.row(this);
-        Ui.interactive(row, Ui.surface(this), 14);
-        Ui.pad(row,0,7,0,7);
-        row.setMinimumHeight(Ui.dp(this,64));
-        ToolIcon leading = new ToolIcon(this,icon,Ui.accent(this),21);
-        leading.setBackground(Ui.shape(this,Ui.raised(this),12));
-        row.addView(leading,new LinearLayout.LayoutParams(Ui.dp(this,38),Ui.dp(this,38)));
-        LinearLayout text = Ui.column(this);
-        Ui.pad(text,12,0,8,0);
-        text.addView(Ui.label(this,title,16,true));
-        if (detail!=null && !detail.isEmpty()) text.addView(Ui.muted(this,detail));
-        row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(new ToolIcon(this,"forward",Ui.mutedColor(this),16),new LinearLayout.LayoutParams(Ui.dp(this,24),Ui.dp(this,32)));
-        row.setOnClickListener(v->{if(!busy)click.run();});
-        Ui.add(parent,row,4);
+        boolean hasVault=VaultStore.exists(this),connected=client!=null,auto=hasVault&&VaultStore.isAuto(this);
+        Runnable primary=!connected?this::setup:hasVault?()->beginBackup(true):this::refresh;
+        show("home",BackupCompose.home(this,uiState,connected,hasVault,auto,connected?client.location():"",primary,
+                this::refresh,this::setup,()->beginBackup(false),()->filePicker(false)));
     }
 
     private void listPage() {
-        screen("list","网盘备份");
-        LinearLayout list=group("已保存的版本");
-        status(list);
-        if (haveListing && versions.isEmpty()) Ui.add(list,Ui.muted(this,"这个目录还没有墨记备份。"),8);
+        java.util.List<BackupItem> items=new java.util.ArrayList<>();
         for(String name:versions.subList(0,Math.min(listLimit,versions.size()))) {
-            row(list,"history",WebDavClient.displayTime(name),"恢复此版本",()->{
-                rememberListPosition();restoreFile=name; restoreUri=null; notice=""; restorePage();
-            });
+            items.add(new BackupItem(WebDavClient.displayTime(name),"恢复此版本",()->{
+                rememberListPosition();restoreFile=name;restoreUri=null;notice="";restorePage();
+            }));
         }
-        if(listLimit<versions.size()) action(list,"显示更多备份",false,()->{rememberListPosition();listLimit+=30;listPage();});
-        action(list,"刷新备份列表",false,this::refresh);
-        ScrollView scrolling=scroll();
-        if(scrolling!=null)scrolling.post(()->scrolling.scrollTo(0,listScroll));
-    }
-
-    private EditText field(LinearLayout parent, String title, String hint, String value, boolean secret) {
-        Ui.add(parent, Ui.label(this, title, 14, true), 12);
-        EditText edit = Ui.field(this, hint);
-        edit.setSingleLine(true);
-        edit.setSaveEnabled(false);
-        edit.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
-        edit.setInputType(InputType.TYPE_CLASS_TEXT | (secret ? InputType.TYPE_TEXT_VARIATION_PASSWORD :
-                InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS));
-        edit.setText(value);
-        Ui.add(parent, edit, 4);
-        return edit;
+        Runnable more=()->{rememberListPosition();listLimit+=30;listPage();};
+        show("list",BackupCompose.list(this,uiState,items,haveListing&&versions.isEmpty(),listLimit<versions.size(),listScroll,more,this::refresh));
     }
 
     private void setup() {
-        notice = "";
-        screen("setup", "WebDAV 连接");
-        LinearLayout config = group("网盘目录");
-        Ui.add(config, Ui.muted(this, "使用网盘已创建的 HTTPS 目录和 WebDAV 应用密码。"), 6);
-        EditText endpoint = field(config, "目录地址", "https://…/dav/", connection == null ? "" : connection.url, false);
-        endpoint.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        EditText user = field(config, "用户名", "匿名目录可留空", connection == null ? "" : connection.user, false);
-        EditText secret = field(config, "网盘密码", "WebDAV 应用密码", connection == null ? "" : connection.secret, true);
-        if(connection!=null && !connection.secret.isEmpty()) {
-            TextWatcher forgetSavedSecret = new TextWatcher() {
-                private boolean stillPrefilled=true;
-                @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-                @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
-                    if(stillPrefilled) { stillPrefilled=false;secret.setText(""); }
-                }
-                @Override public void afterTextChanged(Editable s) {}
-            };
-            endpoint.addTextChangedListener(forgetSavedSecret);
-            user.addTextChangedListener(forgetSavedSecret);
-        }
-        action(config, "测试并保存", true, () -> {
-            DavConnection candidate = new DavConnection(endpoint.getText().toString().trim(), user.getText().toString().trim(), secret.getText().toString());
-            work("正在验证目录访问权限…", () -> {
-                WebDavClient candidateClient = candidate.connect();
-                List<String> names = candidateClient.list();
-                candidate.persist(this);
-                return new Remote(candidate, candidateClient, names);
-            }, remote -> {
-                secret.setText("");
-                client = remote.webdav; connection = remote.settings; versions = remote.names; haveListing = true;
-                listLimit = 30; listScroll=0;
-                notice = "连接已保存"; home();
-            });
-        });
-        if (connection != null) action(config, "断开连接", false, () -> {
-                GlassDialogs.show(GlassDialogs.builder(this).setTitle("断开 WebDAV 连接？")
-                        .setMessage("清除本机保存的网盘凭据。远端备份将保留。")
-                        .setNegativeButton("取消", null).setPositiveButton("断开", (dialog, which) -> {
-                            work("正在清除连接…", () -> { DavConnection.clear(this); return true; }, done -> {
-                                client = null; connection = null; versions = Collections.emptyList(); haveListing = false;
-                                notice = "已断开网盘连接"; home();
-                            });
-                        }));
-        });
-        status(config);
+        notice="";
+        boolean connected=connection!=null;
+        String endpoint=connected?connection.url:"",user=connected?connection.user:"",secret=connected?connection.secret:"";
+        java.util.function.Consumer<DavInput> save=input->{
+            DavConnection candidate=new DavConnection(input.getEndpoint(),input.getUser(),input.getSecret());
+            work("正在验证目录访问权限…",()->{
+                WebDavClient candidateClient=candidate.connect();List<String> names=candidateClient.list();candidate.persist(this);
+                return new Remote(candidate,candidateClient,names);
+            },remote->{client=remote.webdav;connection=remote.settings;versions=remote.names;haveListing=true;
+                listLimit=30;listScroll=0;notice="连接已保存";home();});
+        };
+        Runnable disconnect=()->GlassDialogs.show(GlassDialogs.builder(this).setTitle("断开 WebDAV 连接？")
+                .setMessage("清除本机保存的网盘凭据。远端备份将保留。")
+                .setNegativeButton("取消",null).setPositiveButton("断开",(dialog,which)->{
+                    work("正在清除连接…",()->{DavConnection.clear(this);return true;},done->{client=null;connection=null;
+                        versions=Collections.emptyList();haveListing=false;notice="已断开网盘连接";home();});
+                }));
+        show("setup",BackupCompose.setup(this,uiState,endpoint,user,secret,connected,save,disconnect));
     }
 
     private void refresh() {
@@ -311,24 +181,10 @@ public final class BackupActivity extends MojiActivity {
     }
 
     private void beginBackup(boolean cloud) {
-        if (cloud && client == null) { setup(); return; }
-        cloudExport=cloud; notice="";
-        if (!VaultStore.isAuto(this)) { prepareBackup(cloud,new char[0]); return; }
-        screen("export",cloud?"备份到网盘":"导出加密文件");
-        LinearLayout form=group("设置备份口令");
-        Ui.add(form,Ui.muted(this,"在另一台设备恢复时需要这次设置的口令。请将口令妥善保管。"),6);
-        EditText first=field(form,"备份口令","至少 8 个字符","",true);
-        EditText again=field(form,"确认口令","再次输入备份口令","",true);
-        action(form,cloud?"加密并上传":"加密并选择保存位置",true,()->{
-            if(first.length()<8){say("备份口令至少需要 8 个字符。");first.requestFocus();return;}
-            char[] pass=inputPassword(first),verification=inputPassword(again);
-            boolean matches=Arrays.equals(pass,verification);
-            Arrays.fill(verification,'\0');
-            if(!matches){Arrays.fill(pass,'\0');say("两次输入的口令不同，请再核对一次。");again.requestFocus();return;}
-            first.setText("");again.setText("");
-            prepareBackup(cloud,pass);
-        });
-        status(form);
+        if(cloud&&client==null){setup();return;}
+        cloudExport=cloud;notice="";
+        if(!VaultStore.isAuto(this)){prepareBackup(cloud,new char[0]);return;}
+        show("export",BackupCompose.export(this,uiState,cloud,pass->{if(busy){Arrays.fill(pass,'\0');return;}prepareBackup(cloud,pass);}));
     }
 
     private void prepareBackup(boolean cloud, char[] pass) {
@@ -417,50 +273,21 @@ public final class BackupActivity extends MojiActivity {
         },done->{notice="加密文件已导出";home();});
     }
 
-    private static char[] inputPassword(EditText field) {
-        int size = field.length();
-        char[] chars = new char[size];
-        field.getText().getChars(0, size, chars, 0);
-        return chars;
-    }
-
     private void restorePage() {
-        screen("restore", "恢复加密备份");
-        boolean existing = VaultStore.exists(this);
-        LinearLayout form = group(restoreFile == null ? "从文件恢复" : WebDavClient.displayTime(restoreFile));
-        Ui.add(form, Ui.muted(this, existing ? "与本机密码库合并。已有账号保留当前密码，备份中的其他版本加入历史。"
-                : "将创建本机加密密码库。如需在打开时验证，可在设置中开启主密码。"), 6);
-        EditText source = field(form, "备份口令", "旧版备份请填写当时的主密码", "", true);
-        EditText local = existing && !VaultStore.isAuto(this)
-                ? field(form, "本机主密码", "与备份口令相同可留空", "", true) : null;
-        action(form, existing ? "解密并合并" : "恢复到本机", true, () -> {
-            if (source.length() == 0) { say("请输入这份备份的口令。"); source.requestFocus(); return; }
-            char[] sourcePass = inputPassword(source);
-            char[] localPass = local == null ? new char[0] : local.length()==0 ? sourcePass.clone() : inputPassword(local);
-            source.setText(""); if (local != null) local.setText("");
-            final String file = restoreFile;
-            final Uri uri = restoreUri;
-            final WebDavClient current = client;
-            work("正在读取并验证备份…", () -> {
+        boolean existing=VaultStore.exists(this),localPassword=existing&&!VaultStore.isAuto(this);
+        String title=restoreFile==null?"从文件恢复":WebDavClient.displayTime(restoreFile);
+        show("restore",BackupCompose.restore(this,uiState,title,existing,localPassword,(sourcePass,localPass)->{
+            if(busy){Arrays.fill(sourcePass,'\0');Arrays.fill(localPass,'\0');return;}
+            final String file=restoreFile;final Uri uri=restoreUri;final WebDavClient current=client;
+            work("正在读取并验证备份…",()->{
                 try {
                     byte[] encrypted;
-                    if (uri != null) {
-                        try (InputStream stream = getContentResolver().openInputStream(uri)) {
-                            encrypted = WebDavClient.readLimited(stream, VaultStore.MAX_BYTES);
-                        }
-                    } else {
-                        if (current == null || file == null) throw new IOException("请重新选择备份。");
-                        encrypted = current.download(file);
-                    }
-                    return VaultStore.restore(this, encrypted, sourcePass, localPass);
-                } finally { Arrays.fill(sourcePass, '\0'); Arrays.fill(localPass, '\0'); }
-            }, count -> {
-                restoreFile = null; restoreUri = null;
-                notice = count == 0 ? "恢复完成，密码库已是最新" : "恢复完成，已加入 " + count + " 个版本";
-                home();
-            });
-        });
-        status(form);
+                    if(uri!=null){try(InputStream stream=getContentResolver().openInputStream(uri)){encrypted=WebDavClient.readLimited(stream,VaultStore.MAX_BYTES);}}
+                    else {if(current==null||file==null)throw new IOException("请重新选择备份。");encrypted=current.download(file);}
+                    return VaultStore.restore(this,encrypted,sourcePass,localPass);
+                } finally {Arrays.fill(sourcePass,'\0');Arrays.fill(localPass,'\0');}
+            },count->{restoreFile=null;restoreUri=null;notice=count==0?"恢复完成，密码库已是最新":"恢复完成，已加入 "+count+" 个版本";home();});
+        }));
     }
 
     private void returnHome() { restoreFile = null; restoreUri = null; notice = ""; home(); }
@@ -477,7 +304,7 @@ public final class BackupActivity extends MojiActivity {
         int id=++workId;
         busy = true;
         say(caption);
-        if (progress != null) progress.setVisibility(View.VISIBLE);
+        uiState.updateBusy(true);
         worker.execute(() -> {
             try {
                 T result = job.run();
@@ -495,7 +322,7 @@ public final class BackupActivity extends MojiActivity {
         });
     }
 
-    private void idle() { busy = false; if (progress != null) progress.setVisibility(View.GONE); }
+    private void idle() { busy = false; uiState.updateBusy(false); }
     private static String explain(Exception e) {
         if (e instanceof SSLException) return "HTTPS 证书或安全连接验证失败，请检查网盘地址。";
         if (e instanceof UnknownHostException) return "无法找到网盘服务器，请检查地址或网络。";

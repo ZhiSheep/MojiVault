@@ -89,30 +89,20 @@ final class GlassMenu {
             int tint=Ui.mix(surface,raised,.22f);
             Glass.floating(panel,source,tint,24,true);
             int maxHeight=Math.max(d(96),host.getHeight()-d(32));
-            ScrollView scroll=new ScrollView(activity){
-                @Override protected void onMeasure(int width,int height){
-                    super.onMeasure(width,MeasureSpec.makeMeasureSpec(maxHeight,MeasureSpec.AT_MOST));
-                }
-            };
-            scroll.setVerticalScrollBarEnabled(false);scroll.setFillViewport(false);
-            LinearLayout list=Ui.column(activity);Ui.pad(list,6,6,6,6);scroll.addView(list);
-            if(!heading.isEmpty()){
-                TextView label=Ui.label(activity,heading,12,true);label.setTextColor(muted);
-                Ui.pad(label,12,8,12,6);label.setAccessibilityHeading(true);list.addView(label,new LinearLayout.LayoutParams(-1,-2));
+            int desiredWidth=d(224);
+            android.text.TextPaint measure=new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            measure.setTextSize(15*getResources().getDisplayMetrics().scaledDensity);
+            String[] icons=new String[items.size()],labels=new String[items.size()];
+            for(int i=0;i<items.size();i++){
+                Item item=items.get(i);icons[i]=item.icon;labels[i]=item.label;
+                desiredWidth=Math.max(desiredWidth,(int)Math.ceil(android.text.Layout.getDesiredWidth(item.label,measure))+d(72));
             }
-            for(Item item:items){
-                LinearLayout row=Ui.row(activity);Ui.pad(row,11,7,11,7);row.setMinimumHeight(d(50));
-                Ui.interactive(row,Color.TRANSPARENT,16);row.setContentDescription(item.label);
-                ToolIcon icon=new ToolIcon(activity,item.icon,foreground,19);
-                icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                row.addView(icon,new LinearLayout.LayoutParams(d(28),d(30)));
-                TextView label=Ui.label(activity,item.label,15,true);label.setTextColor(foreground);Ui.pad(label,9,0,0,0);
-                label.setMaxLines(2);label.setEllipsize(TextUtils.TruncateAt.END);
-                row.addView(label,new LinearLayout.LayoutParams(0,-2,1));
-                row.setOnClickListener(v->closeAnimated(item.action));list.addView(row,new LinearLayout.LayoutParams(-1,-2));
-            }
-            panel.addView(scroll,new FrameLayout.LayoutParams(-1,-2));
-            int width=Math.max(1,Math.min(d(288),host.getWidth()-d(24)));
+            if(!heading.isEmpty())desiredWidth=Math.max(desiredWidth,(int)Math.ceil(android.text.Layout.getDesiredWidth(heading,measure))+d(36));
+            View contents=GlassMenuCompose.create(activity,heading,icons,labels,foreground,muted,maxHeight,
+                    index->{if(index>=0&&index<items.size())closeAnimated(items.get(index).action);});
+            panel.addView(contents,new FrameLayout.LayoutParams(-1,-2));
+            int cap=activity.getResources().getConfiguration().fontScale>=1.3f?host.getWidth()-d(24):d(256);
+            int width=Math.max(1,Math.min(Math.min(desiredWidth,cap),host.getWidth()-d(24)));
             FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT);
             panel.setAlpha(0f);addView(panel,size);requestFocus();
             panel.post(()->placeAndReveal());

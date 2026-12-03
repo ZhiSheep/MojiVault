@@ -1,11 +1,11 @@
 package app.moji.vault;
 
-import android.app.Activity;
 import android.view.MotionEvent;
 import android.view.View;
+import androidx.activity.ComponentActivity;
 
 /** Keep Android back behavior while allowing an inward edge swipe on every app page. */
-abstract class MojiActivity extends Activity {
+abstract class MojiActivity extends ComponentActivity {
     private boolean tracking,consumed,fromRight,canCommit;
     private float startX,startY;
     private View movingContent;

@@ -1,34 +1,27 @@
 package app.moji.vault;
 
-import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.ColorStateList;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.Typeface;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.CalendarContract;
-import android.text.InputFilter;
-import android.text.InputType;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.Switch;
-import android.widget.TextView;
 import android.widget.Toast;
+import androidx.activity.ComponentDialog;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -50,49 +43,63 @@ public final class TimeActivity extends MojiActivity {
     private static final int LIST=0, DETAIL=1, EDIT=2;
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日");
     private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private final ExecutorService photoIO=Executors.newFixedThreadPool(2);
+    private static final ExecutorService SAVE_IO=Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ConcurrentHashMap<String,PendingSave> SAVES=new java.util.concurrent.ConcurrentHashMap<>();
+    private static final class PendingSave {volatile boolean done;volatile long id;volatile String error="保存失败";}
     private final Handler clock=new Handler(Looper.getMainLooper());
-    private final List<LiveCard> liveCards=new ArrayList<>();
-    private final List<RollingCount> changedCounts=new ArrayList<>();
-    private final Rect visibleRect=new Rect();
-    private boolean resumed,visibleSyncQueued;
-    private ValueAnimator countMotion;
+    private TimeComposeList composeList;
+    private boolean resumed,visibleSyncQueued,stateSaved;
+    private Runnable savePoll;
     private final Runnable tick=this::updateClock;
     private final Runnable syncVisible=this::refreshVisible;
     private void refreshVisible(){
         visibleSyncQueued=false;if(!resumed||page!=LIST)return;
-        Instant now=Instant.now();for(LiveCard card:liveCards)if(card.visible())card.update(now,false,null);
+        if(composeList!=null)composeList.update(Instant.now());
     }
     private void updateClock(){
-        Instant now=Instant.now();boolean reload=false;changedCounts.clear();
+        Instant now=Instant.now();boolean reload=false;
         if(page==LIST){
             if(nextTransition!=null&&!now.isBefore(nextTransition)){nextTransition=null;reload=true;}
-            for(LiveCard card:liveCards)if(card.visible())card.update(now,true,changedCounts);
+            if(composeList!=null)composeList.update(now);
             if(reload)loadList();
-        }else if(page==DETAIL&&detailCount!=null&&detailOccurrence!=null){
-            if(detailCount.setValue(distance(detailOccurrence,now,detailIsPast),true))changedCounts.add(detailCount);
-            if(!detailIsPast&&DateMath.completed(detailOccurrence.date,detailOccurrence.row.timeMinute,now,ZoneId.systemDefault()))loadDetail(detailOccurrence.row.id,null);
+        }else if(page==DETAIL&&composeDetail!=null&&detailOccurrence!=null){
+            DateRecords.Row current=detailOccurrence.row;
+            String status=current.kind==DateRecords.ANNIVERSARY?"纪念日":detailIsPast?"已到期":DateMath.cycleLabel(current.cycle);
+            String intro=current.kind==DateRecords.ANNIVERSARY?(AnniversaryMath.since(current.anchor,current.timeMinute,now,ZoneId.systemDefault()).started?"已经走过":"距离开始"):
+                    detailIsPast?"这个时刻已经过去":"距离这个时刻";
+            if(current.kind==DateRecords.ANNIVERSARY){
+                AnniversaryMath.Span span=AnniversaryMath.since(current.anchor,current.timeMinute,now,ZoneId.systemDefault());
+                intro=span.started?"已经走过":"距离开始";
+            }else if(!detailIsPast&&DateMath.completed(detailOccurrence.date,current.timeMinute,now,ZoneId.systemDefault())){
+                DateRecords.Row row=detailOccurrence.row;LocalDate due=DateMath.upcoming(row.anchor,row.cycle,row.timeMinute,now,ZoneId.systemDefault());
+                detailOccurrence=new Occurrence(row,due);detailIsPast=DateMath.completed(due,row.timeMinute,now,ZoneId.systemDefault());
+                status=detailIsPast?"已到期":DateMath.cycleLabel(row.cycle);
+                intro=detailIsPast?"这个时刻已经过去":"距离这个时刻";
+            }
+            composeDetail.update(status,intro,distance(detailOccurrence,now,detailIsPast),format(detailOccurrence.date,current.timeMinute),
+                    current.kind!=DateRecords.ANNIVERSARY&&current.createdAt==0&&!detailIsPast);
         }
-        animateCounts();scheduleClock();
+        scheduleClock();
     }
     private int page=LIST,historyLimit=40;
     private volatile int generation;
-    private boolean history,busy,animateList=true;
+    private boolean history,busy,animateList=true,randomLoading;
+    private volatile int photoSerial;
     private long editingId;
-    private String editingRevision="";
+    private String editingRevision="",creationToken="";
     private LocalDate editingDate,originalDate;
-    private int editingCycle,originalCycle,originalTime;
+    private int editingCycle,originalCycle,originalTime,editingKind,originalKind;
     private String originalName="",originalNote="";
     private String editingIcon="clock",originalIcon="clock",editingImage="",originalImage="";
-    private EditText nameField,noteField,hourField,minuteField;
-    private Switch exactTime;
-    private HorizontalScrollView visualScroll;
-    private TextView dateField;
-    private RollingCount detailCount;
+    private TimeEditorCompose composeEditor;
+    private TimeDetailCompose composeDetail;
     private Instant nextTransition;
-    private LinearLayout body,bar,cycleGroup,timeInputs,visualGroup;
+    private LinearLayout body;
     private FrameLayout screenRoot;private View scrollLayer;
     private DateRecords.Row detail;
     private Occurrence detailOccurrence;
+    private Dialog detailSheet;
     private boolean detailIsPast;
 
     private static final class Occurrence {
@@ -104,122 +111,73 @@ public final class TimeActivity extends MojiActivity {
         final List<Occurrence> upcoming=new ArrayList<>(),past=new ArrayList<>();
         boolean more;
     }
-    private final class LiveCard {
-        final Occurrence occurrence;final boolean past;final RollingCount value,seconds;final TextView unit;
-        LiveCard(Occurrence occurrence,boolean past,RollingCount value,TextView unit,RollingCount seconds){this.occurrence=occurrence;this.past=past;this.value=value;this.unit=unit;this.seconds=seconds;}
-        boolean visible(){return value.isShown()&&value.getGlobalVisibleRect(visibleRect);}
-        void update(Instant now,boolean animate,List<RollingCount> changed){
-            CardParts parts=cardParts(occurrence,now,past);
-            if(value.setValue(parts.value,animate)&&changed!=null)changed.add(value);
-            if(!parts.unit.contentEquals(unit.getText()))unit.setText(parts.unit);
-            seconds.setVisibility(parts.seconds.isEmpty()?View.GONE:View.VISIBLE);
-            if(seconds.setValue(parts.seconds,animate)&&changed!=null)changed.add(seconds);
-        }
-    }
-    /** Only changed digits roll; all visible counts share one brief animation. */
-    private final class RollingCount extends View {
-        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final boolean centered;
-        final Paint.FontMetrics metrics=new Paint.FontMetrics();
-        String value="",previous="";float phase=1f;
-        RollingCount(int sp,boolean centered){this(sp,centered,Ui.fg(TimeActivity.this));}
-        RollingCount(int sp,boolean centered,int color){
-            super(TimeActivity.this);this.centered=centered;paint.setColor(color);
-            paint.setTextSize(sp*getResources().getDisplayMetrics().scaledDensity);paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));
-            paint.setFontFeatureSettings("tnum");setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        }
-        boolean setValue(String next,boolean animate){
-            if(next.equals(value))return false;previous=value;value=next;setContentDescription(next);
-            if(Math.abs(paint.measureText(previous)-paint.measureText(value))>.5f)requestLayout();
-            boolean roll=animate&&ValueAnimator.areAnimatorsEnabled()&&previous.length()==value.length()&&isShown()&&getGlobalVisibleRect(visibleRect);
-            phase=roll?0f:1f;invalidate();return roll;
-        }
-        void setPhase(float value){phase=value;invalidate();}
-        @Override protected void onMeasure(int width,int height){
-            paint.getFontMetrics(metrics);int w=(int)Math.ceil(paint.measureText(value))+d(2),h=(int)Math.ceil(metrics.descent-metrics.ascent)+d(4);
-            setMeasuredDimension(resolveSize(w,width),resolveSize(h,height));
-        }
-        @Override protected void onDraw(Canvas canvas){
-            paint.getFontMetrics(metrics);float textWidth=paint.measureText(value);
-            float x=centered?(getWidth()-textWidth)/2f:getWidth()-textWidth;
-            float baseline=(getHeight()-metrics.ascent-metrics.descent)/2f,shift=(metrics.descent-metrics.ascent)*.42f;
-            canvas.save();canvas.clipRect(0,0,getWidth(),getHeight());
-            for(int i=0;i<value.length();i++){
-                boolean changed=phase<1f&&previous.length()==value.length()&&previous.charAt(i)!=value.charAt(i)&&Character.isDigit(value.charAt(i));
-                if(changed){
-                    paint.setAlpha(Math.round(255*(1f-phase)));canvas.drawText(previous,i,i+1,x,baseline+phase*shift,paint);
-                    paint.setAlpha(Math.round(255*phase));canvas.drawText(value,i,i+1,x,baseline-(1f-phase)*shift,paint);
-                }else{paint.setAlpha(255);canvas.drawText(value,i,i+1,x,baseline,paint);}
-                x+=paint.measureText(value,i,i+1);
-            }
-            paint.setAlpha(255);canvas.restore();
-        }
-    }
-    private void animateCounts(){
-        if(changedCounts.isEmpty())return;
-        if(countMotion!=null)countMotion.cancel();
-        List<RollingCount> visible=new ArrayList<>(changedCounts);countMotion=ValueAnimator.ofFloat(0f,1f);countMotion.setDuration(220);countMotion.setInterpolator(Motion.EASE_OUT);
-        countMotion.addUpdateListener(a->{float phase=(float)a.getAnimatedValue();for(RollingCount count:visible)count.setPhase(phase);});countMotion.start();
-    }
-
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state!=null)history=state.getBoolean("history");
         if(state!=null&&state.getInt("page")==EDIT){
             LocalDate day=parseDate(state.getString("date"),LocalDate.now().plusDays(30));
-            showEdit(state.getLong("id"),state.getString("revision",""),day,state.getInt("time",-1),state.getInt("cycle"),state.getString("name",""),state.getString("note",""),state.getString("icon","clock"),state.getString("image",""));
-            if(exactTime!=null){exactTime.setChecked(state.getBoolean("exact",false));hourField.setText(state.getString("hour","09"));minuteField.setText(state.getString("minute","00"));}
+            creationToken=state.getString("creationToken","");
+            showEdit(state.getLong("id"),state.getString("revision",""),day,state.getInt("time",-1),state.getInt("cycle"),state.getString("name",""),state.getString("note",""),state.getString("icon","clock"),state.getString("image",""),state.getInt("kind",DateRecords.COUNTDOWN));
+            if(composeEditor!=null)composeEditor.restoreTime(state.getBoolean("exact",false),state.getString("hour","09"),state.getString("minute","00"));
             originalName=state.getString("originalName",originalName);originalNote=state.getString("originalNote",originalNote);
             originalIcon=state.getString("originalIcon",originalIcon);originalImage=state.getString("originalImage",originalImage);
             originalDate=parseDate(state.getString("originalDate"),originalDate);originalTime=state.getInt("originalTime",originalTime);originalCycle=state.getInt("originalCycle",originalCycle);
+            originalKind=state.getInt("originalKind",originalKind);
         }else if(state!=null&&state.getInt("page")==DETAIL&&state.getLong("id")!=0){
             String occurrence=state.getString("occurrence");loadDetail(state.getLong("id"),occurrence==null?null:parseDate(occurrence,null));
         }else if("add".equals(getIntent().getStringExtra("startAction")))add();else showList();
     }
     private static LocalDate parseDate(String value,LocalDate fallback){try{return LocalDate.parse(value);}catch(Exception ignored){return fallback;}}
     @Override protected void onSaveInstanceState(Bundle out){
-        super.onSaveInstanceState(out);out.putInt("page",page);out.putBoolean("history",history);
-        if(page==EDIT&&nameField!=null){
+        stateSaved=true;super.onSaveInstanceState(out);out.putInt("page",page);out.putBoolean("history",history);
+        if(page==EDIT&&composeEditor!=null){
             out.putLong("id",editingId);out.putString("revision",editingRevision);out.putString("date",editingDate.toString());
-            out.putInt("time",readTime());out.putBoolean("exact",exactTime.isChecked());out.putString("hour",hourField.getText().toString());out.putString("minute",minuteField.getText().toString());
-            out.putInt("cycle",editingCycle);out.putString("name",nameField.getText().toString());out.putString("note",noteField.getText().toString());
+            out.putString("creationToken",creationToken);
+            out.putInt("time",readTime());out.putBoolean("exact",composeEditor.getExact());out.putString("hour",composeEditor.getHour());out.putString("minute",composeEditor.getMinuteText());
+            out.putInt("cycle",editingCycle);out.putString("name",composeEditor.getName());out.putString("note",composeEditor.getNote());
+            out.putInt("kind",editingKind);out.putInt("originalKind",originalKind);
             out.putString("icon",editingIcon);out.putString("image",editingImage);out.putString("originalIcon",originalIcon);out.putString("originalImage",originalImage);
             out.putString("originalName",originalName);out.putString("originalNote",originalNote);out.putString("originalDate",originalDate.toString());out.putInt("originalTime",originalTime);out.putInt("originalCycle",originalCycle);
         }else if(page==DETAIL&&detail!=null){out.putLong("id",detail.id);if(detailIsPast&&detailOccurrence!=null)out.putString("occurrence",detailOccurrence.date.toString());}
     }
-    @Override protected void onResume(){super.onResume();resumed=true;if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null)loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);scheduleClock();}
-    @Override protected void onPause(){resumed=false;GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;if(countMotion!=null)countMotion.cancel();for(RollingCount count:changedCounts)count.setPhase(1f);changedCounts.clear();super.onPause();}
-    @Override protected void onDestroy(){generation++;clock.removeCallbacks(tick);io.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();resumed=true;stateSaved=false;if(savePoll!=null){clock.removeCallbacks(savePoll);clock.post(savePoll);}if(page==EDIT&&composeEditor!=null&&!busy)paintVisuals();if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null){
+        if(detailSheet!=null&&detailSheet.isShowing())updateClock();else loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}scheduleClock();}
+    @Override protected void onPause(){resumed=false;GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;super.onPause();}
+    @Override protected void onDestroy(){generation++;photoSerial++;clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(detailSheet!=null){android.app.Dialog old=detailSheet;detailSheet=null;old.dismiss();}
+        if(page==EDIT&&!isChangingConfigurations()&&!busy&&(editingId==0||!editingImage.equals(originalImage)))TimeVisuals.releaseAsync(getApplicationContext(),editingImage);
+        io.shutdownNow();photoIO.shutdownNow();super.onDestroy();}
     private void scheduleClock(){
         clock.removeCallbacks(tick);if(!resumed||page==EDIT)return;
         boolean showSeconds=page==DETAIL&&detailOccurrence!=null&&!detailIsPast&&detailOccurrence.row.timeMinute>=0;
-        if(page==LIST&&!history)for(LiveCard card:liveCards)if(!card.past&&card.occurrence.row.timeMinute>=0){showSeconds=true;break;}
+        if(page==LIST&&!history&&composeList!=null)showSeconds=composeList.hasSeconds();
         long now=System.currentTimeMillis();
         Instant boundary=page==LIST?nextTransition:page==DETAIL&&!detailIsPast&&detailOccurrence!=null?
                 DateMath.boundary(detailOccurrence.date,detailOccurrence.row.timeMinute,ZoneId.systemDefault()):null;
+        if(page==DETAIL&&detailOccurrence!=null&&detailOccurrence.row.kind==DateRecords.ANNIVERSARY){
+            DateRecords.Row row=detailOccurrence.row;ZoneId zone=ZoneId.systemDefault();Instant nowInstant=Instant.ofEpochMilli(now);
+            boolean started=AnniversaryMath.since(row.anchor,row.timeMinute,nowInstant,zone).started;
+            boundary=started?null:row.timeMinute<0?row.anchor.atStartOfDay(zone).toInstant():DateMath.at(row.anchor,row.timeMinute,zone);
+        }
         clock.postDelayed(tick,CountdownCadence.delay(now,showSeconds,boundary==null?Long.MAX_VALUE:boundary.toEpochMilli()));
     }
     private int d(int value){return Ui.dp(this,value);}
-    private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w<0?w:d(w),h<0?h:d(h));}
-    private LinearLayout.LayoutParams weight(){return new LinearLayout.LayoutParams(0,-2,1);}
-    private TextView small(String value,int size){TextView v=Ui.label(this,value,size,false);v.setTextColor(Ui.mutedColor(this));return v;}
-    private ToolIcon icon(String name,int color,int size){return new ToolIcon(this,name,color,size);}
     private void begin(int next,String title,Runnable back){
         if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;
-        generation++;page=next;nextTransition=null;liveCards.clear();detailCount=null;nameField=null;noteField=null;dateField=null;cycleGroup=null;visualGroup=null;visualScroll=null;exactTime=null;hourField=null;minuteField=null;
+        generation++;page=next;nextTransition=null;composeList=null;composeEditor=null;composeDetail=null;
         screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
-        bar=Ui.row(this);Ui.pad(bar,18,4,18,4);bar.setMinimumHeight(d(60));
-        TextView label=Ui.label(this,title,21,true);label.setAccessibilityHeading(true);bar.addView(label,weight());root.addView(bar);
+        root.addView(TimeChromeCompose.header(this,title,next==LIST,displayMode(),choice->{
+            if(displayMode()!=choice){getSharedPreferences("time-display",0).edit().putInt("mode",choice).apply();animateList=true;loadList();}
+        }));
         body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);Ui.pad(body,18,14,18,next==LIST?104:32);Ui.window(this,screenRoot);
+        if(next==EDIT)Motion.enter(root);
         if(next==LIST)scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(resumed&&!visibleSyncQueued){visibleSyncQueued=true;v.postDelayed(syncVisible,80);}});
         scheduleClock();
     }
-    private void toolbar(String name,String description,Runnable action){
-        LinearLayout button=HeaderChip.create(this,name,"",false,description);button.setOnClickListener(v->action.run());
-        bar.addView(button,new LinearLayout.LayoutParams(-2,d(48)));
-    }
-    private void showList(){detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
-    private void add(){showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life","");}
+    private void showList(){if(detailSheet!=null){Dialog old=detailSheet;detailSheet=null;old.dismiss();}detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);
+        FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
+    private int displayMode(){int mode=getSharedPreferences("time-display",0).getInt("mode",0);return mode>=0&&mode<=2?mode:0;}
+    private void add(){creationToken=java.util.UUID.randomUUID().toString();showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life",TimeRandomPhoto.offline(Long.toString(System.nanoTime())),DateRecords.COUNTDOWN);randomPhoto(true);}
 
     private static ListData prepare(List<DateRecords.Row> rows,Instant now,ZoneId zone,int limit){
         ListData result=new ListData();
@@ -227,12 +185,13 @@ public final class TimeActivity extends MojiActivity {
             int order=b.order(zone).compareTo(a.order(zone));return order!=0?order:Long.compare(b.row.id,a.row.id);
         });
         for(DateRecords.Row row:rows){
+            if(row.kind==DateRecords.ANNIVERSARY){result.upcoming.add(new Occurrence(row,row.anchor));continue;}
             LocalDate due=DateMath.upcoming(row.anchor,row.cycle,row.timeMinute,now,zone);
             if(!DateMath.completed(due,row.timeMinute,now,zone))result.upcoming.add(new Occurrence(row,due));
             LocalDate previous=DateMath.latestCompleted(row.anchor,row.cycle,row.timeMinute,now,zone);
             if(previous!=null)past.add(new Occurrence(row,previous));
         }
-        result.upcoming.sort(Comparator.comparing((Occurrence x)->x.order(zone)).thenComparingLong(x->x.row.id));
+        result.upcoming.sort(Comparator.comparing((Occurrence x)->x.row.kind==DateRecords.ANNIVERSARY&&x.order(zone).isBefore(now)?now:x.order(zone)).thenComparingLong(x->x.row.id));
         while(!past.isEmpty()&&result.past.size()<limit){
             Occurrence occurrence=past.remove();result.past.add(occurrence);
             if(occurrence.row.cycle!=DateMath.ONCE){
@@ -246,59 +205,38 @@ public final class TimeActivity extends MojiActivity {
         if(io.isShutdown())return;int ticket=++generation,take=historyLimit;Instant now=Instant.now();ZoneId zone=ZoneId.systemDefault();
         io.execute(()->{if(ticket!=generation)return;try{
             ListData data=prepare(DateRecords.get(this).all(now.atZone(zone).toLocalDate()),now,zone,take);
-            runOnUiThread(()->{if(ticket==generation&&page==LIST&&!isFinishing()&&!isDestroyed())renderList(data,now);});
-        }catch(RuntimeException e){runOnUiThread(()->{if(ticket==generation&&page==LIST){body.removeAllViews();Ui.add(body,Ui.muted(this,"时间记录暂时无法读取"),10);}});}});
+            runOnUiThread(()->{if(ticket==generation&&(page==LIST||page==DETAIL)&&!isFinishing()&&!isDestroyed())renderList(data,now);});
+        }catch(RuntimeException e){runOnUiThread(()->{if(ticket==generation&&(page==LIST||page==DETAIL)){body.removeAllViews();Ui.add(body,TimeChromeCompose.error(this,"时间记录暂时无法读取"),10);}});}});
     }
     private void renderList(ListData data,Instant now){
-        liveCards.clear();body.removeAllViews();nextTransition=null;
+        composeList=null;body.removeAllViews();nextTransition=null;
         for(Occurrence occurrence:data.upcoming){
-            Instant boundary=DateMath.boundary(occurrence.date,occurrence.row.timeMinute,ZoneId.systemDefault());
-            if(nextTransition==null||boundary.isBefore(nextTransition))nextTransition=boundary;
+            DateRecords.Row row=occurrence.row;ZoneId zone=ZoneId.systemDefault();
+            Instant boundary=row.kind==DateRecords.ANNIVERSARY?(row.timeMinute<0?occurrence.date.atStartOfDay(zone).toInstant():DateMath.at(occurrence.date,row.timeMinute,zone)):
+                    DateMath.boundary(occurrence.date,row.timeMinute,zone);
+            if(boundary.isAfter(now)&&(nextTransition==null||boundary.isBefore(nextTransition)))nextTransition=boundary;
         }
-        LinearLayout tabs=Ui.row(this);tabs.setBackground(Ui.shape(this,Ui.raised(this),22));Ui.pad(tabs,4,4,4,4);
-        for(int i=0;i<2;i++){
-            final boolean isHistory=i==1;boolean selected=history==isHistory;
-            String title=isHistory?"历史":"即将到来";TextView tab=Ui.label(this,title,14,true);tab.setGravity(Gravity.CENTER);tab.setSelected(selected);
-            tab.setTextColor(selected?Ui.onAction(this):Ui.mutedColor(this));tab.setContentDescription(title+(selected?"，已选择":""));Ui.interactive(tab,selected?Ui.action(this):Color.TRANSPARENT,17);
-            tab.setOnClickListener(v->{if(history!=isHistory){history=isHistory;historyLimit=40;animateList=true;loadList();}});tabs.addView(tab,new LinearLayout.LayoutParams(0,d(40),1));
-        }
-        Ui.add(body,tabs,4);
         List<Occurrence> chosen=history?data.past:data.upcoming;
-        if(chosen.isEmpty()){
-            LinearLayout empty=Ui.card(this);Ui.pad(empty,19,23,19,23);ToolIcon mark=icon(history?"history":"clock",Ui.fg(this),23);
-            mark.setBackground(Ui.shape(this,Ui.raised(this),17));empty.addView(mark,lp(48,48));
-            Ui.add(empty,Ui.label(this,history?"还没有到期记录":"从一个重要时刻开始",18,true),17);
-            TextView hint=small(history?"单次记录到期后会出现在这里；重复记录会保留每次已到期的时间。":"点击右下角，添加日期或具体时间。",13);hint.setLineSpacing(d(3),1);Ui.add(empty,hint,7);
-            Ui.add(body,empty,14);
-        }else{
-            for(int i=0;i<chosen.size();i++)Ui.add(body,card(chosen.get(i),history,now,i),10);
-            if(history&&data.more)Ui.add(body,Ui.button(this,"查看更多历史",false,()->{historyLimit+=40;animateList=false;loadList();}),14);
-        }
+        ArrayList<TimeListEntry> cards=new ArrayList<>();
+        for(Occurrence occurrence:chosen)cards.add(new TimeListEntry(occurrence.row,occurrence.date,history));
+        composeList=new TimeComposeList(this,history,cards,history&&data.more,
+            value->{if(history!=value){history=value;historyLimit=40;animateList=true;loadList();}},
+            ()->{historyLimit+=40;animateList=false;loadList();},
+            entry->loadDetail(entry.getRow().id,entry.getPast()?entry.getDate():null),now,displayMode());
+        Ui.add(body,composeList.getView(),4);
         animateList=false;scheduleClock();
     }
-    private View card(Occurrence occurrence,boolean past,Instant now,int index){
-        DateRecords.Row row=occurrence.row;LinearLayout card=Ui.row(this);Ui.pad(card,12,11,15,11);card.setMinimumHeight(d(78));
-        card.setBackground(Glass.control(this,Ui.surface(this),23));card.setFocusable(true);card.setOnClickListener(v->loadDetail(row.id,past?occurrence.date:null));
-        card.addView(TimeVisuals.badge(this,row.icon,row.imageUri,48),lp(48,48));card.addView(new View(this),lp(12,1));
-        LinearLayout info=Ui.column(this);TextView title=Ui.label(this,row.name,16,true);title.setMaxLines(1);title.setEllipsize(TextUtils.TruncateAt.END);info.addView(title);
-        String date=occurrence.date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"))+(row.timeMinute<0?"":String.format(Locale.ROOT,"  %02d:%02d",row.timeMinute/60,row.timeMinute%60))
-                +(row.cycle==DateMath.ONCE?"":" · "+DateMath.cycleLabel(row.cycle));
-        TextView when=small(date,12);when.setMaxLines(1);when.setEllipsize(TextUtils.TruncateAt.END);Ui.add(info,when,5);card.addView(info,weight());card.addView(new View(this),lp(8,1));
-        LinearLayout numbers=Ui.column(this);numbers.setGravity(Gravity.RIGHT);LinearLayout amount=Ui.row(this);amount.setGravity(Gravity.RIGHT|Gravity.BOTTOM);
-        RollingCount remaining=new RollingCount(25,false);amount.addView(remaining);TextView unit=small("",11);Ui.pad(unit,3,0,0,2);amount.addView(unit);numbers.addView(amount);
-        RollingCount seconds=new RollingCount(11,false,Ui.mutedColor(this));LinearLayout.LayoutParams secondary=new LinearLayout.LayoutParams(-1,-2);secondary.topMargin=d(2);numbers.addView(seconds,secondary);card.addView(numbers);
-        LiveCard live=new LiveCard(occurrence,past,remaining,unit,seconds);live.update(now,false,null);liveCards.add(live);
-        if(animateList&&ValueAnimator.areAnimatorsEnabled()){
-            card.setAlpha(0f);card.setTranslationY(d(7));card.animate().alpha(1f).translationY(0).setStartDelay(Math.min(index,5)*35L).setDuration(210).setInterpolator(Motion.EASE_OUT).start();
-        }
-        return card;
-    }
-    private static final class CardParts {
+    static final class CardParts {
         final String value,unit,seconds;
         CardParts(String value,String unit,String seconds){this.value=value;this.unit=unit;this.seconds=seconds;}
     }
-    private static CardParts cardParts(Occurrence occurrence,Instant now,boolean past){
-        DateRecords.Row row=occurrence.row;ZoneId zone=ZoneId.systemDefault();LocalDate today=now.atZone(zone).toLocalDate();
+    static CardParts cardParts(DateRecords.Row row,LocalDate date,boolean past,Instant now){
+        Occurrence occurrence=new Occurrence(row,date);ZoneId zone=ZoneId.systemDefault();LocalDate today=now.atZone(zone).toLocalDate();
+        if(row.kind==DateRecords.ANNIVERSARY){
+            AnniversaryMath.Span elapsed=AnniversaryMath.since(row.anchor,row.timeMinute,now,zone);
+            if(elapsed.started){String clock=row.timeMinute<0?"":twoDigits(elapsed.hours)+":"+twoDigits(elapsed.minutes)+":"+twoDigits(elapsed.seconds);
+                return elapsed.days==0?new CardParts("今天","",clock):new CardParts(Long.toString(elapsed.days),"天 · 已过",clock);}
+        }
         if(row.timeMinute<0){long days=ChronoUnit.DAYS.between(today,occurrence.date);
             return days==0?new CardParts("今天","",""):new CardParts(Long.toString(Math.abs(days)),days<0?"天前":"天","");}
         long seconds=Math.abs(Duration.between(now,DateMath.at(occurrence.date,row.timeMinute,zone)).getSeconds());
@@ -312,6 +250,14 @@ public final class TimeActivity extends MojiActivity {
     private static String format(LocalDate date,int minute){return DATE.format(date)+(minute<0?" · 全天":String.format(Locale.ROOT,"  %02d:%02d",minute/60,minute%60));}
     private static String distance(Occurrence occurrence,Instant now,boolean past){
         DateRecords.Row row=occurrence.row;ZoneId zone=ZoneId.systemDefault();LocalDate today=now.atZone(zone).toLocalDate();
+        if(row.kind==DateRecords.ANNIVERSARY){
+            AnniversaryMath.Span span=AnniversaryMath.since(row.anchor,row.timeMinute,now,zone);
+            if(span.started){
+                if(row.timeMinute<0)return span.days+" 天";
+                String clock=twoDigits(span.hours)+":"+twoDigits(span.minutes)+":"+twoDigits(span.seconds);
+                return span.days>0?span.days+" 天 "+clock:clock;
+            }
+        }
         if(row.timeMinute<0){
             long days=ChronoUnit.DAYS.between(today,occurrence.date);
             return days==0?"今天":days>0?days+" 天后":(-days)+" 天前";
@@ -328,26 +274,77 @@ public final class TimeActivity extends MojiActivity {
         });}catch(RuntimeException e){runOnUiThread(()->{if(ticket==generation)Toast.makeText(this,"无法读取记录",Toast.LENGTH_SHORT).show();});}});
     }
     private void showDetail(DateRecords.Row row,LocalDate historicDate){
-        detail=row;Instant now=Instant.now();LocalDate due=historicDate!=null?historicDate:DateMath.upcoming(row.anchor,row.cycle,row.timeMinute,now,ZoneId.systemDefault());
-        detailOccurrence=new Occurrence(row,due);detailIsPast=DateMath.completed(due,row.timeMinute,now,ZoneId.systemDefault());begin(DETAIL,"时间详情",this::showList);
-        toolbar("ellipsis","编辑或删除",()->new GlassMenu(this,bar.getChildAt(bar.getChildCount()-1),body)
-                .item("pen-tool","编辑记录",()->edit(row)).item("trash-2","删除记录",()->confirmDelete(row)).show());
-        TextView name=Ui.label(this,row.name,27,true);name.setAccessibilityHeading(true);Ui.add(body,name,11);
-        Ui.add(body,small(detailIsPast?"已到期":"按"+DateMath.cycleLabel(row.cycle)+"记录",14),7);
-        LinearLayout card=Ui.card(this);Ui.pad(card,20,26,20,25);card.setGravity(Gravity.CENTER);
-        TextView intro=small(detailIsPast?"这个时刻已经过去":"距离这个时刻",14);intro.setGravity(Gravity.CENTER);Ui.add(card,intro,0);
-        detailCount=new RollingCount(row.timeMinute>=0?30:44,true);detailCount.setValue(distance(detailOccurrence,now,detailIsPast),false);Ui.add(card,detailCount,12);
-        TextView date=small(format(due,row.timeMinute),14);date.setGravity(Gravity.CENTER);Ui.add(card,date,8);Ui.add(body,card,23);
-        LinearLayout facts=Ui.card(this);fact(facts,"设定时间",format(row.anchor,row.timeMinute));fact(facts,"重复方式",DateMath.cycleLabel(row.cycle));
-        if(!row.note.isEmpty())fact(facts,"备注",row.note);Ui.add(body,facts,15);
-        if(row.cycle!=DateMath.ONCE){TextView hint=small("重复时间根据最初设定推算，历史展示已到期的每一次。",12);hint.setLineSpacing(d(3),1);Ui.add(body,hint,10);}
-        Ui.add(body,Ui.button(this,"加入系统日历",true,()->calendar(row,due)),20);
-        TextView help=small("请在系统日历中设置提醒并保存。修改墨记记录后，日历事件不会自动更新。",12);help.setLineSpacing(d(3),1);Ui.add(body,help,10);
+        // The list remains underneath the dialog, including when arriving from the editor or a restored state.
+        if(page!=LIST||screenRoot==null)showList();
+        if(detailSheet!=null){Dialog old=detailSheet;detailSheet=null;old.dismiss();}
+        composeDetail=null;detail=row;Instant now=Instant.now();boolean anniversary=row.kind==DateRecords.ANNIVERSARY;
+        LocalDate due=anniversary?row.anchor:historicDate!=null?historicDate:DateMath.upcoming(row.anchor,row.cycle,row.timeMinute,now,ZoneId.systemDefault());
+        detailOccurrence=new Occurrence(row,due);detailIsPast=!anniversary&&DateMath.completed(due,row.timeMinute,now,ZoneId.systemDefault());page=DETAIL;
+        // Compose's window recomposer resolves owners from the dialog decor, not just
+        // its child ComposeViews. ComponentDialog installs lifecycle and saved state
+        // owners before attaching the content and tears them down on dismissal.
+        Dialog sheet=new ComponentDialog(this);detailSheet=sheet;sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel=Ui.column(this);Ui.pad(panel,18,4,18,12);panel.setBackground(Glass.surface(this,Ui.surface(this),29));panel.setClipToOutline(true);
+        panel.setOnApplyWindowInsetsListener((v,in)->{Insets safe=in.getInsets(WindowInsets.Type.navigationBars()|WindowInsets.Type.displayCutout());
+            v.setPadding(d(18)+safe.left,d(4),d(18)+safe.right,d(12)+safe.bottom);return in;});
+        panel.addView(TimeChromeCompose.detailHeader(this,()->closeDetailSheet(sheet,panel),
+                amount->panel.setTranslationY(Math.max(0f,amount)),()->settleSheet(panel)),
+                new LinearLayout.LayoutParams(-1,-2));
+        String intro=anniversary?(AnniversaryMath.since(row.anchor,row.timeMinute,now,ZoneId.systemDefault()).started?"已经走过":"距离开始"):
+                detailIsPast?"这个时刻已经过去":"距离这个时刻";
+        TimeRandomPhoto.Credit attribution=TimeRandomPhoto.credit(this,row.imageUri,photoSeed(row.id,row.icon));
+        composeDetail=new TimeDetailCompose(this,row.name,
+                anniversary?"纪念日":detailIsPast?"已到期":DateMath.cycleLabel(row.cycle),intro,
+                distance(detailOccurrence,now,detailIsPast),format(due,row.timeMinute),format(row.anchor,row.timeMinute),
+                anniversary?"":DateMath.cycleLabel(row.cycle),row.note,
+                !anniversary&&row.createdAt==0&&!detailIsPast,attribution==null?"":attribution.label,
+                ()->{if(busy)return;DateRecords.Row current=detail;if(current!=null){edit(current);closeDetailSheet(sheet,panel);}},
+                ()->{DateRecords.Row current=detail;if(current!=null)calendar(current,detailOccurrence!=null?detailOccurrence.date:due);},
+                ()->{if(busy)return;DateRecords.Row current=detail;if(current!=null)confirmDelete(current);},
+                ()->{DateRecords.Row current=detail;Occurrence occurrence=detailOccurrence;TimeDetailCompose target=composeDetail;
+                    if(current!=null&&occurrence!=null&&target!=null)startProgress(current,occurrence.date,sheet,target);},
+                ()->{if(attribution!=null)WebOpener.open(this,attribution.url);});
+        panel.addView(composeDetail.getView(),new LinearLayout.LayoutParams(-1,0,1));
+        sheet.setContentView(panel);sheet.setOnDismissListener(ignored->{
+            if(detailSheet!=sheet)return;detailSheet=null;composeDetail=null;
+            if(page==DETAIL&&!isFinishing()&&!isDestroyed()){page=LIST;detail=null;detailOccurrence=null;loadList();scheduleClock();}
+        });
+        sheet.setOnKeyListener((dialog,key,event)->{if(key==android.view.KeyEvent.KEYCODE_BACK){if(event.getAction()==android.view.KeyEvent.ACTION_UP)closeDetailSheet(sheet,panel);return true;}return false;});
+        Window w=sheet.getWindow();if(w==null){detailSheet=null;page=LIST;return;}
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setBackgroundDrawable(Ui.shape(this,Color.TRANSPARENT,29));w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        w.setDimAmount(.44f);w.setDecorFitsSystemWindows(false);w.setNavigationBarColor(Color.TRANSPARENT);w.setNavigationBarContrastEnforced(false);
+        if(android.os.Build.VERSION.SDK_INT>=31&&getWindowManager().isCrossWindowBlurEnabled())w.setBackgroundBlurRadius(d(16));
+        android.graphics.Rect bounds=getWindowManager().getCurrentWindowMetrics().getBounds();boolean landscape=bounds.width()>bounds.height();
+        w.setLayout(Math.min(bounds.width(),d(680)),Math.min(d(710),Math.round(bounds.height()*(landscape?.88f:.73f))));sheet.show();
+        WindowInsetsController bars=w.getDecorView().getWindowInsetsController();int light=WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        if(bars!=null)bars.setSystemBarsAppearance(Color.luminance(Ui.surface(this))>.5f?light:0,light);
+        panel.requestApplyInsets();if(Motion.enabled()){panel.setAlpha(0f);panel.setTranslationY(d(32));panel.animate().alpha(1f).translationY(0f).setDuration(220).setInterpolator(Motion.EASE_OUT).start();}
+        scheduleClock();
     }
-    private void fact(LinearLayout card,String label,String value){
-        if(card.getChildCount()>0){View line=new View(this);line.setBackgroundColor(Ui.line(this));Ui.add(card,line,11);line.setLayoutParams(new LinearLayout.LayoutParams(-1,1));}
-        LinearLayout row=Ui.row(this);Ui.pad(row,0,11,0,0);TextView name=small(label,14);row.addView(name,lp(72,-2));
-        TextView text=Ui.label(this,value,14,false);text.setGravity(Gravity.RIGHT);row.addView(text,weight());card.addView(row);
+    private void settleSheet(View panel){panel.animate().cancel();if(!Motion.enabled()){panel.setTranslationY(0);return;}
+        panel.animate().translationY(0).setDuration(170).setInterpolator(Motion.EASE_OUT).start();}
+    private void closeDetailSheet(Dialog sheet,View panel){
+        if(!sheet.isShowing())return;panel.animate().cancel();
+        if(!Motion.enabled()){sheet.dismiss();return;}
+        panel.animate().translationY(Math.max(d(36),panel.getHeight())).alpha(.9f).setDuration(180).setInterpolator(Motion.EASE_OUT).withEndAction(()->{if(sheet.isShowing())sheet.dismiss();}).start();
+    }
+    private void startProgress(DateRecords.Row row,LocalDate occurrence,Dialog owner,TimeDetailCompose target){
+        if(busy)return;busy=true;target.startLoading();
+        io.execute(()->{
+            boolean changed=false;DateRecords.Row fresh=null;
+            try{DateRecords records=DateRecords.get(this);changed=records.setProgressStart(row.id,row.revision,occurrence);if(changed)fresh=records.find(row.id);}
+            catch(RuntimeException ignored){}
+            boolean ok=changed;DateRecords.Row saved=fresh;
+            runOnUiThread(()->{
+                busy=false;if(isFinishing()||isDestroyed())return;
+                boolean same=detailSheet==owner&&composeDetail==target&&page==DETAIL&&detail!=null&&detail.id==row.id;
+                if(ok&&saved!=null){
+                    if(same){detail=saved;detailOccurrence=new Occurrence(saved,occurrence);target.startSucceeded();}
+                    if(page==LIST||page==DETAIL)loadList();
+                }else if(same){target.startFailed();Toast.makeText(this,"记录已变更或目标已到期，请重新打开",Toast.LENGTH_LONG).show();loadDetail(row.id,null);}
+                else Toast.makeText(this,"未能设置进度起点",Toast.LENGTH_SHORT).show();
+            });
+        });
     }
     private void calendar(DateRecords.Row row,LocalDate due){
         boolean allDay=row.timeMinute<0;long start=allDay?due.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli():DateMath.at(due,row.timeMinute,ZoneId.systemDefault()).toEpochMilli();
@@ -356,90 +353,79 @@ public final class TimeActivity extends MojiActivity {
         i.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,start);i.putExtra(CalendarContract.EXTRA_EVENT_END_TIME,start+(allDay?86_400_000L:30*60*1000L));i.putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY,allDay);
         try{startActivity(i);}catch(ActivityNotFoundException missing){Toast.makeText(this,"未找到支持添加事件的日历应用",Toast.LENGTH_LONG).show();}
     }
-    private void edit(DateRecords.Row row){showEdit(row.id,row.revision,row.anchor,row.timeMinute,row.cycle,row.name,row.note,row.icon,row.imageUri);}
-    private void showEdit(long id,String revision,LocalDate date,int minute,int cycle,String name,String note,String icon,String image){
-        editingId=id;editingRevision=revision;editingDate=date;editingCycle=cycle;originalDate=date;originalTime=minute;originalCycle=cycle;originalName=name;originalNote=note;
+    private void edit(DateRecords.Row row){creationToken="";showEdit(row.id,row.revision,row.anchor,row.timeMinute,row.cycle,row.name,row.note,row.icon,row.imageUri,row.kind);}
+    private void showEdit(long id,String revision,LocalDate date,int minute,int cycle,String name,String note,String icon,String image,int kind){
+        photoSerial++;randomLoading=false;
+        if(id==0&&creationToken.isEmpty())creationToken=java.util.UUID.randomUUID().toString();
+        editingId=id;editingRevision=revision;editingDate=date;editingCycle=cycle;editingKind=kind;originalKind=kind;originalDate=date;originalTime=minute;originalCycle=cycle;originalName=name;originalNote=note;
         editingIcon=TimeVisuals.validIcon(icon)?icon:"clock";originalIcon=editingIcon;editingImage=image==null?"":image;originalImage=editingImage;
         begin(EDIT,id==0?"添加时间记录":"编辑时间记录",this::leaveEditor);
-        TextView title=Ui.label(this,"给这个时刻一个名字",25,true);title.setAccessibilityHeading(true);Ui.add(body,title,8);Ui.add(body,small("日期、时间和重复方式都可以自己选择。",14),8);
-        section("名称");nameField=Ui.field(this,"例如：会员到期、旅行出发");nameField.setText(name);nameField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
-        nameField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);Ui.add(body,nameField,8);
-        section("图标与图片 · 可选");visualGroup=Ui.column(this);Ui.add(body,visualGroup,8);paintVisuals();
-        section("目标日期");dateField=Ui.label(this,DATE.format(editingDate),16,true);Ui.pad(dateField,15,14,15,14);Ui.interactive(dateField,Ui.raised(this),14);
-        dateField.setMinimumHeight(d(52));dateField.setOnClickListener(v->pickDate());Ui.add(body,dateField,8);
-        LinearLayout precise=Ui.row(this);TextView preciseLabel=Ui.label(this,"指定具体时间",15,true);precise.addView(preciseLabel,weight());
-        exactTime=new Switch(this);exactTime.setContentDescription("指定具体时间");exactTime.setThumbTintList(ColorStateList.valueOf(Ui.fg(this)));
-        exactTime.setTrackTintList(ColorStateList.valueOf(Ui.mutedColor(this)));precise.addView(exactTime);Ui.add(body,precise,20);
-        TextView timeHint=small("关闭时按全天计算，到次日进入历史。",12);Ui.add(body,timeHint,5);
-        timeInputs=Ui.row(this);TextView at=small("24 小时制",13);timeInputs.addView(at,weight());
-        hourField=timeInput("时",minute>=0?minute/60:9);minuteField=timeInput("分",minute>=0?minute%60:0);
-        timeInputs.addView(hourField,lp(72,48));TextView colon=Ui.label(this," : ",18,true);colon.setGravity(Gravity.CENTER);timeInputs.addView(colon);timeInputs.addView(minuteField,lp(72,48));Ui.add(body,timeInputs,10);
-        exactTime.setOnCheckedChangeListener((button,checked)->timeInputs.setVisibility(checked?View.VISIBLE:View.GONE));exactTime.setChecked(minute>=0);timeInputs.setVisibility(minute>=0?View.VISIBLE:View.GONE);
-        section("重复方式");cycleGroup=Ui.row(this);cycleGroup.setBackground(Ui.shape(this,Ui.raised(this),16));Ui.pad(cycleGroup,4,4,4,4);Ui.add(body,cycleGroup,8);paintCycle();
-        TextView hint=small("重复时间按最初设定推算，已到期的每一次会出现在历史中。",12);hint.setLineSpacing(d(2),1);Ui.add(body,hint,8);
-        section("备注 · 可选");noteField=Ui.field(this,"写下想记住的内容");noteField.setSingleLine(false);noteField.setGravity(Gravity.TOP|Gravity.LEFT);
-        noteField.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);noteField.setMinHeight(d(82));noteField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1000)});noteField.setText(note);Ui.add(body,noteField,8);
-        Ui.add(body,Ui.button(this,"保存时间记录",true,this::save),22);
-    }
-    private EditText timeInput(String hint,int value){
-        EditText field=Ui.field(this,hint);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setGravity(Gravity.CENTER);field.setText(String.format(Locale.ROOT,"%02d",value));
-        field.setContentDescription(hint.equals("时")?"小时，0 到 23":"分钟，0 到 59");field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});return field;
+        composeEditor=new TimeEditorCompose(this,name,note,DATE.format(editingDate),minute,editingKind,editingCycle,
+                editingImage,photoSeed(editingId,editingIcon),
+                value->editingKind=value,value->editingCycle=value,
+                this::pickDate,()->randomPhoto(false),this::chooseImage,this::save);
+        Ui.add(body,composeEditor.getView(),0);
+        String key=saveKey(id,revision,creationToken);PendingSave pending=SAVES.get(key);if(pending!=null)watchSave(key,pending);
     }
     private void paintVisuals(){
-        if(visualGroup==null)return;int scrollX=visualScroll==null?0:visualScroll.getScrollX();visualGroup.removeAllViews();LinearLayout card=Ui.card(this);Ui.pad(card,13,13,13,12);
-        LinearLayout top=Ui.row(this);top.addView(TimeVisuals.badge(this,editingIcon,editingImage,44),lp(44,44));
-        LinearLayout words=Ui.column(this);Ui.pad(words,11,0,6,0);words.addView(Ui.label(this,editingImage.isEmpty()?"选择一个图标":"已选择图片",14,true));
-        Ui.add(words,small(editingImage.isEmpty()?"也可以用自己的照片":"原图保留在你选择的位置",11),3);top.addView(words,weight());
-        TextView imageButton=Ui.label(this,editingImage.isEmpty()?"选图片":"移除",13,true);imageButton.setGravity(Gravity.CENTER);Ui.pad(imageButton,10,0,10,0);imageButton.setMinHeight(d(40));
-        Ui.interactive(imageButton,Ui.raised(this),14);imageButton.setOnClickListener(v->{if(editingImage.isEmpty())chooseImage();else{editingImage="";paintVisuals();}});top.addView(imageButton);card.addView(top);
-        HorizontalScrollView scroll=new HorizontalScrollView(this);visualScroll=scroll;scroll.setHorizontalScrollBarEnabled(false);LinearLayout icons=Ui.row(this);scroll.addView(icons);
-        int tileSize=Math.min(54,Math.max(44,(getResources().getConfiguration().screenWidthDp-92)/6));
-        for(int i=0;i<TimeVisuals.ICONS.length;i++){
-            String choice=TimeVisuals.ICONS[i];boolean selected=editingImage.isEmpty()&&choice.equals(editingIcon);
-            FrameLayout icon=new FrameLayout(this);icon.setContentDescription(TimeVisuals.LABELS[i]+(selected?"，已选择":""));icon.setSelected(selected);
-            icon.setBackground(selected?Ui.outline(this,Ui.raised(this),14,Ui.fg(this)):Ui.shape(this,Ui.raised(this),14));Ui.pad(icon,2,2,2,2);
-            icon.addView(TimeVisuals.badge(this,choice,"",tileSize-4),new FrameLayout.LayoutParams(-1,-1));
-            icon.setFocusable(true);icon.setOnClickListener(v->{editingIcon=choice;editingImage="";paintVisuals();});
-            LinearLayout tile=Ui.column(this);tile.setGravity(Gravity.CENTER_HORIZONTAL);tile.addView(icon,lp(tileSize,tileSize));
-            TextView label=small(TimeVisuals.LABELS[i].replace("插画",""),10);label.setGravity(Gravity.CENTER);label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);Ui.add(tile,label,4);
-            LinearLayout.LayoutParams item=lp(tileSize,-2);if(i>0)item.leftMargin=d(6);icons.addView(tile,item);
-        }
-        Ui.add(card,scroll,12);Ui.add(visualGroup,card,0);scroll.post(()->scroll.scrollTo(scrollX,0));
+        if(composeEditor!=null)composeEditor.updateImage(editingImage,photoSeed(editingId,editingIcon),randomLoading);
+    }
+    private static String photoSeed(long id,String icon){return id>0?"time-record-"+id:icon;}
+    private void releaseDraft(String value){if(value!=null&&!value.isEmpty()&&(editingId==0||!value.equals(originalImage)))TimeVisuals.releaseAsync(getApplicationContext(),value);}
+    private void randomPhoto(boolean automatic){
+        if(busy||page!=EDIT||photoIO.isShutdown())return;
+        String before=editingImage,fallback=TimeRandomPhoto.offline(java.util.UUID.randomUUID().toString());
+        editingImage=fallback;if(automatic&&editingId==0&&originalImage.equals(before))originalImage=fallback;
+        if(!before.equals(fallback))releaseDraft(before);
+        randomLoading=true;int ticket=++photoSerial;paintVisuals();android.content.Context app=getApplicationContext();
+        photoIO.execute(()->{if(ticket!=photoSerial||Thread.currentThread().isInterrupted())return;String result=TimeRandomPhoto.fetch(app);clock.post(()->{
+            boolean active=ticket==photoSerial&&page==EDIT&&!busy&&!stateSaved&&!isFinishing()&&!isDestroyed()&&editingImage.equals(fallback);
+            if(result!=null){if(active){editingImage=result;if(automatic&&editingId==0&&originalImage.equals(fallback))originalImage=result;releaseDraft(fallback);}
+                else TimeVisuals.releaseAsync(app,result);}
+            if(ticket==photoSerial&&page==EDIT&&!isDestroyed()){randomLoading=false;if(!stateSaved&&!busy)paintVisuals();}
+        });});
     }
     private void chooseImage(){
+        if(busy)return;
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try{startActivityForResult(intent,302);}catch(ActivityNotFoundException missing){Toast.makeText(this,"未找到图片选择器",Toast.LENGTH_SHORT).show();}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
-        if(request==302&&result==RESULT_OK&&page==EDIT&&data!=null){Uri uri=data.getData();
-            if(uri!=null&&"content".equals(uri.getScheme())){editingImage=uri.toString();paintVisuals();}}
+        if(request==302&&result==RESULT_OK&&page==EDIT&&!busy&&data!=null){Uri uri=data.getData();
+            if(uri!=null&&"content".equals(uri.getScheme())){String old=editingImage;photoSerial++;randomLoading=false;editingImage=uri.toString();if(!old.equals(editingImage))releaseDraft(old);paintVisuals();}}
     }
-    private int readTime(){
-        if(exactTime==null||!exactTime.isChecked())return -1;
-        try{int hour=Integer.parseInt(hourField.getText().toString()),minute=Integer.parseInt(minuteField.getText().toString());return hour>=0&&hour<24&&minute>=0&&minute<60?hour*60+minute:-2;}catch(NumberFormatException invalid){return -2;}
-    }
-    private void section(String title){TextView label=Ui.label(this,title,14,true);label.setAccessibilityHeading(true);Ui.add(body,label,21);}
-    private void paintCycle(){
-        cycleGroup.removeAllViews();for(int i=0;i<3;i++){
-            final int choice=i;boolean selected=choice==editingCycle;TextView tab=Ui.label(this,DateMath.cycleLabel(i),14,selected);tab.setGravity(Gravity.CENTER);tab.setMinimumHeight(d(42));
-            tab.setTextColor(selected?Ui.fg(this):Ui.mutedColor(this));tab.setSelected(selected);tab.setContentDescription(DateMath.cycleLabel(i)+(selected?"，已选择":""));Ui.interactive(tab,selected?Ui.surface(this):Color.TRANSPARENT,12);
-            tab.setOnClickListener(v->{editingCycle=choice;paintCycle();});cycleGroup.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
-        }
-    }
-    private void pickDate(){GlassCalendar.show(this,body,editingDate,LocalDate.of(1900,1,1),LocalDate.of(2100,12,31),value->{editingDate=value;if(dateField!=null)dateField.setText(DATE.format(value));});}
+    private int readTime(){return composeEditor==null?-1:composeEditor.getTime();}
+    private void pickDate(){GlassCalendar.show(this,body,editingDate,LocalDate.of(1900,1,1),LocalDate.of(2100,12,31),value->{
+        editingDate=value;if(composeEditor!=null)composeEditor.updateDate(DATE.format(value));
+    });}
     private void save(){
-        if(busy)return;String name=nameField.getText().toString().trim(),note=noteField.getText().toString();
-        if(name.isEmpty()){nameField.setError("请填写名称");nameField.requestFocus();return;}int minute=readTime();
-        if(minute==-2){Toast.makeText(this,"请输入有效时间：小时 0–23，分钟 0–59",Toast.LENGTH_LONG).show();hourField.requestFocus();return;}
-        long id=editingId;String revision=editingRevision;LocalDate date=editingDate;int cycle=editingCycle;String icon=editingIcon,image=editingImage,oldImage=originalImage;
+        if(busy||composeEditor==null)return;String name=composeEditor.getName().trim(),note=composeEditor.getNote();
+        if(name.isEmpty()){composeEditor.showNameError();return;}int minute=readTime();
+        if(minute==-2){Toast.makeText(this,"请输入有效时间：小时 0–23，分钟 0–59",Toast.LENGTH_LONG).show();return;}
+        long id=editingId;String revision=editingRevision,token=creationToken;LocalDate date=editingDate;int kind=editingKind,cycle=kind==DateRecords.ANNIVERSARY?DateMath.ONCE:editingCycle;String icon=editingIcon,image=editingImage,oldImage=originalImage;
         try{if(!image.isEmpty()&&!image.equals(oldImage))TimeVisuals.persist(this,image);}catch(SecurityException denied){Toast.makeText(this,"无法长期访问该图片，请从文件中重新选择",Toast.LENGTH_LONG).show();return;}
-        busy=true;
-        io.execute(()->{try{long saved=DateRecords.get(this).save(id,revision,name,date,minute,cycle,note,icon,image);DateRecords.Row row=DateRecords.get(this).find(saved);
-            if(!oldImage.equals(image))TimeVisuals.releaseIfUnused(this,oldImage);
-            runOnUiThread(()->{busy=false;if(isDestroyed()||isFinishing()||page!=EDIT)return;hideKeyboard();if(row!=null)showDetail(row,null);else showList();});
-        }catch(RuntimeException e){if(!oldImage.equals(image))TimeVisuals.releaseIfUnused(this,image);runOnUiThread(()->{busy=false;if(!isDestroyed()&&page==EDIT)Toast.makeText(this,e.getMessage()==null?"保存失败":e.getMessage(),Toast.LENGTH_LONG).show();});}});
+        String key=saveKey(id,revision,token);PendingSave job=new PendingSave(),prior=SAVES.putIfAbsent(key,job);
+        if(prior!=null){watchSave(key,prior);return;}watchSave(key,job);
+        android.content.Context app=getApplicationContext();
+        SAVE_IO.execute(()->{try{job.id=DateRecords.get(app).save(id,revision,name,date,minute,cycle,note,icon,image,kind,token);job.error=null;
+                if(!oldImage.equals(image))TimeVisuals.releaseIfUnused(app,oldImage);
+            }catch(RuntimeException e){job.error=e.getMessage()==null?"保存失败":e.getMessage();}
+            finally{job.done=true;}});
+    }
+    private static String saveKey(long id,String revision,String token){return id==0?"new:"+token:"edit:"+id+":"+revision;}
+    private void watchSave(String key,PendingSave job){
+        if(busy)return;busy=true;hideKeyboard();View blocker=new View(this);blocker.setClickable(true);blocker.setFocusableInTouchMode(true);
+        blocker.setContentDescription("正在保存时间记录");screenRoot.addView(blocker,new FrameLayout.LayoutParams(-1,-1));blocker.requestFocus();
+        savePoll=new Runnable(){public void run(){
+            if(isDestroyed()||isFinishing()||page!=EDIT||!key.equals(saveKey(editingId,editingRevision,creationToken)))return;
+            if(!resumed||stateSaved)return;
+            if(!job.done){clock.postDelayed(this,200);return;}
+            savePoll=null;busy=false;screenRoot.removeView(blocker);SAVES.remove(key,job);
+            if(job.error!=null){Toast.makeText(TimeActivity.this,job.error,Toast.LENGTH_LONG).show();return;}
+            hideKeyboard();loadDetail(job.id,null);
+        }};clock.post(savePoll);
     }
     private void confirmDelete(DateRecords.Row row){
         GlassDialogs.show(GlassDialogs.builder(this).setTitle("删除这个时间记录？").setMessage(row.cycle==DateMath.ONCE?"已添加到系统日历的事件不会被删除。":"将删除这条重复记录及其历史；系统日历中的事件不会被删除。")
@@ -448,12 +434,12 @@ public final class TimeActivity extends MojiActivity {
                     boolean ok=deleted;runOnUiThread(()->{busy=false;if(isDestroyed()||isFinishing())return;if(ok)showList();else Toast.makeText(this,"记录已变更或删除失败",Toast.LENGTH_SHORT).show();});});
             }));
     }
-    private void hideKeyboard(){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null&&nameField!=null)ime.hideSoftInputFromWindow(nameField.getWindowToken(),0);}
+    private void hideKeyboard(){InputMethodManager ime=getSystemService(InputMethodManager.class);View focus=getCurrentFocus();if(ime!=null&&focus!=null)ime.hideSoftInputFromWindow(focus.getWindowToken(),0);}
     private void leaveEditor(){
-        if(busy)return;boolean changed=!nameField.getText().toString().equals(originalName)||!noteField.getText().toString().equals(originalNote)
-                ||!editingDate.equals(originalDate)||readTime()!=originalTime||editingCycle!=originalCycle||!editingIcon.equals(originalIcon)||!editingImage.equals(originalImage);
+        if(busy||composeEditor==null)return;boolean changed=!composeEditor.getName().equals(originalName)||!composeEditor.getNote().equals(originalNote)
+                ||!editingDate.equals(originalDate)||readTime()!=originalTime||editingCycle!=originalCycle||editingKind!=originalKind||!editingIcon.equals(originalIcon)||!editingImage.equals(originalImage);
         if(changed){GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->exitEditor()));}else exitEditor();
     }
-    private void exitEditor(){hideKeyboard();if(editingId==0)showList();else loadDetail(editingId,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}
+    private void exitEditor(){photoSerial++;randomLoading=false;releaseDraft(editingImage);hideKeyboard();if(editingId==0)showList();else loadDetail(editingId,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}
     @Override public void onBackPressed(){if(GlassCalendar.dismiss(this)||GlassMenu.dismiss(this))return;if(page==EDIT)leaveEditor();else if(page==DETAIL)showList();else super.onBackPressed();}
 }

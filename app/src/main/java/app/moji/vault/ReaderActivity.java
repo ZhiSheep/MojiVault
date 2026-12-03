@@ -36,8 +36,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.net.URI;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** The isolated reader never exposes native objects to web content. */
 public class ReaderActivity extends MojiActivity {
@@ -51,22 +54,25 @@ public class ReaderActivity extends MojiActivity {
     private static final String STATE_PAGE = "reader.webViewState";
     private static final String STATE_TITLE = "reader.title";
 
+    // flush() can do disk I/O. Keep it off the UI thread and collapse bursts of
+    // activity pauses into at most one pending write; the worker exits when idle.
+    private static final ThreadPoolExecutor cookieWriter = new ThreadPoolExecutor(
+            0,1,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(1),
+            new ThreadPoolExecutor.DiscardPolicy());
+
     private final ExecutorService bookmarkWriter = Executors.newSingleThreadExecutor();
     private WebView page;
     private String current, pageTitle = "";
     private int chrome, ink, muted, surface, accent;
     private boolean interrupted, condensed;
     private int scrollDistance;
-    private FrameLayout bar, content;
-    private LinearLayout fullBar;
-    private TextView title, domain, compactDomain;
-    private ImageButton menuButton, bookmarkButton;
+    private FrameLayout content;
+    private ReaderBar toolbar;
+    private long toolbarTransitionUntil;
     private String checkedUrl;
     private boolean bookmarked;
     private View notice, changingOrigin;
     private String blockedFrom;
-    private ProgressBar progress;
-    private ValueAnimator barMotion;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -86,7 +92,10 @@ public class ReaderActivity extends MojiActivity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        buildToolbar(root);
+        toolbar=new ReaderBar(this,surface,ink,muted,accent,chrome,this::finish,
+                ()->{if(bookmarked)startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_EDIT_URL,current));else saveBookmark();},
+                ()->setCondensed(false,true),this::showMenu);
+        root.addView(toolbar.getView(),new LinearLayout.LayoutParams(-1,-2));
         content = new FrameLayout(this);
         root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
         ReaderViews.fit(this,root);
@@ -103,127 +112,26 @@ public class ReaderActivity extends MojiActivity {
 
     private int dp(int value){ return ReaderViews.dp(this,value); }
 
-    private void buildToolbar(LinearLayout root){
-        bar = new FrameLayout(this);
-        root.addView(bar,new LinearLayout.LayoutParams(-1,dp(62)));
-        fullBar = new LinearLayout(this);
-        fullBar.setGravity(Gravity.CENTER_VERTICAL);
-        fullBar.setPadding(dp(8),0,dp(8),0);
-        bar.addView(fullBar,new FrameLayout.LayoutParams(-1,dp(62),Gravity.BOTTOM));
-        ImageButton close=iconButton(R.drawable.reader_close,"关闭网页");
-        close.setOnClickListener(v->finish());
-        close.setBackground(Glass.control(this,surface,23));
-        fullBar.addView(close,new LinearLayout.LayoutParams(dp(46),dp(46)));
-
-        LinearLayout addressChip=new LinearLayout(this);
-        addressChip.setGravity(Gravity.CENTER);addressChip.setPadding(dp(9),0,dp(9),0);
-        addressChip.setBackground(Glass.surface(this,surface,21));
-        LinearLayout.LayoutParams chipSize=new LinearLayout.LayoutParams(0,dp(46),1);
-        chipSize.setMarginStart(dp(6));chipSize.setMarginEnd(dp(6));fullBar.addView(addressChip,chipSize);
-        android.widget.ImageView globe=WebViews.icon(this,R.drawable.web_globe,muted);
-        addressChip.addView(globe,new LinearLayout.LayoutParams(dp(17),dp(17)));
-        LinearLayout identity=new LinearLayout(this);
-        identity.setOrientation(LinearLayout.VERTICAL);
-        identity.setGravity(Gravity.CENTER);
-        identity.setPadding(dp(5),0,dp(5),0);
-        title=label(15,ink);
-        title.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
-        identity.addView(title,new LinearLayout.LayoutParams(-1,-2));
-        domain=label(12,muted);
-        domain.setTextDirection(View.TEXT_DIRECTION_LTR);
-        domain.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        identity.addView(domain,new LinearLayout.LayoutParams(-1,-2));
-        addressChip.addView(identity,new LinearLayout.LayoutParams(0,-1,1));
-        LinearLayout commands=new LinearLayout(this);commands.setGravity(Gravity.CENTER_VERTICAL);
-        commands.setBackground(Glass.surface(this,surface,23));fullBar.addView(commands,new LinearLayout.LayoutParams(-2,dp(46)));
-        bookmarkButton=iconButton(R.drawable.web_bookmark,"加入知识库");
-        bookmarkButton.setOnClickListener(v->{
-            if(bookmarked)startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_EDIT_URL,current));
-            else saveBookmark();
-        });
-        commands.addView(bookmarkButton,new LinearLayout.LayoutParams(dp(44),dp(46)));
-        menuButton=iconButton(R.drawable.reader_more,"网页操作");
-        menuButton.setOnClickListener(v->showMenu());
-        commands.addView(menuButton,new LinearLayout.LayoutParams(dp(44),dp(46)));
-
-        compactDomain=label(13,ink);
-        compactDomain.setTextDirection(View.TEXT_DIRECTION_LTR);
-        compactDomain.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        compactDomain.setPadding(dp(14),0,dp(14),0);
-        compactDomain.setBackground(Glass.control(this,surface,15));
-        compactDomain.setVisibility(View.GONE);
-        compactDomain.setOnClickListener(v->setCondensed(false,true));
-        FrameLayout.LayoutParams compact=new FrameLayout.LayoutParams(-2,dp(28),Gravity.CENTER);
-        compact.setMargins(dp(8),0,dp(8),0);bar.addView(compactDomain,compact);
-
-        FrameLayout rule=new FrameLayout(this);
-        rule.setBackgroundColor(ReaderViews.light(chrome)?0x14202b40:0x20e1eafb);
-        root.addView(rule,new LinearLayout.LayoutParams(-1,dp(2)));
-        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setMax(100);
-        progress.setProgressTintList(ColorStateList.valueOf(accent));
-        progress.setProgressBackgroundTintList(ColorStateList.valueOf(Color.TRANSPARENT));
-        progress.setVisibility(View.INVISIBLE);
-        progress.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        rule.addView(progress,new FrameLayout.LayoutParams(-1,-1));
-    }
-
-    private TextView label(float size,int color){
-        TextView view=new TextView(this);
-        view.setGravity(Gravity.CENTER);
-        view.setTextColor(color);
-        view.setTextSize(size);
-        view.setSingleLine();
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        return view;
-    }
-    private ImageButton iconButton(int image,String description){
-        ImageButton button=new ImageButton(this);
-        GradientDrawable circle=new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Color.WHITE);
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(Color.argb(42,128,128,128)),null,circle));
-        button.setImageResource(image);
-        button.setImageTintList(ColorStateList.valueOf(ink));
-        button.setContentDescription(description);
-        button.setTooltipText(description);
-        return button;
-    }
-
     private void setCondensed(boolean next, boolean animate){
         if(condensed==next)return;
-        condensed=next;
-        scrollDistance=0;
-        if(barMotion!=null)barMotion.cancel();
-        int target=dp(next?32:62);
-        compactDomain.setVisibility(next?View.VISIBLE:View.GONE);
-        fullBar.setVisibility(next?View.INVISIBLE:View.VISIBLE);
-        if(!animate||!ValueAnimator.areAnimatorsEnabled()){
-            resizeBar(target); return;
-        }
-        barMotion=ValueAnimator.ofInt(bar.getHeight(),target);
-        barMotion.setDuration(145);
-        barMotion.addUpdateListener(a->resizeBar((int)a.getAnimatedValue()));
-        barMotion.start();
-    }
-    private void resizeBar(int height){
-        if(bar.getLayoutParams().height==height)return;
-        bar.getLayoutParams().height=height;
-        bar.requestLayout();
+        condensed=next;scrollDistance=0;
+        boolean motion=animate&&ValueAnimator.areAnimatorsEnabled();
+        toolbarTransitionUntil=motion?android.os.SystemClock.uptimeMillis()+145:0;
+        toolbar.condensed(next,motion);
     }
     private void readingScroll(WebView sender,int y,int oldY){
         if(sender!=page||notice!=null)return;
         AccessibilityManager accessibility=(AccessibilityManager)getSystemService(ACCESSIBILITY_SERVICE);
         if(accessibility.isTouchExplorationEnabled()||y<=0){setCondensed(false,true);return;}
-        if(barMotion!=null&&barMotion.isRunning())return;
+        if(android.os.SystemClock.uptimeMillis()<toolbarTransitionUntil)return;
         int dy=y-oldY;
-        if((condensed&&dy<0)||(!condensed&&dy>0))scrollDistance+=Math.abs(dy);
-        else scrollDistance=0;
+        if((condensed&&dy<0)||(!condensed&&dy>0))scrollDistance+=Math.abs(dy);else scrollDistance=0;
         if(scrollDistance>=dp(condensed?24:64))setCondensed(!condensed,true);
     }
-
     private void showMenu(){
-        GlassMenu menu=new GlassMenu(this,menuButton,null).palette(chrome,surface,ink,muted);
+        // The toolbar spans the reader width, so its right edge anchors the popup
+        // under the menu control. A null source deliberately prevents WebView capture.
+        GlassMenu menu=new GlassMenu(this,toolbar.getView(),null).palette(chrome,surface,ink,muted);
         if(blockedFrom!=null||(page!=null&&page.canGoBack()))menu.item("history","返回上一页",this::onBackPressed);
         if(page!=null&&page.canGoForward())menu.item("arrow","前进",()->{if(page!=null&&page.canGoForward())page.goForward();});
         menu.item("history","重新加载",()->{if(page==null)openPage(null);else loadCurrent(true);});
@@ -252,33 +160,41 @@ public class ReaderActivity extends MojiActivity {
         });
     }
     private void checkBookmark(){
-        if(bookmarkButton==null||current.equals(checkedUrl)||isDestroyed()||isFinishing())return;
-        String url=current;checkedUrl=url;bookmarked=false;bookmarkButton.setSelected(false);
-        bookmarkButton.setImageResource(R.drawable.web_bookmark);bookmarkButton.setContentDescription("加入知识库");bookmarkButton.setTooltipText("加入知识库");
-        boolean allowed=!isHttp(url);bookmarkButton.setVisibility(allowed?View.VISIBLE:View.GONE);
+        if(toolbar==null||current.equals(checkedUrl)||isDestroyed()||isFinishing())return;
+        String url=current;checkedUrl=url;bookmarked=false;
+        boolean allowed=!isHttp(url);toolbar.bookmarkState(allowed,false);
         if(!allowed)return;
         bookmarkWriter.execute(()->{
             boolean exists;
             try{exists=Bookmarks.get(getApplicationContext()).forUrl(url)!=null;}catch(RuntimeException failure){return;}
             runOnUiThread(()->{
                 if(isDestroyed()||isFinishing()||!url.equals(checkedUrl))return;
-                bookmarked=exists;bookmarkButton.setSelected(exists);
-                bookmarkButton.setImageResource(exists?R.drawable.web_bookmark_saved:R.drawable.web_bookmark);
-                bookmarkButton.setContentDescription(exists?"编辑网页记录":"加入知识库");bookmarkButton.setTooltipText(bookmarkButton.getContentDescription());
+                bookmarked=exists;toolbar.bookmarkState(true,exists);
             });
         });
     }
 
-    @Override protected void onResume(){super.onResume();if(current!=null){checkedUrl=null;checkBookmark();}}
+    @Override protected void onResume(){
+        super.onResume();
+        if(page!=null)page.onResume();
+        if(current!=null){checkedUrl=null;checkBookmark();}
+    }
+
+    @Override protected void onPause(){
+        if(page!=null){
+            page.onPause();
+            cookieWriter.execute(()->{
+                try{CookieManager.getInstance().flush();}
+                catch(RuntimeException ignored){ /* WebView persists cookies on its own as well. */ }
+            });
+        }
+        super.onPause();
+    }
 
     private String origin(){ return URI.create(current).getRawAuthority(); }
     private void updateIdentity(){
         checkBookmark();String host=origin();
-        title.setText(pageTitle.isEmpty()?host:pageTitle);
-        domain.setVisibility(pageTitle.isEmpty()?View.GONE:View.VISIBLE);
-        domain.setText(host);
-        compactDomain.setText(host);
-        compactDomain.setContentDescription(host+"，展开网页工具栏");
+        toolbar.identity(pageTitle.isEmpty()?host:pageTitle,host,!pageTitle.isEmpty());
     }
 
     private void openPage(Bundle history) {
@@ -311,8 +227,7 @@ public class ReaderActivity extends MojiActivity {
         page.setWebChromeClient(new WebChromeClient(){
             @Override public void onProgressChanged(WebView v,int value){
                 if(v!=page)return;
-                progress.setProgress(value);
-                progress.setVisibility(value<100&&notice==null?View.VISIBLE:View.INVISIBLE);
+                toolbar.progress(value,value<100&&notice==null);
             }
             @Override public void onReceivedTitle(WebView v,String name){
                 if(v!=page||notice!=null||!current.equals(WebAddress.absolute(v.getUrl())))return;
@@ -342,8 +257,7 @@ public class ReaderActivity extends MojiActivity {
                 if(isHttp(next)){view.stopLoading();showHttpProblem();}
                 else {
                     clearNotice();
-                    progress.setProgress(4);
-                    progress.setVisibility(View.VISIBLE);
+                    toolbar.progress(4,true);
                 }
             }
             @Override public void onPageCommitVisible(WebView view,String url){
@@ -429,18 +343,18 @@ public class ReaderActivity extends MojiActivity {
         clearNotice();
         if(page!=null)page.setVisibility(View.INVISIBLE);
         setCondensed(false,false);
-        progress.setVisibility(View.INVISIBLE);
+        toolbar.progress(0,false);
         notice=next;
         content.addView(notice,new FrameLayout.LayoutParams(-1,-1));
     }
     private void showRecovery(){
-        showNotice(ReaderViews.recovery(this,chrome,"网页显示已中断","可以重新打开此页，也可以返回刚才的位置。",
+        showNotice(ReaderRecovery.view(this,chrome,ink,muted,accent,"网页显示已中断","可以重新打开此页，也可以返回刚才的位置。",
                 "重新打开网页",()->openPage(null),"关闭网页",this::finish));
     }
     private void showHttpProblem(){showProblem("网页使用 HTTP","可以使用系统浏览器查看此地址。");}
     private void showProblem(String heading,String text){
         pageTitle="";updateIdentity();
-        showNotice(ReaderViews.recovery(this,chrome,heading,text,
+        showNotice(ReaderRecovery.view(this,chrome,ink,muted,accent,heading,text,
                 isHttp(current)?"用系统浏览器打开":"重新加载",isHttp(current)?this::external:()->loadCurrent(true),
                 isHttp(current)?"关闭网页":"用系统浏览器打开",isHttp(current)?this::finish:this::external));
     }
@@ -472,7 +386,6 @@ public class ReaderActivity extends MojiActivity {
         }
     }
     @Override protected void onDestroy(){
-        if(barMotion!=null)barMotion.cancel();
         bookmarkWriter.shutdown();
         if(page!=null){WebView previous=page;page=null;ReaderViews.dispose(previous);}
         super.onDestroy();

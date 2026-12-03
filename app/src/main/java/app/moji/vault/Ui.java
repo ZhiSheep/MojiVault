@@ -23,7 +23,7 @@ import android.widget.TextView;
 /** View primitives shared by all native tools. Colors follow functional roles. */
 public final class Ui {
     static final String[] THEMES={"深色","浅色"};
-    static final String[] STYLES={"系统玻璃","黑白极简"};
+    static final String[] STYLES={"系统玻璃","黑白极简","苹果灵感"};
     // background, card, raised, primary text, secondary text, accent, selected, on selected
     private static final int[][] PALETTES={
         {0xff101010,0xff202020,0xff303030,0xfff5f5f5,0xffb6b6b6,0xffededed,0xfff0f0f0,0xff161616},
@@ -33,17 +33,25 @@ public final class Ui {
         {0xff191919,0xff202020,0xff2b2b2b,0xfff1f1f1,0xffaaaaaa,0xffeeeeee,0xffeeeeee,0xff191919},
         {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff707070,0xff222222,0xff252525,0xffffffff}
     };
+    // Grouped surfaces and a restrained system-blue action, adapted for Android.
+    // The darker action color preserves white-label contrast in both appearances.
+    private static final int[][] APPLE_PALETTES={
+        {0xff000000,0xff1c1c1e,0xff2c2c2e,0xfff5f5f7,0xffb5b5bb,0xff70b8ff,0xff0066cc,0xffffffff},
+        {0xfff2f2f7,0xffffffff,0xffe8e8ed,0xff1c1c1e,0xff626269,0xff0066cc,0xff0066cc,0xffffffff}
+    };
     private static int runtimeStyle=-1;
     private Ui() {}
     static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i==1||i==3?1:0;}
     static void theme(Context c,int i){if(i>=0&&i<THEMES.length)c.getSharedPreferences("appearance",0).edit().putInt("theme",i).apply();}
-    static int style(Context c){int value=runtimeStyle>=0?runtimeStyle:c.getSharedPreferences("appearance",0).getInt("style",0);return value==1?1:0;}
+    static int style(Context c){int value=runtimeStyle>=0?runtimeStyle:c.getSharedPreferences("appearance",0).getInt("style",0);return value>=0&&value<STYLES.length?value:0;}
     static void style(Context c,int value){if(value>=0&&value<STYLES.length)c.getSharedPreferences("appearance",0).edit().putInt("style",value).apply();}
     /** Reader runs in a separate process; receive the current style with the launching intent. */
     static void runtimeStyle(int value){runtimeStyle=value>=0&&value<STYLES.length?value:-1;}
     static int sample(int i){return PALETTES[i][5];}
     static final String[] DESCRIPTIONS={"黑色底面 · 浅色文字","白色底面 · 深色文字"};
     static int palette(int theme,int role){return PALETTES[theme][role];}
+    static int palette(int style,int theme,int role){return (style==1?MINIMAL_PALETTES:style==2?APPLE_PALETTES:PALETTES)[theme][role];}
+    static boolean apple(Context c){return style(c)==2;}
     static int mix(int a,int b,float amount){return android.graphics.Color.rgb(
             Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*amount),
             Math.round(Color.green(a)+(Color.green(b)-Color.green(a))*amount),
@@ -53,7 +61,7 @@ public final class Ui {
     static GradientDrawable outline(Context c,int color,int radius,int border){
         GradientDrawable d=shape(c,color,radius);d.setStroke(dp(c,1),border);return d;
     }
-    private static int tone(Context c,int index){return (style(c)==1?MINIMAL_PALETTES:PALETTES)[theme(c)][index];}
+    private static int tone(Context c,int index){return palette(style(c),theme(c),index);}
     public static int bg(Context c){return tone(c,0);}
     public static int surface(Context c){return tone(c,1);}
     static int raised(Context c){return tone(c,2);}

@@ -92,12 +92,10 @@ public final class OcrActivity extends MojiActivity {
 
     private void chooseScreen(String problem){
         errorText=problem;
-        LinearLayout body=Ui.screen(this,"截图导入",this::finish);
-        VaultUi.hero(body,problem==null?"选择一张截图":"无法识别这张截图",
-                problem==null?"从相册或文件中选择，识别后可逐项核对。":problem,
-                problem==null?"选择图片":"重新选择图片",this::pick);
-        Ui.add(body,VaultUi.textAction(this,"手动录入",()->{setResult(RESULT_MANUAL);finish();}),8);
+        show(OcrCompose.screen(this,problem,false,this::pick,()->{setResult(RESULT_MANUAL);finish();},this::finish));
     }
+
+    private void show(android.view.View view){android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));Ui.window(this,root);}
 
     private void pick(){
         if(picking)return;
@@ -117,13 +115,7 @@ public final class OcrActivity extends MojiActivity {
         if(!"content".equals(source.getScheme())){source=null;chooseScreen("请使用系统选择器选择图片。");return;}
         errorText=null;final int job=++operation;
         final Uri uri=source;
-        LinearLayout body=Ui.screen(this,"截图导入",this::finish);
-        VaultUi.hero(body,"正在识别截图","识别在本机完成，接下来可以核对服务、账号和密码。",null,null);
-        ProgressBar progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        progress.setIndeterminate(true);progress.setContentDescription("正在识别截图");
-        progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.accent(this)));
-        Ui.add(body,progress,16);
-        Ui.add(body,VaultUi.textAction(this,"取消识别",this::finish),4);
+        show(OcrCompose.screen(this,null,true,this::pick,()->{setResult(RESULT_MANUAL);finish();},this::finish));
         decoding.execute(()->decodeAndRead(uri,job));
     }
     private boolean active(int job){return job==operation && !isFinishing() && !isDestroyed();}

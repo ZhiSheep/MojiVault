@@ -10,14 +10,13 @@ import java.util.function.Consumer;
 final class FloatingAdd {
     private FloatingAdd(){}
     static View attach(Activity activity,FrameLayout root,View scrollLayer,String description,Consumer<View> onClick){
-        int size=Ui.dp(activity,60);FrameLayout plus=new FrameLayout(activity);plus.setContentDescription(description);plus.setFocusable(true);plus.setElevation(Ui.dp(activity,10));
+        int size=Ui.dp(activity,60);FrameLayout plus=new FrameLayout(activity);plus.setElevation(Ui.dp(activity,10));
+        plus.setFocusable(true);plus.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if(Ui.style(activity)==1)Ui.interactive(plus,Ui.action(activity),23);else Glass.dock(plus,scrollLayer,Ui.action(activity),31);
-        ToolIcon glyph=new ToolIcon(activity,"plus",Ui.onAction(activity),27);glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        plus.addView(glyph,new FrameLayout.LayoutParams(Ui.dp(activity,34),Ui.dp(activity,34),Gravity.CENTER));
+        View content=GlassFabCompose.create(activity,plus,description,()->onClick.accept(plus));
+        plus.addView(content,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(size,size,Gravity.END|Gravity.BOTTOM);
         position.setMarginEnd(Ui.dp(activity,18));position.bottomMargin=Ui.dp(activity,18);root.addView(plus,position);
-        Motion.pressFeedback(plus);
-        plus.setOnClickListener(v->onClick.accept(plus));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             android.view.WindowInsets in=root.getRootWindowInsets();boolean keyboard=in!=null&&in.isVisible(android.view.WindowInsets.Type.ime());
             int visibility=keyboard?View.GONE:View.VISIBLE;if(plus.getVisibility()!=visibility)plus.setVisibility(visibility);

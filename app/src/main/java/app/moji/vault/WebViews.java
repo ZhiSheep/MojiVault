@@ -44,11 +44,12 @@ final class WebViews {
 
     static LinearLayout field(Context c,EditText edit,int glyph,Runnable submit) {
         LinearLayout bar=Ui.row(c);int radius=submit==null?19:24;
-        Ui.pad(bar,14,4,5,4);bar.setBackground(Glass.surface(c,Ui.surface(c),radius));
+        Ui.pad(bar,14,4,5,4);
+        bar.setBackground(Ui.apple(c)?Ui.shape(c,Ui.raised(c),12):Glass.surface(c,Ui.surface(c),radius));
         bar.addView(icon(c,glyph,Ui.mutedColor(c)),new LinearLayout.LayoutParams(Ui.dp(c,22),Ui.dp(c,22)));
         edit.setBackground(null);Ui.pad(edit,10,6,5,6);edit.setMinHeight(Ui.dp(c,48));edit.setSingleLine();
         bar.addView(edit,new LinearLayout.LayoutParams(0,-2,1));
-        if(submit!=null)bar.addView(action(c,R.drawable.web_go,"打开网址",Ui.onAction(c),Ui.action(c),submit),
+        if(submit!=null)bar.addView(action(c,R.drawable.koboyo_arrow_right,"打开网址",Ui.onAction(c),Ui.action(c),submit),
                 new LinearLayout.LayoutParams(Ui.dp(c,48),Ui.dp(c,48)));
         edit.setOnFocusChangeListener((v,focused)->{
             if(focused){
@@ -91,7 +92,7 @@ final class WebViews {
         TextView title=Ui.label(a,"从月球，\n看地球升起",25,true);title.setTextColor(Color.WHITE);title.setTypeface(Typeface.create("serif",Typeface.BOLD));
         title.setLineSpacing(Ui.dp(a,1),1f);Ui.add(copy,title,11);
         LinearLayout link=Ui.row(a);TextView text=Ui.label(a,"查看影像",13,true);text.setTextColor(0xfff1f2f4);
-        link.addView(text);LinearLayout.LayoutParams end=new LinearLayout.LayoutParams(Ui.dp(a,17),Ui.dp(a,17));end.setMarginStart(Ui.dp(a,6));link.addView(icon(a,R.drawable.web_go,0xfff1f2f4),end);Ui.add(copy,link,13);
+        link.addView(text);LinearLayout.LayoutParams end=new LinearLayout.LayoutParams(Ui.dp(a,17),Ui.dp(a,17));end.setMarginStart(Ui.dp(a,6));link.addView(icon(a,R.drawable.koboyo_arrow_right,0xfff1f2f4),end);Ui.add(copy,link,13);
         card.addView(copy,new FrameLayout.LayoutParams(-1,-2,Gravity.START|Gravity.CENTER_VERTICAL));
         card.setForeground(new RippleDrawable(ColorStateList.valueOf(0x2effffff),null,Ui.shape(a,Color.WHITE,25)));
         card.setFocusable(true);card.setContentDescription("从月球，看地球升起，查看 NASA 影像档案");card.setOnClickListener(v->open.run());return card;

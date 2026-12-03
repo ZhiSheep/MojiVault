@@ -12,7 +12,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Html;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -47,62 +46,81 @@ public final class InspirationActivity extends MojiActivity {
     private static final String[] CATEGORIES={"Featured pictures of landscapes","Featured pictures of mountains","Featured pictures of forests","Featured pictures of sunsets","Featured pictures of architecture","Featured pictures of astronomy"};
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newFixedThreadPool(2);
+    private final ExecutorService cacheIO=Executors.newSingleThreadExecutor();
     private final ExecutorService backgroundWriter=Executors.newSingleThreadExecutor();
-    private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(12,TimeUnit.SECONDS).readTimeout(18,TimeUnit.SECONDS).callTimeout(30,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build();
+    private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(5,TimeUnit.SECONDS).readTimeout(8,TimeUnit.SECONDS).callTimeout(12,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build();
     private volatile Call photoCall,quoteCall;
     private volatile int generation;
+    private int onlineTicket=-1,failedTicket=-1,cacheRequestedTicket=-1,cacheCount,offlineFailures;
+    private long retryAfter;
     private boolean foreground,playing=true,loaded,photoLoading,lastPhotoOk,backgroundBusy;
-    private ImageView picture;private TextView credit,quote,quoteFrom,status,play,backgroundButton,clearBackground;
+    private InspirationScreen screen;
     private String creditUrl="https://images.nasa.gov/details/as08-14-2383",quoteUrl;
-    private final Runnable next=this::load;
+    private final Runnable next=()->advance(false);
     private static final class Photo {String thumb,link,credit;}
     private static final class Sentence {String text,source;}
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);if(state!=null)playing=state.getBoolean("playing",true);
-        LinearLayout root=Ui.column(this);LinearLayout bar=Ui.row(this);Ui.pad(bar,18,6,18,6);bar.setMinimumHeight(dp(60));
-        TextView title=Ui.label(this,"片刻",22,true);title.setAccessibilityHeading(true);bar.addView(title,new LinearLayout.LayoutParams(0,-2,1));root.addView(bar);
-        LinearLayout content=Ui.contentScroll(this,root);
-        TextView eyebrow=Ui.muted(this,"给自己一点留白");eyebrow.setTextSize(14);Ui.add(content,eyebrow,4);
-        FrameLayout photo=new FrameLayout(this);photo.setBackground(Ui.shape(this,Ui.raised(this),26));photo.setClipToOutline(true);
-        picture=new ImageView(this);picture.setScaleType(ImageView.ScaleType.CENTER_CROP);picture.setImageResource(R.drawable.web_earthrise);picture.setContentDescription("精选图片");photo.addView(picture,new FrameLayout.LayoutParams(-1,-1));
-        View shade=new View(this);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0x12000000,0xb5000000}));photo.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-        credit=Ui.label(this,"NASA · 查看图片来源",12,true);credit.setTextColor(Color.WHITE);credit.setMaxLines(3);credit.setEllipsize(TextUtils.TruncateAt.END);Ui.pad(credit,16,20,16,14);credit.setFocusable(true);credit.setOnClickListener(v->open(creditUrl));
-        FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);photo.addView(credit,cp);
-        int screen=getResources().getConfiguration().screenWidthDp;int height=Math.max(270,Math.min(430,Math.round((screen-36)*1.04f)));
-        LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(-1,dp(height));pp.topMargin=dp(18);content.addView(photo,pp);
-        status=Ui.muted(this,"正在寻找图片和短句…");status.setTextSize(12);Ui.add(content,status,10);
-        LinearLayout backgroundControls=Ui.row(this);
-        backgroundButton=Ui.button(this,"设为时间卡片背景",false,()->changeBackground(false));backgroundControls.addView(backgroundButton,new LinearLayout.LayoutParams(0,dp(48),1));
-        clearBackground=Ui.button(this,"恢复默认",false,()->changeBackground(true));LinearLayout.LayoutParams resetSize=new LinearLayout.LayoutParams(-2,dp(48));resetSize.leftMargin=dp(8);backgroundControls.addView(clearBackground,resetSize);
-        clearBackground.setVisibility(TimeBackdrop.exists(this)?View.VISIBLE:View.GONE);Ui.add(content,backgroundControls,14);
-        LinearLayout words=Ui.column(this);Ui.pad(words,3,8,3,5);
-        TextView mark=Ui.muted(this,"一句话");mark.setTextSize(12);words.addView(mark);
-        quote=Ui.label(this,"留一点空白，给新的发现。",22,true);quote.setLineSpacing(dp(6),1.08f);Ui.add(words,quote,12);
-        quoteFrom=Ui.muted(this,"墨记 · 离线短句");quoteFrom.setTextSize(13);quoteFrom.setOnClickListener(v->{if(quoteUrl!=null)open(quoteUrl);});quoteFrom.setClickable(false);quoteFrom.setFocusable(false);Ui.add(words,quoteFrom,15);Ui.add(content,words,17);
-        LinearLayout controls=Ui.row(this);controls.addView(Ui.button(this,"换一组",true,this::load),new LinearLayout.LayoutParams(0,dp(48),1));
-        play=Ui.button(this,"",false,()->{playing=!playing;updatePlay();if(playing)schedule();else main.removeCallbacks(next);});LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(48),1);p.leftMargin=dp(9);controls.addView(play,p);Ui.add(content,controls,23);updatePlay();
-        TextView attribution=Ui.muted(this,"图片来自 Wikimedia Commons，短句来自一言。进入此页时联网；点击来源可查看详情。\n网络不可用时显示离线内容。");attribution.setTextSize(12);attribution.setLineSpacing(dp(3),1f);Ui.add(content,attribution,17);
-        Ui.window(this,root);
+        FrameLayout root=new FrameLayout(this);
+        screen=new InspirationScreen(this,()->open(creditUrl),()->{if(quoteUrl!=null)open(quoteUrl);},
+                ()->changeBackground(false),()->changeBackground(true),this::load,
+                ()->{playing=!playing;updatePlay();if(playing)schedule();else main.removeCallbacks(next);},
+                TimeBackdrop.exists(this),playing);
+        root.addView(screen.getView(),new FrameLayout.LayoutParams(-1,-1));
+        Ui.window(this,root);updatePlay();
     }
     private void changeBackground(boolean clear){
         if(backgroundBusy)return;
         Bitmap bitmap=null;
-        if(!clear){if(!(picture.getDrawable() instanceof BitmapDrawable)){Toast.makeText(this,"图片暂时不可用",Toast.LENGTH_SHORT).show();return;}bitmap=((BitmapDrawable)picture.getDrawable()).getBitmap();}
-        final Bitmap chosen=bitmap;final String author=credit.getText().toString(),source=creditUrl;
-        backgroundBusy=true;backgroundButton.setEnabled(false);clearBackground.setEnabled(false);
+        if(!clear){bitmap=screen.getCurrentBitmap();if(bitmap==null)bitmap=BitmapFactory.decodeResource(getResources(),R.drawable.web_earthrise);
+            if(bitmap==null||bitmap.isRecycled()){Toast.makeText(this,"图片暂时不可用",Toast.LENGTH_SHORT).show();return;}}
+        final Bitmap chosen=bitmap;final String author=screen.getCredit(),source=creditUrl;
+        backgroundBusy=true;screen.setBackgroundBusy(true);
         backgroundWriter.execute(()->{String problem=null;try{if(clear)TimeBackdrop.clear(getApplicationContext());else TimeBackdrop.save(getApplicationContext(),chosen,author,source);}
             catch(IOException|RuntimeException failure){problem="图片暂时无法保存，请重试";}final String error=problem;
-            main.post(()->{if(isDestroyed()||isFinishing())return;backgroundBusy=false;backgroundButton.setEnabled(true);clearBackground.setEnabled(true);
-                clearBackground.setVisibility(TimeBackdrop.exists(this)?View.VISIBLE:View.GONE);Toast.makeText(this,error==null?(clear?"已恢复默认背景":"已设为首页时间卡片背景"):error,Toast.LENGTH_SHORT).show();});
+            main.post(()->{if(isDestroyed()||isFinishing())return;backgroundBusy=false;screen.setBackgroundBusy(false);
+                screen.setCanClear(TimeBackdrop.exists(this));Toast.makeText(this,error==null?(clear?"已恢复默认背景":"已设为首页时间卡片背景"):error,Toast.LENGTH_SHORT).show();});
         });
     }
-    private int dp(int n){return Ui.dp(this,n);}
-    private void updatePlay(){if(play!=null)play.setText(playing?"暂停播放":"继续播放");if(status!=null&&lastPhotoOk&&!photoLoading)status.setText(playing?"每 30 秒更新 · 点击图片署名查看来源":"播放已暂停 · 点击图片署名查看来源");}
+    private void updatePlay(){if(screen!=null)screen.setPlaying(playing);updateStatus();}
+    private void updateStatus(){
+        if(screen==null)return;
+        if(photoLoading)screen.setStatus("正在更新…");
+        else if(lastPhotoOk)screen.setStatus(playing?"已更新 · 自动播放":"已更新 · 已暂停");
+        else screen.setStatus(cacheCount>0?"暂无法更新 · 缓存 "+cacheCount+" 张":loaded?"暂无法更新 · 保留当前图片":"暂无法更新 · 默认图片");
+    }
     private void schedule(){main.removeCallbacks(next);if(foreground&&playing&&!photoLoading)main.postDelayed(next,30_000);}
     private void cancelCalls(){Call p=photoCall,q=quoteCall;if(p!=null)p.cancel();if(q!=null)q.cancel();}
-    private void load(){
-        if(!foreground||io.isShutdown())return;main.removeCallbacks(next);int ticket=++generation;cancelCalls();photoLoading=true;status.setText("正在寻找图片和短句…");
+    private void load(){advance(true);}
+    private void advance(boolean forceNetwork){
+        if(!foreground||io.isShutdown())return;main.removeCallbacks(next);int ticket=++generation;cancelCalls();photoLoading=true;updateStatus();
+        if(!loaded||!lastPhotoOk)showCached(ticket,creditUrl);
+        else main.postDelayed(()->{if(foreground&&!isDestroyed()&&ticket==generation&&onlineTicket!=ticket&&cacheRequestedTicket!=ticket)showCached(ticket,creditUrl);},800);
+        if(!forceNetwork&&!lastPhotoOk&&android.os.SystemClock.elapsedRealtime()<retryAfter){photoLoading=false;updateStatus();schedule();return;}
         io.execute(()->loadPhoto(ticket));io.execute(()->loadSentence(ticket));
+    }
+    private void displayPhoto(Bitmap bitmap,String source,String label){
+        creditUrl=source;screen.setPhoto(bitmap,label);loaded=true;
+    }
+    private void showCached(int ticket,String previous){
+        if(cacheIO.isShutdown())return;cacheRequestedTicket=ticket;android.content.Context app=getApplicationContext();
+        cacheIO.execute(()->{
+            List<MomentCache.Entry> entries=MomentCache.list(app);int size=entries.size(),start=0;
+            for(int i=0;i<size;i++)if(entries.get(i).source.equals(previous)){start=(i+1)%size;break;}
+            MomentCache.Picture found=null;for(int n=0;n<size;n++){found=MomentCache.load(app,entries.get((start+n)%size));if(found!=null)break;}
+            MomentCache.Picture result=found;int remaining=MomentCache.list(app).size();
+            main.post(()->{
+                if(!foreground||ticket!=generation||isDestroyed()||isFinishing()||onlineTicket==ticket){if(result!=null)result.bitmap.recycle();return;}
+                cacheCount=result!=null?remaining:0;if(result!=null)displayPhoto(result.bitmap,result.source,result.credit);
+                if(failedTicket==ticket)lastPhotoOk=false;updateStatus();
+            });
+        });
+    }
+    private void rememberPhoto(byte[] bytes,String label,String source){
+        if(cacheIO.isShutdown())return;android.content.Context app=getApplicationContext();
+        cacheIO.execute(()->{try{MomentCache.remember(app,bytes,label,source);int count=MomentCache.list(app).size();
+                main.post(()->{if(!isDestroyed()){cacheCount=count;updateStatus();}});
+            }catch(IOException|RuntimeException ignored){/* A full or unavailable cache must not hide the displayed image. */}});
     }
     private boolean active(int ticket){return ticket==generation&&!Thread.currentThread().isInterrupted();}
     private Request request(String url){return new Request.Builder().url(url).header("User-Agent",USER_AGENT).header("Accept","*/*").build();}
@@ -129,8 +147,8 @@ public final class InspirationActivity extends MojiActivity {
                 JSONArray infos=page.optJSONArray("imageinfo");if(infos==null||infos.length()==0)continue;JSONObject info=infos.optJSONObject(0);if(info==null)continue;
                 int width=info.optInt("width"),height=info.optInt("height");if(width<600||height<400||width/(double)height<.7||width/(double)height>2.7)continue;
                 String thumb=info.optString("thumburl",""),link=info.optString("descriptionurl","");if(!allowed(thumb,"upload.wikimedia.org","thumb.wikimedia.org")||!allowed(link,"commons.wikimedia.org"))continue;
-                JSONObject meta=info.optJSONObject("extmetadata");if(meta==null)continue;String license=metadata(meta,"LicenseShortName"),author=metadata(meta,"Artist");if(license.isEmpty())continue;
-                Photo photo=new Photo();photo.thumb=thumb;photo.link=link;photo.credit=(author.isEmpty()?"Wikimedia Commons":author)+" · "+license+"  ↗";candidates.add(photo);
+                JSONObject meta=info.optJSONObject("extmetadata");if(meta==null)continue;String license=metadata(meta,"LicenseShortName"),author=metadata(meta,"Artist");if(license.isEmpty()||license.length()>80||author.isEmpty()||author.length()>140)continue;
+                Photo photo=new Photo();photo.thumb=thumb;photo.link=link;photo.credit=author+" · "+license+" · 已缩放/裁剪";candidates.add(photo);
             }
             if(candidates.isEmpty())throw new IOException("No suitable images");Collections.shuffle(candidates);
             IOException failed=null;
@@ -139,25 +157,34 @@ public final class InspirationActivity extends MojiActivity {
                     byte[] data=fetch(photo.thumb,5*1024*1024,ticket,true);BitmapFactory.Options options=new BitmapFactory.Options();options.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(data,0,data.length,options);
                     if(options.outWidth<1||options.outHeight<1)throw new IOException("Invalid image");int sample=1;while(options.outWidth/sample>1500||options.outHeight/sample>1800)sample*=2;
                     options.inJustDecodeBounds=false;options.inSampleSize=sample;Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,options);if(bitmap==null)throw new IOException("Invalid image");
-                    main.post(()->{if(!foreground||ticket!=generation||isDestroyed()){bitmap.recycle();return;}picture.setImageBitmap(bitmap);if(ValueAnimator.areAnimatorsEnabled()){picture.setAlpha(.45f);picture.animate().alpha(1f).setDuration(450).start();}creditUrl=photo.link;credit.setText(photo.credit);credit.setContentDescription("查看图片作者和授权："+photo.credit);status.setText(playing?"每 30 秒更新 · 点击图片署名查看来源":"播放已暂停 · 点击图片署名查看来源");loaded=true;lastPhotoOk=true;photoLoading=false;schedule();});return;
+                    main.post(()->{if(!foreground||ticket!=generation||isDestroyed()){bitmap.recycle();return;}
+                        onlineTicket=ticket;displayPhoto(bitmap,photo.link,photo.credit);rememberPhoto(data,photo.credit,photo.link);
+                        lastPhotoOk=true;offlineFailures=0;retryAfter=0;photoLoading=false;updateStatus();schedule();});return;
                 }catch(IOException ex){failed=ex;if(!active(ticket))return;}
             }
             throw failed==null?new IOException("No images"):failed;
-        }catch(Exception failure){main.post(()->{if(!foreground||ticket!=generation||isDestroyed())return;if(!loaded){picture.setImageResource(R.drawable.web_earthrise);creditUrl="https://images.nasa.gov/details/as08-14-2383";credit.setText("NASA · 查看图片来源  ↗");}status.setText(loaded?"图片暂时无法更新，稍后可重试":"图片暂时无法加载，已显示离线画面");lastPhotoOk=false;photoLoading=false;schedule();});}
+        }catch(Exception failure){main.post(()->{if(!foreground||ticket!=generation||isDestroyed())return;
+            failedTicket=ticket;lastPhotoOk=false;photoLoading=false;offlineFailures=Math.min(offlineFailures+1,4);
+            retryAfter=android.os.SystemClock.elapsedRealtime()+Math.min(300_000L,30_000L*(1L<<offlineFailures));
+            if(cacheRequestedTicket!=ticket)showCached(ticket,creditUrl);
+            updateStatus();schedule();});}
     }
     private void loadSentence(int ticket){
         try{
             JSONObject data=new JSONObject(new String(fetch("https://v1.hitokoto.cn/?encode=json&c=i",65536,ticket,false),java.nio.charset.StandardCharsets.UTF_8));
             Sentence s=new Sentence();s.text=data.optString("hitokoto","").trim();String who=data.optString("from_who","").trim(),from=data.optString("from","").trim();
-            if(s.text.isEmpty()||s.text.length()>220)throw new IOException("Invalid quote");s.source=(who.isEmpty()||who.equals("null")?"":who)+(from.isEmpty()||from.equals("null")?"":" · "+from)+"  /  一言 ↗";if(s.source.startsWith(" · "))s.source=s.source.substring(3);
-            main.post(()->{if(!foreground||ticket!=generation||isDestroyed())return;quote.setText(s.text);quoteFrom.setText(s.source);quoteUrl="https://hitokoto.cn/";quoteFrom.setClickable(true);quoteFrom.setFocusable(true);});
-        }catch(Exception failure){main.post(()->{if(!foreground||ticket!=generation||isDestroyed())return;quote.setText("留一点空白，给新的发现。");quoteFrom.setText("墨记 · 离线短句");quoteUrl=null;quoteFrom.setClickable(false);quoteFrom.setFocusable(false);});}
+            if(s.text.isEmpty()||s.text.length()>220)throw new IOException("Invalid quote");
+            String author=who.isEmpty()||who.equals("null")?"":who,work=from.isEmpty()||from.equals("null")?"":from;
+            String origin=author.isEmpty()?work:work.isEmpty()?author:author+" · "+work;s.source=origin.isEmpty()?"来自一言":origin+" · 一言";
+            main.post(()->{if(!foreground||ticket!=generation||isDestroyed())return;quoteUrl="https://hitokoto.cn/";screen.setQuote(s.text,s.source,true);});
+        }catch(Exception failure){main.post(()->{if(!foreground||ticket!=generation||isDestroyed()||quoteUrl!=null)return;
+            screen.setQuote("留一点空白，给新的发现。","墨记 · 离线短句",false);});}
     }
     private static boolean allowed(String address,String... hosts){try{URI uri=URI.create(address);if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getUserInfo()!=null||uri.getPort()!=-1)return false;for(String host:hosts)if(host.equalsIgnoreCase(uri.getHost()))return true;}catch(RuntimeException ignored){}return false;}
-    private static String metadata(JSONObject meta,String key){JSONObject entry=meta.optJSONObject(key);if(entry==null)return "";String value=Html.fromHtml(entry.optString("value",""),Html.FROM_HTML_MODE_LEGACY).toString().replaceAll("\\s+"," ").trim();return value.length()>90?value.substring(0,90)+"…":value;}
-    private void open(String address){if(WebAddress.absolute(address)!=null)startActivity(new Intent(this,ReaderActivity.class).putExtra(ReaderActivity.EXTRA_URL,address).putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(this)).putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(this),Ui.fg(this),Ui.mutedColor(this),Ui.accent(this)}).putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(this)));}
-    @Override protected void onResume(){super.onResume();foreground=true;if(!loaded)load();else schedule();}
+    private static String metadata(JSONObject meta,String key){JSONObject entry=meta.optJSONObject(key);if(entry==null)return "";return Html.fromHtml(entry.optString("value",""),Html.FROM_HTML_MODE_LEGACY).toString().replaceAll("\\s+"," ").trim();}
+    private void open(String address){WebOpener.open(this,address);}
+    @Override protected void onResume(){super.onResume();foreground=true;if(!loaded)load();else{updateStatus();schedule();}}
     @Override protected void onPause(){foreground=false;photoLoading=false;generation++;main.removeCallbacks(next);cancelCalls();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle state){state.putBoolean("playing",playing);super.onSaveInstanceState(state);}
-    @Override protected void onDestroy(){generation++;main.removeCallbacks(next);cancelCalls();io.shutdownNow();backgroundWriter.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;main.removeCallbacks(next);cancelCalls();io.shutdownNow();cacheIO.shutdown();backgroundWriter.shutdown();super.onDestroy();}
 }

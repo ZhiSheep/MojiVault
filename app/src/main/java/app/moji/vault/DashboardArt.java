@@ -22,8 +22,9 @@ final class DashboardArt extends View {
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         float w=getWidth(),h=getHeight();
-        int bg=Ui.palette(theme,0),surface=Ui.palette(theme,1),raised=Ui.palette(theme,2);
-        int ink=Ui.palette(theme,3),muted=Ui.palette(theme,4),accent=Ui.palette(theme,5);
+        int style=Ui.style(getContext());
+        int bg=Ui.palette(style,theme,0),surface=Ui.palette(style,theme,1),raised=Ui.palette(style,theme,2);
+        int ink=Ui.palette(style,theme,3),muted=Ui.palette(style,theme,4),accent=Ui.palette(style,theme,5);
         c.save();c.scale(w/80f,h/55f);
         rect(c,0,0,80,55,13,bg);rect(c,4,5,14,50,4,raised);rect(c,6,9,12,15,2,accent);
         for(int i=0;i<3;i++)rect(c,6,22+6*i,12,24+6*i,1,muted);
