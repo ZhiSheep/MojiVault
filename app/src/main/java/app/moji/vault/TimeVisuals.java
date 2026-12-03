@@ -60,12 +60,13 @@ final class TimeVisuals {
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         final String chosen=image==null||image.isEmpty()?TimeRandomPhoto.offline(icon):image;
         ImageView picture=new ImageView(activity);picture.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(picture,new FrameLayout.LayoutParams(-1,-1));
-        Bitmap existing=CACHE.get(chosen);if(existing!=null){picture.setImageBitmap(existing);return box;}
         Context app=activity.getApplicationContext();int target=Ui.dp(activity,128);
+        String cacheKey=chosen+"@"+target;
+        Bitmap existing=CACHE.get(cacheKey);if(existing!=null){picture.setImageBitmap(existing);return box;}
         IMAGES.execute(()->{try{
             Bitmap bitmap;boolean original=true;
             try{bitmap=decode(app,chosen,target);}catch(IOException|RuntimeException unavailable){original=false;bitmap=decode(app,TimeRandomPhoto.offline(icon),target);}
-            Bitmap result=bitmap;if(original)CACHE.put(chosen,result);MAIN.post(()->picture.setImageBitmap(result));
+            Bitmap result=bitmap;if(original)CACHE.put(cacheKey,result);MAIN.post(()->picture.setImageBitmap(result));
         }catch(IOException|RuntimeException ignored){/* Keep a neutral placeholder if even the offline resource is unavailable. */}});
         return box;
     }
@@ -80,10 +81,11 @@ final class TimeVisuals {
     static Bitmap picture(Context context,String icon,String image,int target){
         Context app=context.getApplicationContext();
         String chosen=image==null||image.isEmpty()?TimeRandomPhoto.offline(icon):image;
-        Bitmap cached=CACHE.get(chosen);if(cached!=null&&!cached.isRecycled())return cached;
+        String cacheKey=chosen+"@"+target;
+        Bitmap cached=CACHE.get(cacheKey);if(cached!=null&&!cached.isRecycled())return cached;
         try{
             Bitmap bitmap;
-            try{bitmap=decode(app,chosen,target);CACHE.put(chosen,bitmap);}
+            try{bitmap=decode(app,chosen,target);CACHE.put(cacheKey,bitmap);}
             catch(IOException|RuntimeException unavailable){bitmap=decode(app,TimeRandomPhoto.offline(icon),target);}
             return bitmap;
         }catch(IOException|RuntimeException ignored){return null;}
@@ -97,11 +99,15 @@ final class TimeVisuals {
     static void releaseIfUnused(Context context,String value){
         try{
             if(value==null||value.isEmpty()||DateRecords.get(context).usesImage(value))return;
-            if(TimeRandomPhoto.owns(value)){TimeRandomPhoto.release(context,value);CACHE.remove(value);return;}
+            if(TimeRandomPhoto.owns(value)){TimeRandomPhoto.release(context,value);clearCached(value);return;}
             if(!context.getSharedPreferences(OWNED,0).getBoolean(value,false))return;
             context.getContentResolver().releasePersistableUriPermission(Uri.parse(value),Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            context.getSharedPreferences(OWNED,0).edit().remove(value).apply();CACHE.remove(value);
+            context.getSharedPreferences(OWNED,0).edit().remove(value).apply();clearCached(value);
         }catch(RuntimeException ignored){/* A revoked provider or a failed cleanup must not undo a saved record. */}
+    }
+    private static void clearCached(String value){
+        String prefix=value+"@";
+        for(String key:CACHE.snapshot().keySet())if(key.startsWith(prefix))CACHE.remove(key);
     }
     static void releaseAsync(Context context,String value){
         if(context==null||value==null||value.isEmpty())return;

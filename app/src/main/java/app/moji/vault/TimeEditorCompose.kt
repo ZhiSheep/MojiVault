@@ -39,9 +39,9 @@ import kotlinx.coroutines.withContext
 /** Form-only state. Persistence and activity results stay in TimeActivity. */
 internal class TimeEditorCompose(
     private val activity: TimeActivity,
-    initialName: String, initialNote: String, date: String, minute: Int, kind: Int, cycle: Int,
+    initialName: String, initialNote: String, date: String, minute: Int, kind: Int, cycle: Int, mode: Int,
     image: String, seed: String,
-    private val onKind: IntConsumer, private val onCycle: IntConsumer,
+    private val onKind: IntConsumer, private val onCycle: IntConsumer, private val onMode: IntConsumer,
     private val onDate: Runnable, private val onRandom: Runnable, private val onPick: Runnable,
     private val onSave: Runnable,
 ) {
@@ -53,6 +53,7 @@ internal class TimeEditorCompose(
     private var dateText by mutableStateOf(date)
     private var kindValue by mutableIntStateOf(kind)
     private var cycleValue by mutableIntStateOf(cycle)
+    private var modeValue by mutableIntStateOf(mode)
     private var imageValue by mutableStateOf(image)
     private var seedValue by mutableStateOf(seed)
     private var loading by mutableStateOf(false)
@@ -79,6 +80,10 @@ internal class TimeEditorCompose(
             if (nameError) Text("请填写名称", Modifier.padding(top = 5.dp), color = c.accent, fontSize = 12.sp)
             EditorHeading("图片")
             EditorImage(activity, seedValue, imageValue, loading, onRandom, onPick)
+            EditorHeading("展示方式")
+            Box(Modifier.padding(top = 8.dp)) {
+                TimeDisplayPicker(modeValue) { modeValue = it; onMode.accept(it) }
+            }
             EditorHeading(if (kindValue == DateRecords.ANNIVERSARY) "开始日期" else "目标日期")
             Box(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(MojiTheme.corner(14))).background(c.raised)
                 .clickable { onDate.run() }.heightIn(min = 52.dp).padding(horizontal = 15.dp, vertical = 14.dp), contentAlignment = Alignment.CenterStart) {
@@ -99,7 +104,6 @@ internal class TimeEditorCompose(
             if (kindValue != DateRecords.ANNIVERSARY) {
                 EditorHeading("重复方式")
                 EditorTabs(listOf(DateMath.cycleLabel(0), DateMath.cycleLabel(1), DateMath.cycleLabel(2)), cycleValue) { cycleValue = it; onCycle.accept(it) }
-                Text("重复时间按最初设定推算，已到期的每一次会出现在历史中。", Modifier.padding(top = 8.dp), color = c.muted, fontSize = 12.sp, lineHeight = 17.sp)
             }
             EditorHeading("备注 · 可选")
             EditorField(note, "写下想记住的内容", false, multiline = true) { note = it.take(1000) }
@@ -156,7 +160,7 @@ internal class TimeEditorCompose(
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val personal = image.startsWith("content://")
                 Text(if (personal) "自选图片" else "随机图片", color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (loading) "正在寻找图片…" else if (personal) "图片保留在原位置" else "每条记录单独保存", Modifier.padding(top = 4.dp), color = c.muted, fontSize = 12.sp)
+                if (loading) Text("正在寻找图片…", Modifier.padding(top = 4.dp), color = c.muted, fontSize = 12.sp)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

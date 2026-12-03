@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +44,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 /** UI-only snapshot; storage, actions and visibility-aware favicon loading remain in the activity. */
 internal data class KnowledgeEntry(
-    val group: String, val title: String, val preview: String, val metadata: String,
+    val title: String, val preview: String, val metadata: String,
     val web: Boolean, val url: String
 )
 
@@ -117,15 +116,9 @@ internal object KnowledgeEntries {
         val radius = MojiTheme.corner(if (Ui.apple(activity)) 14 else 20)
         val iconTracker = rememberComposeSiteIconTracker(activity)
         Column {
-            var previous = ""
             rows.forEachIndexed { index, entry ->
-                if (entry.group != previous) {
-                    previous = entry.group
-                    Text(entry.group, Modifier.padding(top = 14.dp, bottom = 8.dp).semantics { heading() }, color = colors.muted,
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                val first = index == 0 || rows[index - 1].group != entry.group
-                val last = index == rows.lastIndex || rows[index + 1].group != entry.group
+                val first = index == 0
+                val last = index == rows.lastIndex
                 val shape = RoundedCornerShape(
                     topStart = if (first) radius else 0.dp, topEnd = if (first) radius else 0.dp,
                     bottomStart = if (last) radius else 0.dp, bottomEnd = if (last) radius else 0.dp
@@ -147,7 +140,7 @@ internal object KnowledgeEntries {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).clickable { actions.open(index) }
                 .semantics { contentDescription = "${entry.title}，${if (entry.web) "网页，点击打开" else "笔记，点击查看"}，${entry.preview}" }
-                .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 2.dp),
+                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (entry.web) {
                     ComposeSiteIcon(activity, entry.url, iconTracker)
@@ -160,12 +153,12 @@ internal object KnowledgeEntries {
                         )
                     }
                 }
-                Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(entry.title, color = colors.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(entry.preview, color = colors.muted, fontSize = 14.sp,
-                        maxLines = if (entry.web) 1 else 2, overflow = TextOverflow.Ellipsis)
-                    Text(entry.metadata, Modifier.padding(top = 3.dp), color = colors.muted, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(entry.metadata, Modifier.padding(top = 1.dp), color = colors.muted, fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

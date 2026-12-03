@@ -19,10 +19,11 @@ upgrades = {
     3: [sql("ALTER TABLE date_record ADD COLUMN icon"), sql("ALTER TABLE date_record ADD COLUMN image_uri")],
     4: [sql("ALTER TABLE date_record ADD COLUMN kind"), sql("ALTER TABLE date_record ADD COLUMN created_at")],
     5: [sql("ALTER TABLE date_record ADD COLUMN creation_token"), sql("CREATE UNIQUE INDEX date_creation_token")],
+    6: [sql("ALTER TABLE date_record ADD COLUMN display_mode")],
 }
 old_base = "CREATE TABLE date_record (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, anchor INTEGER NOT NULL, cycle INTEGER NOT NULL, note TEXT NOT NULL, revision TEXT NOT NULL)"
 
-for old in range(1, 5):
+for old in range(1, 6):
     db = sqlite3.connect(":memory:")
     db.execute(old_base)
     for version in range(2, old + 1):
@@ -30,12 +31,15 @@ for old in range(1, 5):
     db.execute("INSERT INTO date_record(name,anchor,cycle,note,revision) VALUES('事件',20000,2,'备注','rev')")
     if old >= 3: db.execute("UPDATE date_record SET image_uri='content://photo/1'")
     if old >= 4: db.execute("UPDATE date_record SET kind=1,created_at=123")
-    for version in range(old + 1, 6):
+    for version in range(old + 1, 7):
         for statement in upgrades[version]: db.execute(statement)
-    row = db.execute("SELECT name,cycle,note,revision,time_minute,icon,image_uri,kind,created_at,creation_token FROM date_record").fetchone()
-    assert row == ('事件',2,'备注','rev',-1,'clock','content://photo/1' if old>=3 else '',1 if old>=4 else 0,123 if old>=4 else 0,None), (old,row)
+    # Older installations used one global setting; each existing row inherits it.
+    if old == 5: db.execute(sql("UPDATE date_record SET display_mode"), (2,))
+    row = db.execute("SELECT name,cycle,note,revision,time_minute,icon,image_uri,kind,created_at,creation_token,display_mode FROM date_record").fetchone()
+    assert row == ('事件',2,'备注','rev',-1,'clock','content://photo/1' if old>=3 else '',1 if old>=4 else 0,123 if old>=4 else 0,None,2 if old==5 else 0), (old,row)
     db.execute("INSERT INTO date_record(name,anchor,cycle,note,revision) VALUES('兼容旧调用',20001,0,'','rev2')")
     assert db.execute('SELECT COUNT(*) FROM date_record WHERE creation_token IS NULL').fetchone()[0] == 2
+    assert db.execute("SELECT display_mode FROM date_record WHERE name='兼容旧调用'").fetchone()[0] == 0
     db.close()
 
 with tempfile.TemporaryDirectory() as directory:

@@ -16,19 +16,26 @@ import java.util.UUID;
 /** Local date records, independent of the encrypted password vault. */
 final class DateRecords extends SQLiteOpenHelper {
     static final int COUNTDOWN=0,ANNIVERSARY=1;
+    static final int DISPLAY_SIMPLE=0,DISPLAY_PROGRESS=1,DISPLAY_BLOCKS=2;
     private static DateRecords instance;
-    private static final String[] COLUMNS={"id","name","anchor","cycle","note","revision","time_minute","icon","image_uri","kind","created_at"};
+    private static final String[] COLUMNS={"id","name","anchor","cycle","note","revision","time_minute","icon","image_uri","kind","created_at","display_mode"};
+    private final int legacyDisplayMode;
 
     static synchronized DateRecords get(Context c){
         if(instance==null)instance=new DateRecords(c.getApplicationContext());
         return instance;
     }
-    private DateRecords(Context c){super(c,"date-records.db",null,5);setWriteAheadLoggingEnabled(true);}
+    private DateRecords(Context c){
+        super(c,"date-records.db",null,6);
+        int mode=c.getSharedPreferences("time-display",0).getInt("mode",DISPLAY_SIMPLE);
+        legacyDisplayMode=validDisplay(mode)?mode:DISPLAY_SIMPLE;
+        setWriteAheadLoggingEnabled(true);
+    }
     @Override public void onCreate(SQLiteDatabase db){
         db.execSQL("CREATE TABLE date_record (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, "
                 +"anchor INTEGER NOT NULL, cycle INTEGER NOT NULL, note TEXT NOT NULL, revision TEXT NOT NULL, "
                 +"time_minute INTEGER NOT NULL DEFAULT -1, icon TEXT NOT NULL DEFAULT 'clock', image_uri TEXT NOT NULL DEFAULT '', "
-                +"kind INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0, creation_token TEXT)");
+                +"kind INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0, creation_token TEXT, display_mode INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE UNIQUE INDEX date_creation_token ON date_record(creation_token)");
     }
     @Override public void onUpgrade(SQLiteDatabase db,int oldVersion,int newVersion){
@@ -39,16 +46,19 @@ final class DateRecords extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE date_record ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");}
         if(oldVersion<5){db.execSQL("ALTER TABLE date_record ADD COLUMN creation_token TEXT");
             db.execSQL("CREATE UNIQUE INDEX date_creation_token ON date_record(creation_token)");}
+        if(oldVersion<6){db.execSQL("ALTER TABLE date_record ADD COLUMN display_mode INTEGER NOT NULL DEFAULT 0");
+            if(legacyDisplayMode!=DISPLAY_SIMPLE)db.execSQL("UPDATE date_record SET display_mode=?",new Object[]{legacyDisplayMode});}
     }
+    static boolean validDisplay(int mode){return mode>=DISPLAY_SIMPLE&&mode<=DISPLAY_BLOCKS;}
     static final class Row {
         final long id,createdAt;
         final String name,note,revision,icon,imageUri;
         final LocalDate anchor;
-        final int cycle,timeMinute,kind;
+        final int cycle,timeMinute,kind,displayMode;
         Row(Cursor c){
             id=c.getLong(0);name=c.getString(1);anchor=LocalDate.ofEpochDay(c.getLong(2));
             cycle=c.getInt(3);note=c.getString(4);revision=c.getString(5);timeMinute=c.getInt(6);icon=c.getString(7);imageUri=c.getString(8);
-            kind=c.getInt(9);createdAt=c.getLong(10);
+            kind=c.getInt(9);createdAt=c.getLong(10);int display=c.getInt(11);displayMode=validDisplay(display)?display:DISPLAY_SIMPLE;
         }
         LocalDate due(LocalDate today){return DateMath.next(anchor,cycle,today);}
     }
@@ -72,15 +82,18 @@ final class DateRecords extends SQLiteOpenHelper {
         }
     }
     long save(long id,String revision,String name,LocalDate anchor,int timeMinute,int cycle,String note,String icon,String imageUri){
-        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,null,null);
+        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,null,null,null);
     }
     long save(long id,String revision,String name,LocalDate anchor,int timeMinute,int cycle,String note,String icon,String imageUri,int kind){
-        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,kind,null);
+        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,kind,null,null);
     }
     long save(long id,String revision,String name,LocalDate anchor,int timeMinute,int cycle,String note,String icon,String imageUri,int kind,String creationToken){
-        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,kind,creationToken);
+        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,kind,creationToken,null);
     }
-    private long saveInternal(long id,String revision,String name,LocalDate anchor,int timeMinute,int cycle,String note,String icon,String imageUri,Integer kind,String creationToken){
+    long save(long id,String revision,String name,LocalDate anchor,int timeMinute,int cycle,String note,String icon,String imageUri,int kind,String creationToken,int displayMode){
+        return saveInternal(id,revision,name,anchor,timeMinute,cycle,note,icon,imageUri,kind,creationToken,displayMode);
+    }
+    private long saveInternal(long id,String revision,String name,LocalDate anchor,int timeMinute,int cycle,String note,String icon,String imageUri,Integer kind,String creationToken,Integer displayMode){
         String clean=name==null?"":name.trim();
         String memo=note==null?"":note.trim();
         if(clean.isEmpty())throw new IllegalArgumentException("请填写名称");
@@ -91,6 +104,7 @@ final class DateRecords extends SQLiteOpenHelper {
         if(!TimeVisuals.validIcon(icon))throw new IllegalArgumentException("请选择有效图标");
         if(imageUri==null||(!imageUri.isEmpty()&&!imageUri.startsWith("content://")&&!TimeRandomPhoto.owns(imageUri)))throw new IllegalArgumentException("图片地址无效");
         if(kind!=null&&kind!=COUNTDOWN&&kind!=ANNIVERSARY)throw new IllegalArgumentException("请选择有效的记录类型");
+        if(displayMode!=null&&!validDisplay(displayMode))throw new IllegalArgumentException("请选择有效的展示方式");
         if(id==0&&creationToken!=null){
             try{if(!UUID.fromString(creationToken).toString().equals(creationToken))throw new IllegalArgumentException();}
             catch(IllegalArgumentException invalid){throw new IllegalArgumentException("创建标识无效",invalid);}
@@ -98,6 +112,7 @@ final class DateRecords extends SQLiteOpenHelper {
         ContentValues values=new ContentValues();values.put("name",clean);values.put("anchor",anchor.toEpochDay());
         values.put("time_minute",timeMinute);values.put("cycle",cycle);values.put("note",memo);values.put("icon",icon);values.put("image_uri",imageUri);values.put("revision",UUID.randomUUID().toString());
         if(kind!=null)values.put("kind",kind);
+        if(displayMode!=null)values.put("display_mode",displayMode);
         SQLiteDatabase db=getWritableDatabase();
         if(id==0){
             values.put("created_at",System.currentTimeMillis());
@@ -109,7 +124,8 @@ final class DateRecords extends SQLiteOpenHelper {
                         Row existing=new Row(cursor);
                         boolean same=existing.name.equals(clean)&&existing.anchor.equals(anchor)&&existing.timeMinute==timeMinute
                                 &&existing.cycle==cycle&&existing.note.equals(memo)&&existing.icon.equals(icon)
-                                &&existing.imageUri.equals(imageUri)&&existing.kind==(kind==null?COUNTDOWN:kind);
+                                &&existing.imageUri.equals(imageUri)&&existing.kind==(kind==null?COUNTDOWN:kind)
+                                &&(displayMode==null||existing.displayMode==displayMode);
                         if(!same)throw new IllegalStateException("这条记录已保存，但内容已变化，请返回列表查看");
                         db.setTransactionSuccessful();return existing.id;
                     }
@@ -125,6 +141,11 @@ final class DateRecords extends SQLiteOpenHelper {
     }
     boolean remove(long id,String revision){
         return getWritableDatabase().delete("date_record","id=? AND revision=?",new String[]{String.valueOf(id),revision})==1;
+    }
+    boolean setDisplayMode(long id,String revision,int mode){
+        if(revision==null||!validDisplay(mode))return false;
+        ContentValues values=new ContentValues();values.put("display_mode",mode);values.put("revision",UUID.randomUUID().toString());
+        return getWritableDatabase().update("date_record",values,"id=? AND revision=?",new String[]{Long.toString(id),revision})==1;
     }
     /** Set an explicit progress start for an old countdown without overwriting concurrent edits. */
     boolean setProgressStart(long id,String revision,LocalDate expectedOccurrence){

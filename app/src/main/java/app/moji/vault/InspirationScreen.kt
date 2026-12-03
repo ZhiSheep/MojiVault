@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,9 +37,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -46,7 +52,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -126,16 +138,62 @@ private fun Content(data: InspirationState, openPhoto: Runnable, openQuote: Runn
                 Action("设为首页时间背景", false, !data.backgroundBusy, setBackground, Modifier.weight(1f))
                 if (data.canClear) Action("清除背景", false, !data.backgroundBusy, clearBackground, Modifier)
             }
-            Column(Modifier.fillMaxWidth().padding(start = 3.dp, end = 3.dp, top = 25.dp, bottom = 5.dp)) {
-                Text("一言", color = colors.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                Text(data.quote, Modifier.padding(top = 12.dp), color = colors.foreground, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-                val source = if (data.quoteLink) Modifier.clickable { openQuote.run() } else Modifier
-                Text(data.quoteSource, source.padding(top = 15.dp), color = colors.muted, fontSize = 13.sp)
-            }
+            QuotePaper(data, openQuote)
             Row(Modifier.fillMaxWidth().padding(top = 23.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Action("换一组", true, true, next, Modifier.weight(1f))
                 Action(if (data.playing) "暂停播放" else "继续播放", false, true, togglePlay, Modifier.weight(1f))
             }
+        }
+    }
+}
+
+/** A restrained paper edge, used for the existing sentence rather than extra content. */
+private object QuotePaperShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val radius = with(density) { 11.dp.toPx() }.coerceAtMost(size.minDimension / 4)
+        val notch = with(density) { 3.dp.toPx() }
+        val step = with(density) { 21.dp.toPx() }
+        val path = Path().apply {
+            moveTo(radius, 0f); lineTo(size.width - radius, 0f)
+            quadraticTo(size.width, 0f, size.width, radius)
+            lineTo(size.width, size.height - radius); quadraticTo(size.width, size.height, size.width - radius, size.height)
+            lineTo(radius, size.height); quadraticTo(0f, size.height, 0f, size.height - radius)
+            var y = size.height - radius - step / 2
+            while (y > radius + notch) {
+                lineTo(0f, y + notch); quadraticTo(notch * 1.6f, y, 0f, y - notch); y -= step
+            }
+            lineTo(0f, radius); quadraticTo(0f, 0f, radius, 0f); close()
+        }
+        return Outline.Generic(path)
+    }
+}
+
+@Composable
+private fun QuotePaper(data: InspirationState, openQuote: Runnable) {
+    val dark = MojiTheme.isDark
+    val paper = if (dark) Color(0xFF252525) else Color(0xFFF8F7F3)
+    val ink = if (dark) Color(0xFFF3F2EE) else Color(0xFF282827)
+    val muted = if (dark) Color(0xFFB7B6B2) else Color(0xFF706E68)
+    val marker = when {
+        dark -> Color(0xFF49535A)
+        MojiTheme.style == 1 -> Color(0xFFE1E1DF)
+        else -> Color(0xFFDCE6EC)
+    }
+    val note = if (dark) Color(0xFF343433) else Color(0xFFEDEBE5)
+    val marked = remember(data.quote, marker) {
+        buildAnnotatedString { withStyle(SpanStyle(background = marker)) { append(data.quote) } }
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 23.dp, bottom = 4.dp)
+        .shadow(if (dark) 0.dp else 2.dp, QuotePaperShape).clip(QuotePaperShape).background(paper)
+        .border(1.dp, ink.copy(alpha = .08f), QuotePaperShape).padding(start = 22.dp, end = 18.dp, top = 15.dp, bottom = 18.dp)) {
+        Text("“", color = muted.copy(alpha = .8f), fontSize = 45.sp, lineHeight = 42.sp, fontFamily = FontFamily.Serif)
+        Text(marked, Modifier.padding(top = 3.dp), color = ink, fontSize = 20.sp, lineHeight = 32.sp, fontFamily = FontFamily.Serif)
+        val source = if (data.quoteLink) Modifier.clickable { openQuote.run() } else Modifier
+        Column(Modifier.fillMaxWidth().padding(top = 20.dp).clip(RoundedCornerShape(7.dp)).background(note)
+            .then(source).padding(horizontal = 13.dp, vertical = 11.dp)) {
+            Text("出处", color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text("${data.quoteSource}${if (data.quoteLink) "  ↗" else ""}", Modifier.padding(top = 5.dp),
+                color = ink, fontSize = 14.sp, lineHeight = 20.sp)
         }
     }
 }

@@ -353,10 +353,9 @@ private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit
 @Composable
 private fun BottomChrome(activity: MainActivity, safeSource: View, page: String, previousPage: String, onCommand: (String)->Unit) {
     val c=MojiTheme.colors
-    if(MojiTheme.style==1){ MinimalBottomChrome(activity,safeSource,page,onCommand); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val navWidth = (maxWidth - 94.dp).coerceIn(192.dp,264.dp)
-        val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"),Triple("vault","vault","密码"))
+        val navWidth = (maxWidth - 104.dp).coerceIn(144.dp,420.dp)
+        val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
         val selectedIndex=nav.indexOfFirst { it.first == page }.coerceAtLeast(0)
         val oldIndex=nav.indexOfFirst { it.first == previousPage }.let { if(it<0) selectedIndex else it }
         val lens = remember(page,previousPage) { Animatable(oldIndex.toFloat()) }
@@ -388,33 +387,11 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
 }
 
 @Composable
-private fun MinimalBottomChrome(activity:MainActivity,safeSource:View,page:String,onCommand:(String)->Unit){
-    val c=MojiTheme.colors
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(c.surface)) {
-            Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-            Row(Modifier.fillMaxWidth().padding(start=8.dp,end=88.dp,top=5.dp,bottom=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"),Triple("vault","vault","密码")).forEach { (key,icon,title) ->
-                    val selected=key==page
-                    Column(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(MojiTheme.corner(15)))
-                        .background(if(selected)c.raised else Color.Transparent).clickable{if(!selected)onCommand(key)}
-                        .semantics{this.selected=selected;contentDescription=title},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                        MainIcon(icon,if(selected)c.foreground else c.muted,Modifier.size(20.dp))
-                        Text(title,color=if(selected)c.foreground else c.muted,fontSize=10.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
-                    }
-                }
-            }
-        }
-        Box(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=18.dp)){QuickAdd(activity,safeSource,onCommand)}
-    }
-}
-
-@Composable
 private fun QuickAdd(activity:MainActivity,safeSource:View,onCommand:(String)->Unit){
     val c=MojiTheme.colors
     var anchor by remember{mutableStateOf<View?>(null)}
     Box {
-        val shape=RoundedCornerShape(if(MojiTheme.style==1)MojiTheme.corner(23) else 50.dp)
+        val shape=RoundedCornerShape(50)
         Box(Modifier.size(60.dp).clip(shape).clickable{
             anchor?.let { view ->
                 GlassMenu(activity,view,safeSource).title("快捷操作")
@@ -426,7 +403,7 @@ private fun QuickAdd(activity:MainActivity,safeSource:View,onCommand:(String)->U
         }.semantics{contentDescription="快捷操作"},contentAlignment=Alignment.Center) {
             AndroidView(factory={context->FrameLayout(context).apply {
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                if(Ui.style(context)==1)background=Ui.shape(context,Ui.action(context),23)
+                if(Ui.style(context)==1)background=Ui.shape(context,Ui.action(context),31)
                 else Glass.dock(this,safeSource,Ui.action(context),31)
                 anchor=this
             }},modifier=Modifier.matchParentSize())

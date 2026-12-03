@@ -29,10 +29,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -155,7 +151,7 @@ public final class KnowledgeActivity extends MojiActivity {
             boolean web=item.kind.equals("web");
             String preview=item.body.trim().isEmpty()?(web?item.url:"暂无正文"):item.body.trim();
             String meta=DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
-            rows.add(new KnowledgeEntry(dayGroup(item.modified),item.title,preview,meta,web,item.url));
+            rows.add(new KnowledgeEntry(item.title,preview,meta,web,item.url));
         }
         KnowledgeEntries.attach(this,results,rows,new KnowledgeEntriesActions(){
             @Override public void open(int index){Item item=shown.get(index);if(item.kind.equals("web"))KnowledgeActivity.this.open(item.url);else KnowledgeActivity.this.detail(item.kind,item.id);}
@@ -201,10 +197,6 @@ public final class KnowledgeActivity extends MojiActivity {
     private void cancelVisibleIcons(){
         for(PendingIcon item:activeIcons)WebsiteIcon.cancel(item.target);
         activeIcons.clear();
-    }
-    private String dayGroup(long timestamp){
-        LocalDate date=Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()).toLocalDate();long days=ChronoUnit.DAYS.between(date,LocalDate.now());
-        if(days<=0)return "今天";if(days==1)return "昨天";if(days<=7)return "近 7 天";if(days<=30)return "近 30 天";return "更早";
     }
     private void loadByUrl(String link){
         begin(DETAIL,"知识库",this::finish);Ui.add(content,KnowledgeMessagesCompose.create(this,"","正在读取…","",null),12);int ticket=generation;

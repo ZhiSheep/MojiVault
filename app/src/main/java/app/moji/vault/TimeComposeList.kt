@@ -13,7 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +26,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -74,9 +74,8 @@ internal class TimeComposeList(
     loadMore: Runnable,
     private val open: Consumer<TimeListEntry>,
     now: Instant,
-    private val mode: Int,
 ) {
-    private val cards = entries.map { TimeCardState(it, now, mode) }
+    private val cards = entries.map { TimeCardState(it, now) }
     val view: View = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent {
@@ -100,30 +99,30 @@ internal class TimeComposeList(
             MojiTheme(Ui.style(activity), Ui.theme(activity)) {
                 Column(Modifier.fillMaxWidth()) {
                     TimeTabs(activity, history, changeHistory)
-                    Spacer(Modifier.height(if (cards.isEmpty()) 14.dp else 10.dp))
+                    Spacer(Modifier.height(if (cards.isEmpty()) 14.dp else 12.dp))
                     if (cards.isEmpty()) TimeEmpty(history)
                     cards.forEachIndexed { index, card ->
-                        if (index > 0) Spacer(Modifier.height(10.dp))
-                        key(card.entry.row.id, card.entry.date) { TimeCard(activity, card, mode, open) }
+                        if (index > 0) Spacer(Modifier.height(9.dp))
+                        key(card.entry.row.id, card.entry.date) { TimeCard(activity, card, open) }
                     }
                     if (more) { Spacer(Modifier.height(14.dp)); MoreHistory(activity, loadMore) }
                 }
             }
         }
     }
-    fun update(now: Instant) { cards.forEach { it.refreshVisibility(activity); if (it.visible) it.update(now, mode) } }
+    fun update(now: Instant) { cards.forEach { it.refreshVisibility(activity); if (it.visible) it.update(now) } }
     fun hasSeconds(): Boolean = cards.any { !it.entry.past && it.entry.row.timeMinute >= 0 }
 }
 
 private data class TimeDisplay(val value: String, val unit: String, val seconds: String, val progress: Float)
-private class TimeCardState(val entry: TimeListEntry, now: Instant, mode: Int) {
+private class TimeCardState(val entry: TimeListEntry, now: Instant) {
     var visible by mutableStateOf(false); private set
     var coordinates: LayoutCoordinates? = null
     var image by mutableStateOf<Bitmap?>(null); private set
     var imageEpoch by mutableIntStateOf(0); private set
     private var imageJob: Job? = null
-    var display by mutableStateOf(makeDisplay(entry, now, mode))
-    fun update(now: Instant, mode: Int) { val next = makeDisplay(entry, now, mode); if (next != display) display = next }
+    var display by mutableStateOf(makeDisplay(entry, now))
+    fun update(now: Instant) { val next = makeDisplay(entry, now); if (next != display) display = next }
     fun hide() {
         if (visible || image != null || imageJob != null) imageEpoch++
         visible = false
@@ -152,71 +151,135 @@ private object TimeImageDecoder {
     private val locks = Array(32) { Mutex() }
     fun lock(key: String): Mutex = locks[(key.hashCode() and Int.MAX_VALUE) % locks.size]
 }
-private fun makeDisplay(entry: TimeListEntry, now: Instant, mode: Int): TimeDisplay {
+private fun makeDisplay(entry: TimeListEntry, now: Instant): TimeDisplay {
     val parts = TimeActivity.cardParts(entry.row, entry.date, entry.past, now)
     val r = entry.row
-    val fraction = if (mode == 0 || r.kind == DateRecords.ANNIVERSARY) Float.NaN else
-        TimeProgressMath.fraction(r.createdAt, r.anchor, r.cycle, r.timeMinute, entry.date, now, ZoneId.systemDefault())
+    val fraction = when {
+        r.displayMode == DateRecords.DISPLAY_SIMPLE -> Float.NaN
+        r.kind == DateRecords.ANNIVERSARY -> TimeProgressMath.anniversaryFraction(r.anchor, r.timeMinute, now, ZoneId.systemDefault())
+        else -> TimeProgressMath.fraction(r.createdAt, r.anchor, r.cycle, r.timeMinute, entry.date, now, ZoneId.systemDefault())
+    }
     return TimeDisplay(parts.value, parts.unit, parts.seconds, fraction)
 }
 
 @Composable
-private fun TimeCard(activity: TimeActivity, card: TimeCardState, mode: Int, open: Consumer<TimeListEntry>) {
+private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer<TimeListEntry>) {
     val row = card.entry.row
-    val colors = MojiTheme.colors
-    val shape = RoundedCornerShape(MojiTheme.corner(if (Ui.apple(activity)) 16 else 23))
+    val mode = row.displayMode
+    val shape = RoundedCornerShape(MojiTheme.corner(if (Ui.apple(activity)) 19 else 25))
     val count = card.display
     val date = remember(card.entry.date, row.timeMinute, row.cycle, row.kind) {
         card.entry.date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")) +
             (if (row.timeMinute < 0) "" else String.format(Locale.ROOT, "  %02d:%02d", row.timeMinute / 60, row.timeMinute % 60)) +
             (if (row.kind == DateRecords.ANNIVERSARY) " · 纪念日" else if (row.cycle == DateMath.ONCE) "" else " · " + DateMath.cycleLabel(row.cycle))
     }
-    Column(Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
+    LoadTimeImage(activity, card)
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { coordinates ->
         val wasVisible = card.visible
         card.coordinates = coordinates
         card.refreshVisibility(activity)
-        if (card.visible && !wasVisible) card.update(Instant.now(), mode)
-    }.clip(shape).background(colors.surface)
-        .then(if (Ui.apple(activity)) Modifier else Modifier.border(1.dp, colors.line, shape))
-        .clickable { open.accept(card.entry) }.padding(start = 12.dp, top = 11.dp, end = 15.dp, bottom = 11.dp)
-        .heightIn(min = 56.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TimeBadge(activity, card, Modifier.size(48.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(row.name, color = colors.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(5.dp))
-                Text(date, color = colors.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    AnimatedContent(count.value, transitionSpec = {
-                        if (ValueAnimator.areAnimatorsEnabled()) fadeIn(tween(150)) togetherWith fadeOut(tween(150))
-                        else fadeIn(snap()) togetherWith fadeOut(snap())
-                    }, label = "time value") { value ->
-                        Text(value, color = colors.foreground, fontSize = 25.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    }
-                    Text(count.unit, Modifier.padding(start = 3.dp, bottom = 2.dp), color = colors.muted, fontSize = 11.sp)
-                }
-                if (count.seconds.isNotEmpty()) Text(count.seconds, Modifier.padding(top = 2.dp), color = colors.muted, fontSize = 11.sp, maxLines = 1)
-            }
+        if (card.visible && !wasVisible) card.update(Instant.now())
+    }.clip(shape).background(Color(0xFF303438)).clickable { open.accept(card.entry) }) {
+        card.image?.takeUnless { it.isRecycled }?.let {
+            Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
-        if (mode != 0 && row.kind != DateRecords.ANNIVERSARY) {
-            if (count.progress.isNaN()) Text("这条记录没有可用的进度起点", Modifier.padding(top = 5.dp), color = colors.muted, fontSize = 11.sp)
-            else {
-                Spacer(Modifier.height(5.dp))
-                TimeProgress(count.progress, mode, Modifier.fillMaxWidth().height(if (mode == 1) 27.dp else 17.dp))
-            }
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
+            Color.Black.copy(alpha = .73f), Color.Black.copy(alpha = .43f), Color.Black.copy(alpha = .70f)))))
+        when (mode) {
+            DateRecords.DISPLAY_PROGRESS -> TimeProgressBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past, Modifier.matchParentSize())
+            DateRecords.DISPLAY_BLOCKS -> TimeGridBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past, Modifier.matchParentSize())
+        }
+        when (mode) {
+            DateRecords.DISPLAY_PROGRESS -> ProgressTimeCard(row.name, date, count, row.kind == DateRecords.ANNIVERSARY, card.entry.past)
+            DateRecords.DISPLAY_BLOCKS -> GridTimeCard(row.name, date, count, row.kind == DateRecords.ANNIVERSARY, card.entry.past)
+            else -> CompactTimeCard(row.name, date, count)
         }
     }
 }
 
 @Composable
-private fun TimeBadge(activity: TimeActivity, card: TimeCardState, modifier: Modifier) {
+private fun CompactTimeCard(name: String, date: String, count: TimeDisplay) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 19.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            TimeTitle(name)
+            Text(date, Modifier.padding(top = 5.dp), color = Color.White.copy(alpha = .83f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(horizontalAlignment = Alignment.End) {
+            TimeNumber(count, 29)
+            if (count.seconds.isNotEmpty()) Text(count.seconds, Modifier.padding(top = 2.dp), color = Color.White.copy(alpha = .85f), fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ProgressTimeCard(name: String, date: String, count: TimeDisplay, anniversary: Boolean, past: Boolean) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(horizontal = 19.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { TimeTitle(name) }
+            Spacer(Modifier.width(10.dp))
+            Text(date, Modifier.widthIn(max = 160.dp), color = Color.White.copy(alpha = .82f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+            Column(Modifier.weight(1f)) {
+                TimeNumber(count, 33)
+                if (count.seconds.isNotEmpty()) Text(count.seconds, color = Color.White.copy(alpha = .85f), fontSize = 12.sp, maxLines = 1)
+            }
+            Text(if (count.progress.isNaN()) missingProgress(anniversary, past)
+                else "${if (anniversary) "周年进度" else "已过"} ${kotlin.math.round(count.progress * 100).toInt()}%",
+                Modifier.padding(bottom = 3.dp), color = Color.White.copy(alpha = .85f), fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun GridTimeCard(name: String, date: String, count: TimeDisplay, anniversary: Boolean, past: Boolean) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(horizontal = 19.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            TimeNumber(count, 34)
+            if (count.seconds.isNotEmpty()) Text(count.seconds, color = Color.White.copy(alpha = .85f), fontSize = 11.sp, maxLines = 1)
+        }
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f),horizontalAlignment = Alignment.End) {
+            Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(date, Modifier.padding(top = 5.dp), color = Color.White.copy(alpha = .86f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (count.progress.isNaN()) Text(missingProgress(anniversary, past), Modifier.padding(top = 4.dp),
+                color = Color.White.copy(alpha = .85f), fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+private fun missingProgress(anniversary: Boolean, past: Boolean) = when {
+    anniversary -> "尚未开始"
+    past -> "暂无进度"
+    else -> "设置进度起点"
+}
+
+@Composable private fun TimeTitle(name: String) {
+    Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable private fun TimeNumber(count: TimeDisplay, size: Int) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        AnimatedContent(count.value, transitionSpec = {
+            if (ValueAnimator.areAnimatorsEnabled()) fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+            else fadeIn(snap()) togetherWith fadeOut(snap())
+        }, label = "time value") { value ->
+            Text(value, color = Color.White, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Text(count.unit, Modifier.padding(start = 4.dp, bottom = 3.dp), color = Color.White.copy(alpha = .88f), fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun LoadTimeImage(activity: TimeActivity, card: TimeCardState) {
     val row = card.entry.row
     val seed = if (row.id > 0) "time-record-${row.id}" else row.icon
-    val target = Ui.dp(activity, 128)
+    val target = activity.resources.displayMetrics.widthPixels.coerceIn(480, 960)
     val visible = card.visible
     LaunchedEffect(visible, row.id, row.imageUri, card.imageEpoch) {
         if (!visible) return@LaunchedEffect
@@ -233,42 +296,39 @@ private fun TimeBadge(activity: TimeActivity, card: TimeCardState, modifier: Mod
             if (card.visible && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) card.showImage(loaded)
         } finally { card.untrack(job) }
     }
-    Box(modifier.clip(RoundedCornerShape(15.dp)).background(MojiTheme.colors.raised)) {
-        card.image?.takeUnless { it.isRecycled }?.let {
-            Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+}
+
+@Composable
+private fun TimeProgressBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, modifier: Modifier) {
+    val progress by animateFloatAsState(if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f),
+        animationSpec = if (ValueAnimator.areAnimatorsEnabled()) tween(220) else snap(), label = "time progress")
+    val description = if (fraction.isNaN()) missingProgress(anniversary, past)
+        else "${if (anniversary) "周年" else "时间"}进度，已过 ${kotlin.math.round(progress * 100).toInt()}%"
+    Canvas(modifier.semantics { contentDescription = description }) {
+        if (progress > 0f) {
+            val width = size.width * progress
+            drawRect(brush = Brush.horizontalGradient(listOf(Color.White.copy(alpha = .04f), Color.White.copy(alpha = .10f)), endX = width),
+                size = Size(width, size.height))
+            if (progress < 1f) drawLine(Color.White.copy(alpha = .18f), Offset(width, 13.dp.toPx()),
+                Offset(width, size.height - 13.dp.toPx()), 1.dp.toPx())
         }
     }
 }
 
 @Composable
-private fun TimeProgress(fraction: Float, mode: Int, modifier: Modifier) {
-    val colors = MojiTheme.colors
-    val foreground = if (MojiTheme.style == 2) colors.accent else colors.foreground
-    val quiet = androidx.compose.ui.graphics.lerp(colors.surface, foreground, .13f)
-    val progress by animateFloatAsState(fraction.coerceIn(0f, 1f),
-        animationSpec = if (ValueAnimator.areAnimatorsEnabled()) tween(420) else snap(), label = "time progress")
-    Canvas(modifier.semantics { contentDescription = "时间进度，已过 ${kotlin.math.round(progress * 100).toInt()}%" }) {
-        if (mode == 2) {
-            val gap = 3.dp.toPx(); val h = 6.dp.toPx(); val width = (size.width - gap * 11) / 12
-            if (width > 0) repeat(12) { i ->
-                val x = i * (width + gap); val y = (size.height - h) / 2; val remain = (i + 1 - progress * 12).coerceIn(0f, 1f)
-                drawRoundRect(quiet, Offset(x, y), Size(width, h), CornerRadius(h / 2))
-                if (remain > 0) drawRoundRect(foreground.copy(alpha = (40 + remain * 200) / 255f), Offset(x, y), Size(width, h), CornerRadius(h / 2))
-            }
-        } else {
-            val left = 7.dp.toPx(); val right = size.width - left; val y = size.height - 4.dp.toPx(); val thickness = 3.dp.toPx()
-            if (right > left) {
-                drawLine(colors.raised, Offset(left, y), Offset(right, y), thickness)
-                val x = left + (right - left) * progress
-                drawLine(foreground, Offset(left, y), Offset(x, y), thickness)
-                val top = y - 14.dp.toPx(); drawCircle(foreground, 2.dp.toPx(), Offset(x, top))
-                val stroke = 1.5.dp.toPx()
-                drawLine(foreground, Offset(x, top + 3.dp.toPx()), Offset(x, top + 8.dp.toPx()), stroke)
-                drawLine(foreground, Offset(x, top + 5.dp.toPx()), Offset(x - 3.dp.toPx(), top + 7.dp.toPx()), stroke)
-                drawLine(foreground, Offset(x, top + 5.dp.toPx()), Offset(x + 3.dp.toPx(), top + 6.dp.toPx()), stroke)
-                drawLine(foreground, Offset(x, top + 8.dp.toPx()), Offset(x - 2.5.dp.toPx(), top + 11.dp.toPx()), stroke)
-                drawLine(foreground, Offset(x, top + 8.dp.toPx()), Offset(x + 2.5.dp.toPx(), top + 11.dp.toPx()), stroke)
-            }
+private fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, modifier: Modifier) {
+    val target = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+    val progress by animateFloatAsState(target, animationSpec = if (ValueAnimator.areAnimatorsEnabled()) tween(220) else snap(), label = "time grid")
+    val description = if (fraction.isNaN()) missingProgress(anniversary, past)
+        else "${if (anniversary) "周年" else "时间"}进度，已过 ${kotlin.math.round(progress * 100).toInt()}%"
+    Canvas(modifier.semantics { contentDescription = description }) {
+        val columns = 24; val rows = 6; val cells = columns * rows
+        val gap = 1.dp.toPx(); val width = (size.width - gap * (columns - 1)) / columns; val height = (size.height - gap * (rows - 1)) / rows
+        if (width > 0 && height > 0) repeat(cells) { index ->
+            val remaining = if (fraction.isNaN()) .45f else (index + 1 - progress * cells).coerceIn(0f, 1f)
+            val position = Offset((index % columns) * (width + gap), (index / columns) * (height + gap))
+            drawRoundRect(Color.Black.copy(alpha = (1f - remaining) * .16f), position, Size(width, height), CornerRadius(1.dp.toPx()))
+            if (remaining > 0f) drawRoundRect(Color.White.copy(alpha = remaining * .035f), position, Size(width, height), CornerRadius(1.dp.toPx()))
         }
     }
 }

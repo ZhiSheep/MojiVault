@@ -31,6 +31,12 @@ public final class TimeProgressMathTest {
         close(.5f,TimeProgressMath.fraction(instant("2026-03-08T05:00:00Z").toEpochMilli(),spring,DateMath.ONCE,-1,spring,instant("2026-03-08T16:30:00Z"),ny));
         close(.5f,TimeProgressMath.fraction(instant("2026-11-01T04:00:00Z").toEpochMilli(),fall,DateMath.ONCE,-1,fall,instant("2026-11-01T16:30:00Z"),ny));
         unknown(TimeProgressMath.fraction(created,once,DateMath.ONCE,1440,once,instant("2027-01-06T00:00:00Z"),UTC));
+        LocalDate anniversary=day("2024-02-29");
+        unknown(TimeProgressMath.anniversaryFraction(anniversary,-1,instant("2024-02-28T23:59:59Z"),UTC));
+        close(0f,TimeProgressMath.anniversaryFraction(anniversary,-1,instant("2024-02-29T00:00:00Z"),UTC));
+        close(182f/365f,TimeProgressMath.anniversaryFraction(anniversary,-1,instant("2024-08-29T00:00:00Z"),UTC));
+        close(0f,TimeProgressMath.anniversaryFraction(anniversary,540,instant("2025-02-28T09:00:00Z"),UTC));
+        unknown(TimeProgressMath.anniversaryFraction(anniversary,1440,instant("2025-02-28T09:00:00Z"),UTC));
         System.out.println("TimeProgressMath creation, recurrences and DST: PASS");
     }
 }

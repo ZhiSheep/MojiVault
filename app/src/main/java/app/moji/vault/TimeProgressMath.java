@@ -30,4 +30,27 @@ final class TimeProgressMath {
         }catch(DateTimeException|ArithmeticException invalid){return Float.NaN;}
     }
     private static double seconds(Duration duration){return duration.getSeconds()+duration.getNano()/1_000_000_000d;}
+
+    /** Progress through the current anniversary year; there is no cycle before it begins. */
+    static float anniversaryFraction(LocalDate anchor,int minute,Instant now,ZoneId zone){
+        if(anchor==null||now==null||zone==null||minute< -1||minute>=1440)return Float.NaN;
+        try{
+            LocalDate today=now.atZone(zone).toLocalDate();
+            LocalDate previous=DateMath.previous(anchor,DateMath.YEARLY,today);
+            if(previous==null)return Float.NaN;
+            Instant start=anniversaryAt(previous,minute,zone);
+            if(now.isBefore(start)){
+                previous=DateMath.previous(anchor,DateMath.YEARLY,previous.minusDays(1));
+                if(previous==null)return Float.NaN;
+                start=anniversaryAt(previous,minute,zone);
+            }
+            LocalDate next=DateMath.next(anchor,DateMath.YEARLY,previous.plusDays(1));
+            Instant end=anniversaryAt(next,minute,zone);
+            if(!start.isBefore(end))return Float.NaN;
+            return (float)Math.max(0,Math.min(1,seconds(Duration.between(start,now))/seconds(Duration.between(start,end))));
+        }catch(DateTimeException|ArithmeticException invalid){return Float.NaN;}
+    }
+    private static Instant anniversaryAt(LocalDate date,int minute,ZoneId zone){
+        return minute<0?date.atStartOfDay(zone).toInstant():DateMath.at(date,minute,zone);
+    }
 }
