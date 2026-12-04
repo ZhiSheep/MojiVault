@@ -11,7 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.TreeSet;
 
-/** Notification preferences contain only package names and capture options. */
+/** Local recording, advertising and selective-reminder preferences. */
 public final class NotificationRules {
     private static final String PREF = "notification-rules";
     private static final int LIMIT = 500;
@@ -72,7 +72,9 @@ public final class NotificationRules {
             for (String pkg : packages(c)) apps.put(pkg, options(c, pkg).mode);
             JSONObject ads = new JSONObject().put("enabled", adsEnabled(c))
                     .put("apps", new JSONArray(new TreeSet<>(p.getStringSet("adApps", java.util.Collections.emptySet()))));
-            JSONObject settings = new JSONObject().put("apps",apps).put("ads", ads);
+            JSONObject reminders=new JSONObject();
+            for(String pkg:SelectiveRules.packages(c))reminders.put(pkg,SelectiveRules.json(SelectiveRules.get(c,pkg)));
+            JSONObject settings = new JSONObject().put("apps",apps).put("ads", ads).put("reminders",reminders);
             return new JSONObject().put("version",1).put("modules",new JSONObject().put("notifications",settings));
         } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
     }
@@ -90,8 +92,8 @@ public final class NotificationRules {
             JSONObject modules = root.getJSONObject("modules");
             keys(modules,"notifications");
             JSONObject n = modules.getJSONObject("notifications");
-            keys(n,"apps","ads");
-            if(n.length()==0)throw new JSONException("请提供 apps 或 ads");
+            keys(n,"apps","ads","reminders");
+            if(n.length()==0)throw new JSONException("请提供通知设置");
             if(n.has("apps")){
                 JSONObject apps=n.getJSONObject("apps");
                 if (apps.length()>LIMIT) throw new JSONException("应用数量过多");
@@ -113,6 +115,7 @@ public final class NotificationRules {
                     }
                 }
             }
+            if(n.has("reminders"))SelectiveRules.validate(n.getJSONObject("reminders"));
         }catch(JSONException e){ throw new IllegalArgumentException(e.getMessage(), e); }
     }
 
@@ -130,6 +133,10 @@ public final class NotificationRules {
             if(ad.has("enabled"))ed.putBoolean("adsEnabled",ad.optBoolean("enabled"));
             JSONArray a=ad.optJSONArray("apps");
             if(a!=null){Set<String> next=new LinkedHashSet<>();for(int i=0;i<a.length();i++)next.add(a.optString(i));ed.putStringSet("adApps",next);}
+        }
+        JSONObject reminders=n.optJSONObject("reminders");
+        if(reminders!=null)for(Iterator<String> it=reminders.keys();it.hasNext();){
+            String pkg=it.next();ed.putString(SelectiveRules.PREFIX+pkg,reminders.optJSONObject(pkg).toString());
         }
         ConfigJournal.append(c,ed,ConfigJournal.diff(exportConfig(c),root));
         if(!ed.commit())throw new IllegalStateException("未能保存通知设置");

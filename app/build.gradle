@@ -16,8 +16,8 @@ android {
         applicationId 'app.moji.vault'
         minSdk 30
         targetSdk 35
-        versionCode 162
-        versionName '1.6.2'
+        versionCode 165
+        versionName '1.6.5'
     }
 
     compileOptions {

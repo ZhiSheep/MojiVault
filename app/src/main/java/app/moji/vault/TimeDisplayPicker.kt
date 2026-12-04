@@ -25,16 +25,7 @@ internal fun TimeDisplayPicker(selected: Int, onImage: Boolean = false, enabled:
     val active = if (onImage) Color.White else colors.surface
     val activeText = if (onImage) Color(0xFF181818) else colors.foreground
     val inactiveText = if (onImage) Color.White.copy(alpha = .85f) else colors.muted
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(track).padding(4.dp)) {
-        listOf("简洁", "进度", "时间格").forEachIndexed { index, label ->
-            val isSelected = selected == index
-            Box(Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp))
-                .background(if (isSelected) active else Color.Transparent)
-                .clickable(enabled = enabled, role = Role.RadioButton) { select(index) }
-                .semantics { this.selected = isSelected }, contentAlignment = Alignment.Center) {
-                Text(label, color = if (isSelected) activeText else inactiveText, fontSize = 14.sp,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium)
-            }
-        }
-    }
+    MotionSegments(listOf("简洁", "进度", "时间格"), selected, track, active, activeText, inactiveText,
+        containerRadius = 15.dp, indicatorRadius = 11.dp, role = Role.RadioButton,
+        minimumHeight = 44.dp, enabled = enabled, onSelect = select)
 }

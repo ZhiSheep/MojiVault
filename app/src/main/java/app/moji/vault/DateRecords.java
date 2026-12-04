@@ -102,7 +102,7 @@ final class DateRecords extends SQLiteOpenHelper {
         if(cycle<DateMath.ONCE||cycle>DateMath.YEARLY)throw new IllegalArgumentException("请选择重复方式");
         if(timeMinute< -1||timeMinute>=24*60)throw new IllegalArgumentException("请输入有效的时间");
         if(!TimeVisuals.validIcon(icon))throw new IllegalArgumentException("请选择有效图标");
-        if(imageUri==null||(!imageUri.isEmpty()&&!imageUri.startsWith("content://")&&!TimeRandomPhoto.owns(imageUri)))throw new IllegalArgumentException("图片地址无效");
+        if(imageUri==null||(!imageUri.isEmpty()&&!TimeImageChoice.isNone(imageUri)&&!imageUri.startsWith("content://")&&!TimeRandomPhoto.owns(imageUri)))throw new IllegalArgumentException("图片地址无效");
         if(kind!=null&&kind!=COUNTDOWN&&kind!=ANNIVERSARY)throw new IllegalArgumentException("请选择有效的记录类型");
         if(displayMode!=null&&!validDisplay(displayMode))throw new IllegalArgumentException("请选择有效的展示方式");
         if(id==0&&creationToken!=null){

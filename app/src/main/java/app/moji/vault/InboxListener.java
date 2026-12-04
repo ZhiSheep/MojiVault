@@ -27,6 +27,7 @@ public final class InboxListener extends NotificationListenerService {
     private static final ExecutorService WRITER=Executors.newSingleThreadExecutor();
     private final Set<String> observed=new HashSet<>();
     private final Set<String> pendingDismissals=new HashSet<>();
+    private final SelectiveReminder selectiveReminder=new SelectiveReminder();
     private static final Pattern PRIVATE=Pattern.compile("(?i)验证码|校验码|动态码|安全码|認證碼|驗證碼|一次性.{0,5}(码|密码)|one[ -]?time|verification[ -]?code|security[ -]?code|authentication[ -]?code|\\b(otp|passcode|2fa)\\b");
     private static final Pattern ESSENTIAL=Pattern.compile("(?i)支付|收款|扣款|退款|交易|银行|银行卡|订单|物流|快递|取件|配送|安全|登录|登[錄入]|验证码|校验|验证|密码|账单|账户|转账|转帐|报警|紧急|预警|payment|deposit|withdrawal|transaction|order|shipping|delivery|security|login|password|account|verification|emergency|fraud");
     private static final Set<String> PROMO_CHANNELS=new HashSet<>(java.util.Arrays.asList("promotions","marketing","promo","offers","member_offers","subscriptions_promotions","营销推广","促销活动","促销通知","优惠活动","会员优惠","促销订阅"));
@@ -48,6 +49,7 @@ public final class InboxListener extends NotificationListenerService {
                 Map<String,String> baseline=new HashMap<>();
                 for(StatusBarNotification s:active){
                     if(s==null || s.getPackageName().equals(getPackageName()))continue;
+                    selectiveReminder.baseline(this,s);
                     if(!NotificationRules.OFF.equals(NotificationRules.options(this,s.getPackageName()).mode)){
                         String key=NotificationStore.identity(s.getKey());baseline.put(key,s.getPackageName());observed.add(key);
                     }
@@ -118,9 +120,14 @@ public final class InboxListener extends NotificationListenerService {
     private void accept(StatusBarNotification sbn,RankingMap rankings){
         if(sbn==null||sbn.getNotification()==null||sbn.getPackageName().equals(getPackageName()))return;
         String pkg=sbn.getPackageName();NotificationRules.Options rule=NotificationRules.options(this,pkg);
-        if(NotificationRules.OFF.equals(rule.mode)&&!rule.dismissAds)return;
+        SelectiveRules.Config reminders=SelectiveRules.get(this,pkg);
+        if(NotificationRules.OFF.equals(rule.mode)&&!rule.dismissAds&&!reminders.enabled)return;
         try{
             Notification n=sbn.getNotification();boolean summary=(n.flags&Notification.FLAG_GROUP_SUMMARY)!=0;
+            if(reminders.enabled){
+                Ranking rank=new Ranking();
+                if(rankings!=null&&rankings.getRanking(sbn.getKey(),rank))selectiveReminder.onPost(this,sbn,rank,reminders);
+            }
             String title="",body="";
             if(!summary&&(NotificationRules.FULL.equals(rule.mode)||rule.dismissAds)){
                 title=text(n.extras.getCharSequence(Notification.EXTRA_TITLE),480);

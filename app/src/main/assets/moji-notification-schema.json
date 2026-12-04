@@ -47,6 +47,75 @@
               },
               "additionalProperties": false,
               "minProperties": 1
+            },
+            "reminders": {
+              "type": "object",
+              "maxProperties": 500,
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 255,
+                "pattern": "^(android|[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+)$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "enabled",
+                  "rules"
+                ],
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "rules": {
+                    "type": "array",
+                    "maxItems": 30,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "kind",
+                        "value"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "name",
+                            "keyword"
+                          ]
+                        },
+                        "value": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160,
+                          "pattern": ".*\\S.*"
+                        }
+                      }
+                    }
+                  }
+                },
+                "allOf": [
+                  {
+                    "if": {
+                      "properties": {
+                        "enabled": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "enabled"
+                      ]
+                    },
+                    "then": {
+                      "properties": {
+                        "rules": {
+                          "minItems": 1
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
             }
           },
           "additionalProperties": false,

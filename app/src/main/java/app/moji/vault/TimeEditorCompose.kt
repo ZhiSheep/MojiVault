@@ -14,15 +14,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,7 +45,7 @@ internal class TimeEditorCompose(
     initialName: String, initialNote: String, date: String, minute: Int, kind: Int, cycle: Int, mode: Int,
     image: String, seed: String,
     private val onKind: IntConsumer, private val onCycle: IntConsumer, private val onMode: IntConsumer,
-    private val onDate: Runnable, private val onRandom: Runnable, private val onPick: Runnable,
+    private val onDate: Runnable, private val onRandom: Runnable, private val onPick: Runnable, private val onClear: Runnable,
     private val onSave: Runnable,
 ) {
     var name by mutableStateOf(initialName); private set
@@ -79,7 +82,7 @@ internal class TimeEditorCompose(
             EditorField(name, "例如：会员到期、旅行出发", nameError) { name = it.take(80); nameError = false }
             if (nameError) Text("请填写名称", Modifier.padding(top = 5.dp), color = c.accent, fontSize = 12.sp)
             EditorHeading("图片")
-            EditorImage(activity, seedValue, imageValue, loading, onRandom, onPick)
+            EditorImage(activity, seedValue, imageValue, loading, onRandom, onPick, onClear)
             EditorHeading("展示方式")
             Box(Modifier.padding(top = 8.dp)) {
                 TimeDisplayPicker(modeValue) { modeValue = it; onMode.accept(it) }
@@ -146,25 +149,32 @@ internal class TimeEditorCompose(
             .background(c.raised, RoundedCornerShape(MojiTheme.corner(12))).padding(horizontal = 10.dp, vertical = 12.dp)
             .semantics { contentDescription = description })
 }
-@Composable private fun EditorImage(activity: TimeActivity, seed: String, image: String, loading: Boolean, random: Runnable, pick: Runnable) {
+@Composable private fun EditorImage(activity: TimeActivity, seed: String, image: String, loading: Boolean, random: Runnable, pick: Runnable, clear: Runnable) {
     val c = MojiTheme.colors
+    val noImage = TimeImageChoice.isNone(image)
     val target = Ui.dp(activity, 128)
     val bitmap by produceState<Bitmap?>(initialValue = null, seed, image) {
-        value = withContext(Dispatchers.IO) { TimeVisuals.picture(activity.applicationContext, seed, image, target) }
+        value = null
+        if (!noImage) value = withContext(Dispatchers.IO) { TimeVisuals.picture(activity.applicationContext, seed, image, target) }
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).background(c.surface, RoundedCornerShape(MojiTheme.corner(23))).padding(13.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(c.raised)) {
-                bitmap?.takeUnless { it.isRecycled }?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            Box(Modifier.size(54.dp).clip(RoundedCornerShape(15.dp)).background(c.raised), contentAlignment = Alignment.Center) {
+                if (noImage) Image(painterResource(if (Ui.apple(activity)) R.drawable.phosphor_images else R.drawable.koboyo_images),
+                    null, Modifier.size(21.dp), colorFilter = ColorFilter.tint(c.muted))
+                else bitmap?.takeUnless { it.isRecycled }?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 val personal = image.startsWith("content://")
-                Text(if (personal) "自选图片" else "随机图片", color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (noImage) "无图片" else if (personal) "自选图片" else "随机图片", color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 if (loading) Text("正在寻找图片…", Modifier.padding(top = 4.dp), color = c.muted, fontSize = 12.sp)
+            }
+            if (!noImage) TextButton(onClick = { clear.run() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("不使用图片", color = c.foreground, fontSize = 14.sp)
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            EditorImageButton("换一张", Modifier.weight(1f), random)
+            EditorImageButton(if (noImage) "随机图片" else "换一张", Modifier.weight(1f), random)
             EditorImageButton("选择图片", Modifier.weight(1f), pick)
         }
     }

@@ -6,6 +6,11 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -157,6 +162,8 @@ private fun ScreenBody(page: String, previousPage: String, home: HomeCardsCompos
     LaunchedEffect(searchState) { snapshotFlow { searchState.text.toString() }.collect { onText(it) } }
     val animate = page in setOf("home","tools","settings") && previousPage in setOf("home","tools","settings") &&
         previousPage != page && android.animation.ValueAnimator.areAnimatorsEnabled()
+    val direction = listOf("home", "tools", "settings").indexOf(page)
+        .compareTo(listOf("home", "tools", "settings").indexOf(previousPage))
     val entrance = remember(page,previousPage) { Animatable(if(animate) 0f else 1f) }
     LaunchedEffect(page,previousPage) { if(animate) entrance.animateTo(1f,tween(190,easing=CubicBezierEasing(.18f,.8f,.25f,1f))) }
     LaunchedEffect(focusSerial) { if (focusSerial > 0 && page == "home") { focus.requestFocus(); keyboard?.show() } }
@@ -166,12 +173,20 @@ private fun ScreenBody(page: String, previousPage: String, home: HomeCardsCompos
             Text("主题外观", Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, top = 15.dp, bottom = 14.dp)
                 .semantics { heading() }, color = c.foreground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         } else Header(page, onCommand)
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha=entrance.value;translationY=(1f-entrance.value)*4.dp.toPx() }
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha=entrance.value;translationX=direction*(1f-entrance.value)*12.dp.toPx() }
             .verticalScroll(rememberScrollState()).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 100.dp)) {
             when (page) {
                 "home" -> {
                     SearchInput(searchState, focus, onSubmit)
-                    if (query.isBlank()) home?.Content() else SearchRows(results)
+                    AnimatedContent(targetState = query.isBlank(), transitionSpec = {
+                        if (android.animation.ValueAnimator.areAnimatorsEnabled())
+                            (fadeIn(tween(160, delayMillis = 30)) + slideInVertically(tween(190)) { it / 25 }) togetherWith fadeOut(tween(100))
+                        else fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
+                    }, label = "home search") { empty ->
+                        Column(Modifier.fillMaxWidth()) {
+                            if (empty) home?.Content() else SearchRows(results)
+                        }
+                    }
                 }
                 "tools" -> Tools(onCommand)
                 "appearance" -> AppearancePage(MojiTheme.style, if (MojiTheme.isDark) 0 else 1,
@@ -358,10 +373,11 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
         val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
         val selectedIndex=nav.indexOfFirst { it.first == page }.coerceAtLeast(0)
         val oldIndex=nav.indexOfFirst { it.first == previousPage }.let { if(it<0) selectedIndex else it }
-        val lens = remember(page,previousPage) { Animatable(oldIndex.toFloat()) }
+        val lens = remember(page,previousPage) { Animatable(activity.navIndicatorStart(oldIndex.toFloat())) }
         LaunchedEffect(page,previousPage) {
-            if(android.animation.ValueAnimator.areAnimatorsEnabled()) lens.animateTo(selectedIndex.toFloat(),tween(250,easing=CubicBezierEasing(.18f,.8f,.25f,1f)))
-            else lens.snapTo(selectedIndex.toFloat())
+            if(android.animation.ValueAnimator.areAnimatorsEnabled())
+                lens.animateTo(selectedIndex.toFloat(),tween(260,easing=CubicBezierEasing(.32f,.72f,0f,1f))) { activity.rememberNavIndicator(value) }
+            else { lens.snapTo(selectedIndex.toFloat()); activity.rememberNavIndicator(selectedIndex.toFloat()) }
         }
         Row(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             val navShape=RoundedCornerShape(50)

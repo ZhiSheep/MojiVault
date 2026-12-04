@@ -27,7 +27,20 @@ final class ConfigJournal {
                 for(String p:from)if(!to.contains(p))out.add(new Change(p+" · 推广筛选","选入","移出"));
                 for(String p:to)if(!from.contains(p))out.add(new Change(p+" · 推广筛选","未选入","选入"));
             }
-        }return out;
+        }
+        JSONObject reminders=patch.optJSONObject("reminders"),oldReminders=prior.optJSONObject("reminders");
+        if(reminders!=null){
+            TreeSet<String> names=new TreeSet<>();for(Iterator<String> it=reminders.keys();it.hasNext();)names.add(it.next());
+            for(String pkg:names){
+                JSONObject a=oldReminders==null?null:oldReminders.optJSONObject(pkg),b=reminders.optJSONObject(pkg);
+                if(b!=null&&(a==null||!a.toString().equals(b.toString())))out.add(new Change(pkg+" · 选择性提醒",reminder(a),reminder(b)));
+            }
+        }
+        return out;
+    }
+    private static String reminder(JSONObject value){
+        if(value==null)return "未设置";
+        JSONArray a=value.optJSONArray("rules");return (value.optBoolean("enabled")?"开启":"关闭")+" · "+(a==null?0:a.length())+" 条条件";
     }
     private static Set<String> values(JSONArray a){Set<String> s=new TreeSet<>();if(a!=null)for(int i=0;i<a.length();i++)s.add(a.optString(i));return s;}
     private static String mode(String value){return "full".equals(value)?"含正文":"count".equals(value)?"仅计数":"不记录";}

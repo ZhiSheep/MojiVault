@@ -131,6 +131,8 @@ private fun dt(t: Long, fmt: DateTimeFormatter)=fmt.format(Instant.ofEpochMilli(
               .padding(vertical=5.dp).semantics { paneTitle="通知操作" }) {
               DetailMenuItem("查看该应用记录") { menu=false;dismiss.run();owner.notificationDrillApp(item.pkg) }
               Spacer(Modifier.fillMaxWidth().padding(horizontal=14.dp).height(1.dp).background(c.line))
+              DetailMenuItem("创建提醒条件") { menu=false;dismiss.run();owner.notificationReminderFromRecord(item,latest.title) }
+              Spacer(Modifier.fillMaxWidth().padding(horizontal=14.dp).height(1.dp).background(c.line))
               DetailMenuItem("通知设置") { menu=false;dismiss.run();owner.notificationOpenSettings() }
           }
       }

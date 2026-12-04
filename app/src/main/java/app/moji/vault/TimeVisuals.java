@@ -58,6 +58,7 @@ final class TimeVisuals {
         FrameLayout box=new FrameLayout(activity);
         box.setBackground(Ui.shape(activity,Ui.raised(activity),15));box.setClipToOutline(true);
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if(TimeImageChoice.isNone(image))return box;
         final String chosen=image==null||image.isEmpty()?TimeRandomPhoto.offline(icon):image;
         ImageView picture=new ImageView(activity);picture.setScaleType(ImageView.ScaleType.CENTER_CROP);box.addView(picture,new FrameLayout.LayoutParams(-1,-1));
         Context app=activity.getApplicationContext();int target=Ui.dp(activity,128);
@@ -79,6 +80,7 @@ final class TimeVisuals {
     }
     /** Decode for Compose off the UI thread, sharing the same bounded image cache. */
     static Bitmap picture(Context context,String icon,String image,int target){
+        if(TimeImageChoice.isNone(image))return null;
         Context app=context.getApplicationContext();
         String chosen=image==null||image.isEmpty()?TimeRandomPhoto.offline(icon):image;
         String cacheKey=chosen+"@"+target;
@@ -91,14 +93,14 @@ final class TimeVisuals {
         }catch(IOException|RuntimeException ignored){return null;}
     }
     static void persist(Context context,String value){
-        if(value.isEmpty()||TimeRandomPhoto.owns(value))return;Uri uri=Uri.parse(value);boolean existing=false;
+        if(value.isEmpty()||TimeImageChoice.isNone(value)||TimeRandomPhoto.owns(value))return;Uri uri=Uri.parse(value);boolean existing=false;
         for(UriPermission permission:context.getContentResolver().getPersistedUriPermissions())if(permission.isReadPermission()&&permission.getUri().equals(uri)){existing=true;break;}
         context.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
         if(!existing)context.getSharedPreferences(OWNED,0).edit().putBoolean(value,true).apply();
     }
     static void releaseIfUnused(Context context,String value){
         try{
-            if(value==null||value.isEmpty()||DateRecords.get(context).usesImage(value))return;
+            if(value==null||value.isEmpty()||TimeImageChoice.isNone(value)||DateRecords.get(context).usesImage(value))return;
             if(TimeRandomPhoto.owns(value)){TimeRandomPhoto.release(context,value);clearCached(value);return;}
             if(!context.getSharedPreferences(OWNED,0).getBoolean(value,false))return;
             context.getContentResolver().releasePersistableUriPermission(Uri.parse(value),Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -110,7 +112,7 @@ final class TimeVisuals {
         for(String key:CACHE.snapshot().keySet())if(key.startsWith(prefix))CACHE.remove(key);
     }
     static void releaseAsync(Context context,String value){
-        if(context==null||value==null||value.isEmpty())return;
+        if(context==null||value==null||value.isEmpty()||TimeImageChoice.isNone(value))return;
         Context app=context.getApplicationContext();IMAGES.execute(()->releaseIfUnused(app,value));
     }
 }

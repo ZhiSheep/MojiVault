@@ -249,6 +249,12 @@ public final class NotificationsActivity extends MojiActivity {
     void notificationSearchChanged(String value){query=value;limit=40;main.removeCallbacks(delayedSearch);main.postDelayed(delayedSearch,220);}
     void notificationClearHour(){hour=-1;show();}
     void notificationStorage(){next(Page.STORAGE);}
+    void notificationReminders(){startActivity(new Intent(this,SelectiveRemindersActivity.class));}
+    void notificationReminderFromRecord(NotificationStore.Item item,String title){
+        Intent intent=new Intent(this,SelectiveRemindersActivity.class).putExtra("package",item.pkg);
+        if(title!=null&&!title.isBlank()&&!title.equals("敏感通知")&&!title.equals("内容暂时无法读取"))intent.putExtra("title",title);
+        startActivity(intent);
+    }
     void notificationRetention(int oldValue,int newValue){if(RETENTION_BUSY.get()||EXPORT_BUSY.get()){toast("请等待当前操作完成");return;}chooseRetention(oldValue,newValue);}
     void notificationExport(boolean compressed){chooseExport(compressed);}
     private void loadDetail(NotificationStore.Item item){

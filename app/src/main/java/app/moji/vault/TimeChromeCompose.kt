@@ -53,6 +53,7 @@ internal object TimeChromeCompose {
 }
 
 @Composable private fun DetailHeader(close: Runnable, drag: Consumer<Float>, settle: Runnable) {
+    val c = MojiTheme.colors
     val density = LocalDensity.current
     val threshold = with(density) { 70.dp.toPx() }
     var distance by remember { mutableFloatStateOf(0f) }
@@ -68,14 +69,14 @@ internal object TimeChromeCompose {
                     onDragCancel = { settle.run(); distance = 0f },
                 )
             }, contentAlignment = Alignment.Center) {
-            Box(Modifier.width(35.dp).height(4.dp).background(androidx.compose.ui.graphics.Color.White.copy(alpha = .65f), RoundedCornerShape(3.dp)))
+            Box(Modifier.width(35.dp).height(4.dp).background(androidx.compose.ui.graphics.lerp(c.surface, c.foreground, .48f), RoundedCornerShape(3.dp)))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(androidx.compose.ui.graphics.Color.White.copy(alpha = .16f))
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(c.raised)
                 .clickable { close.run() }.semantics { contentDescription = "关闭时间详情" }, contentAlignment = Alignment.Center) {
                 Image(painterResource(if (MojiTheme.style == 2) R.drawable.phosphor_x else R.drawable.koboyo_x),
-                    contentDescription = null, colorFilter = ColorFilter.tint(androidx.compose.ui.graphics.Color.White), modifier = Modifier.size(20.dp))
+                    contentDescription = null, colorFilter = ColorFilter.tint(c.foreground), modifier = Modifier.size(20.dp))
             }
         }
     }

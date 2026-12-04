@@ -123,10 +123,16 @@ final class GlassMenu {
             int below=anchorTop+anchor.getHeight()+d(8);
             boolean useAbove=above>=top||below+panel.getHeight()>bottom;
             int y=Math.max(top,Math.min(useAbove?above:below,bottom-panel.getHeight()));
-            panel.setX(x);panel.setY(y);panel.setPivotX(panel.getWidth());panel.setPivotY(useAbove?panel.getHeight():0);
+            float anchorCenterX=a[0]-h[0]+anchor.getWidth()/2f;
+            float anchorCenterY=anchorTop+anchor.getHeight()/2f;
+            panel.setX(x);panel.setY(y);
+            panel.setPivotX(Math.max(0,Math.min(panel.getWidth(),anchorCenterX-x)));
+            panel.setPivotY(useAbove?panel.getHeight():0);
             if(ValueAnimator.areAnimatorsEnabled()){
-                panel.setScaleX(.97f);panel.setScaleY(.97f);
-                panel.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
+                panel.setScaleX(.82f);panel.setScaleY(.82f);
+                float restingY=panel.getTranslationY();
+                panel.setTranslationY(restingY+(anchorCenterY-(useAbove?y+panel.getHeight():y))*.18f);
+                panel.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(restingY).setDuration(220).setInterpolator(Motion.EASE_OUT).start();
             }else panel.setAlpha(1f);
         }
         @Override public boolean dispatchKeyEvent(KeyEvent event){
@@ -142,8 +148,8 @@ final class GlassMenu {
             };
             if(panel==null||!isAttachedToWindow()||!Motion.enabled()){finish.run();return;}
             panel.animate().cancel();
-            panel.animate().alpha(0f).scaleX(.98f).scaleY(.98f).setDuration(120).setInterpolator(Motion.EASE_OUT).withEndAction(finish).start();
-            animate().alpha(0f).setDuration(120).setInterpolator(Motion.EASE_OUT).start();
+            panel.animate().alpha(0f).scaleX(.86f).scaleY(.86f).setDuration(150).setInterpolator(Motion.EASE_OUT).withEndAction(finish).start();
+            animate().alpha(0f).setDuration(150).setInterpolator(Motion.EASE_OUT).start();
         }
         void close(){
             if(closed)return;closed=true;

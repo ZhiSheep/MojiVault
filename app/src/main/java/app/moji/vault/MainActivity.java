@@ -32,6 +32,10 @@ public final class MainActivity extends MojiActivity {
     private int lastTheme,lastStyle;
     private boolean previewVault,foreground;
     private String previousPage="";
+    // Keep the in-flight indicator position when a rapid tab tap rebuilds the shell.
+    private float navIndicator=Float.NaN;
+    float navIndicatorStart(float fallback){return Float.isNaN(navIndicator)?fallback:navIndicator;}
+    void rememberNavIndicator(float value){navIndicator=value;}
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile int backdropRevision,noticeRevision,timeRevision,knowledgeRevision;

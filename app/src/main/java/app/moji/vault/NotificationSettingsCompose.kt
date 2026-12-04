@@ -88,6 +88,7 @@ internal object NotificationSettingsCompose {
         NText("记录与权限", 17, true, modifier = Modifier.padding(top = 22.dp).semantics { heading() })
         Spacer(Modifier.height(10.dp)); NCard {
             SRow("bell", "记录来源与广告处理", "选择要记录的应用和推广通知处理") { owner.notificationScope() }
+            NDivider(); SRow("bell", "选择性提醒", "为各应用选择需要提醒的消息") { owner.notificationReminders() }
             NDivider(); SRow("history", "通知存储", "保存期限与数据导出", retention) { owner.notificationStorage() }
         }
         Spacer(Modifier.height(22.dp)); SButton("完成") { owner.onBackPressed() }

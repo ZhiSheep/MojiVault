@@ -26,7 +26,7 @@ import java.util.Date;
 
 public final class ConfigActivity extends MojiActivity {
     private static final int IMPORT=71,BIND=72,EXPORT=73,SCHEMA=74;
-    private static final String SAMPLE="{\n  \"version\": 1,\n  \"modules\": {\n    \"notifications\": {\n      \"apps\": {\"com.example.chat\": \"count\"},\n      \"ads\": {\"enabled\": false, \"apps\": []}\n    }\n  }\n}";
+    private static final String SAMPLE="{\n  \"version\": 1,\n  \"modules\": {\n    \"notifications\": {\n      \"apps\": {\"com.example.chat\": \"count\"},\n      \"ads\": {\"enabled\": false, \"apps\": []},\n      \"reminders\": {\"com.example.chat\": {\"enabled\": true, \"rules\": [{\"kind\": \"name\", \"value\": \"小明\"}]}}\n    }\n  }\n}";
     private String page="main",draft="",editorValue="";
     private RuleLink.Doc pending;
     private Uri source;
@@ -40,13 +40,13 @@ public final class ConfigActivity extends MojiActivity {
     private final SharedPreferences.OnSharedPreferenceChangeListener changed=(p,key)->{
         if("main".equals(page)){main.removeCallbacks(refresh);main.postDelayed(refresh,200);}
     };
-    @Override protected void onResume(){super.onResume();RuleLink.state(this).registerOnSharedPreferenceChangeListener(changed);
+    @Override protected void onResume(){super.onResume();SecurityWindow.apply(this,getWindow());RuleLink.state(this).registerOnSharedPreferenceChangeListener(changed);
         getSharedPreferences("notification-rules",0).registerOnSharedPreferenceChangeListener(changed);}
     @Override protected void onPause(){GlassMenu.dismiss(this);RuleLink.state(this).unregisterOnSharedPreferenceChangeListener(changed);
         getSharedPreferences("notification-rules",0).unregisterOnSharedPreferenceChangeListener(changed);main.removeCallbacks(refresh);super.onPause();}
 
     @Override protected void onCreate(Bundle b){
-        super.onCreate(b);
+        super.onCreate(b);SecurityWindow.apply(this,getWindow());
         if(b!=null){
             draft=b.getString("draft","");String route=b.getString("page","main");
             if("edit".equals(route)){edit();return;}
@@ -139,6 +139,15 @@ public final class ConfigActivity extends MojiActivity {
     private void review(){
         generation++;page="review";java.util.List<ConfigJournal.Change> changes=ConfigJournal.diff(NotificationRules.exportConfig(this),pending.config);
         java.util.List<ConfigLine> lines=new java.util.ArrayList<>();for(ConfigJournal.Change d:changes)lines.add(new ConfigLine(d.label,d.from,d.to));
+        JSONObject reminders=pending.config.optJSONObject("modules").optJSONObject("notifications").optJSONObject("reminders");
+        if(reminders!=null)for(java.util.Iterator<String> it=reminders.keys();it.hasNext();){
+            String pkg=it.next();JSONObject app=reminders.optJSONObject(pkg);JSONArray rules=app==null?null:app.optJSONArray("rules");
+            if(rules!=null)for(int i=0;i<rules.length();i++){
+                JSONObject rule=rules.optJSONObject(i);if(rule==null)continue;
+                String kind="name".equals(rule.optString("kind"))?"发送人或会话":"关键词";
+                lines.add(new ConfigLine(pkg+" · "+kind,"",rule.optString("value")));
+            }
+        }
         RuleLink.Doc d=pending;Uri u=source;String name=sourceName;
         String hint=u==null?"":"绑定后，墨记会自动应用有效改动。通知服务保持连接时，后台也会检查文件，通常约每两分钟检查一次。";
         applyBusy=new ConfigBusy();
@@ -149,7 +158,7 @@ public final class ConfigActivity extends MojiActivity {
     }
     private void guide(){
         generation++;page="guide";
-        String intro="请生成墨记 version 1 的 JSON 规则。modules.notifications.apps 用安卓应用包名作键，full 表示记录正文和数量，count 仅计数，off 关闭记录。ads.enabled 是推广消除开关，ads.apps 是允许消除推广的应用包名列表。只写需要变更的字段，ads.apps 会完整替换原列表。";
+        String intro="请生成墨记 version 1 的 JSON 规则。modules.notifications.apps 用安卓应用包名作键，full 表示记录正文和数量，count 仅计数，off 关闭记录。ads.enabled 是推广消除开关，ads.apps 是允许消除推广的应用包名列表。reminders 以应用包名为键，每项含 enabled 和 rules；条件 kind 为 name（通知显示的发送人或会话名，精确匹配）或 keyword（标题或正文关键词）。同一应用条件是或的关系，enabled 为 true 才开启。只写需要变更的字段；ads.apps 和指定应用的 rules 会完整替换。提醒还需通知权限，并将目标应用对应通知类别设为静默。规则可能包含姓名或关键词，请谨慎分享。";
         Runnable copy=()->{ClipboardManager c=getSystemService(ClipboardManager.class);if(c!=null){c.setPrimaryClip(ClipData.newPlainText("墨记规则",intro+"\n\n"+SAMPLE));toast("已复制");}};
         show(ConfigCompose.guide(this,intro,SAMPLE,copy,()->choose(SCHEMA)));
     }
