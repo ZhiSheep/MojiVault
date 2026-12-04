@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 /** All notification payloads stay inside this local module. Applications are opt-in. */
 public final class InboxListener extends NotificationListenerService {
     static volatile boolean connected;
+    private static InboxListener connectedService;
     private static final ExecutorService WRITER=Executors.newSingleThreadExecutor();
     private final Set<String> observed=new HashSet<>();
     private final Set<String> pendingDismissals=new HashSet<>();
@@ -47,11 +48,35 @@ public final class InboxListener extends NotificationListenerService {
         catch(RuntimeException unavailable){return false;}
     }
 
+    /** A user retry must not be swallowed by the automatic-rebind cooldown. */
+    static synchronized boolean reconnectManually(Context c){
+        if(!authorized(c))return false;
+        if(connected)return true;
+        ComponentName component=new ComponentName(c,InboxListener.class);
+        lastRebind=android.os.SystemClock.elapsedRealtime();
+        // On Android 14+ the component API lets the system reset a stale binding
+        // without changing notification-access permission or clearing records.
+        if(Build.VERSION.SDK_INT>=34){
+            try{requestUnbind(component);}catch(RuntimeException unavailable){/* Still try rebind. */}
+        }
+        try{requestRebind(component);return true;}
+        catch(RuntimeException unavailable){return false;}
+    }
+
+    private static synchronized void connected(InboxListener service){
+        connectedService=service;connected=true;
+    }
+    private static synchronized boolean disconnected(InboxListener service){
+        // An older service instance may be destroyed after its replacement connects.
+        if(connectedService!=null&&connectedService!=service)return false;
+        connectedService=null;connected=false;return true;
+    }
+
     private void submit(Runnable job){
         WRITER.execute(()->{try{job.run();}catch(RuntimeException e){NotificationStore.get(this).failure();}});
     }
     @Override public void onListenerConnected(){
-        super.onListenerConnected();connected=true;pendingDismissals.clear();observed.clear();events.clear();
+        super.onListenerConnected();connected(this);pendingDismissals.clear();observed.clear();events.clear();
         RuleLink.setListenerConnected(true);
         try{
             StatusBarNotification[] active=getActiveNotifications();
@@ -70,9 +95,11 @@ public final class InboxListener extends NotificationListenerService {
         NotificationStore.changed();
     }
     @Override public void onListenerDisconnected(){
-        connected=false;RuleLink.setListenerConnected(false);pendingDismissals.clear();events.clear();NotificationStore.changed();super.onListenerDisconnected();reconnect(this);
+        boolean current=disconnected(this);pendingDismissals.clear();events.clear();
+        if(current){RuleLink.setListenerConnected(false);NotificationStore.changed();}
+        super.onListenerDisconnected();if(current)reconnect(this);
     }
-    @Override public void onDestroy(){connected=false;RuleLink.setListenerConnected(false);NotificationStore.changed();super.onDestroy();}
+    @Override public void onDestroy(){if(disconnected(this)){RuleLink.setListenerConnected(false);NotificationStore.changed();}super.onDestroy();}
 
     private static String text(CharSequence value,int limit){
         if(value==null)return "";

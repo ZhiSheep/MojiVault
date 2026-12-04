@@ -3,7 +3,6 @@ package app.moji.vault
 import android.Manifest
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -61,13 +60,7 @@ internal class SelectiveRemindersActivity : MojiActivity() {
         Ui.window(this,frame)
     }
     override fun onResume(){super.onResume();SecurityWindow.apply(this,window);permissionRevision++}
-    fun access(){
-        val intent=Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,ComponentName(this,InboxListener::class.java).flattenToString())
-        try { startActivity(intent) } catch (_: ActivityNotFoundException) {
-            try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } catch (_: ActivityNotFoundException) { toast("请在系统设置中允许通知访问") }
-        }
-    }
+    fun access(){ NotificationAccess.open(this) }
     fun appSettings(pkg:String){
         try { startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,pkg)) }
         catch (_: ActivityNotFoundException) { toast("请在系统设置中打开该应用的通知设置") }

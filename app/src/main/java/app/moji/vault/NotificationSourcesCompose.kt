@@ -32,6 +32,7 @@ internal class NotificationSourcesCompose(private val owner: NotificationsActivi
     authorized: Boolean, connected: Boolean, ads: Boolean) {
     private var access by mutableStateOf(authorized)
     private var linked by mutableStateOf(connected)
+    private var retrying by mutableStateOf(false)
     private var rows by mutableStateOf<List<SourceRow>?>(null)
     private var enabled by mutableIntStateOf(0)
     private var failure by mutableStateOf(false)
@@ -40,7 +41,7 @@ internal class NotificationSourcesCompose(private val owner: NotificationsActivi
     val view = ComposeView(owner).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { val a = rememberMojiAppearance(); MojiTheme(a.style, a.theme) {
-            SourcesContent(owner, access, linked, adEnabled, query, rows, enabled, failure,
+            SourcesContent(owner, access, linked, retrying, adEnabled, query, rows, enabled, failure,
                 { query = it; owner.notificationSourceFilter(it) },
                 { adEnabled = it; owner.notificationSourceAds(it) })
         } }
@@ -48,9 +49,10 @@ internal class NotificationSourcesCompose(private val owner: NotificationsActivi
     fun loaded(value: List<SourceRow>, count: Int) { rows = value.toList(); enabled = count; failure = false }
     fun failed() { failure = true }
     fun connection(authorized: Boolean, connected: Boolean) { access = authorized; linked = connected }
+    fun reconnecting(value: Boolean) { retrying = value }
 }
 
-@Composable private fun SourcesContent(owner: NotificationsActivity, authorized: Boolean, connected: Boolean, ads: Boolean, query: String,
+@Composable private fun SourcesContent(owner: NotificationsActivity, authorized: Boolean, connected: Boolean, retrying: Boolean, ads: Boolean, query: String,
     rows: List<SourceRow>?, enabled: Int, failure: Boolean, onQuery: (String) -> Unit, onAds: (Boolean) -> Unit) {
     val c = MojiTheme.colors
     var term by remember { mutableStateOf(query) }
@@ -60,12 +62,18 @@ internal class NotificationSourcesCompose(private val owner: NotificationsActivi
             Column(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable {
                 if (authorized && !connected) owner.notificationReconnect() else owner.notificationAccess()
             }, verticalArrangement = Arrangement.Center) {
-                NText("通知访问",16,true); NText(when { !authorized -> "在 Android 中授权墨记读取通知 · 前往授权"; connected -> "已授权 · 服务已连接"; else -> "已授权 · 服务未连接，点击重试" },12,color=c.muted)
+                NText("通知访问",16,true); NText(when { !authorized -> "在 Android 中授权墨记读取通知 · 前往授权"; connected -> "已授权 · 服务已连接"; retrying -> "已授权 · 正在重新连接"; else -> "已授权 · 服务未连接，点击重试" },12,color=c.muted)
             }
         }
         if (!authorized) {
             NText("如果系统提示受限，可在应用信息中允许受限设置。",12,color=c.muted,modifier=Modifier.padding(top=8.dp))
             NLink("打开应用信息") { owner.notificationAppInfo() }
+        } else if (!connected && !retrying) {
+            NLink("打开系统通知访问设置") { owner.notificationAccess() }
+            if (NotificationAccess.xiaomi()) {
+                NText("若仍断开，请在应用信息中检查自启动和省电策略。",12,color=c.muted,modifier=Modifier.padding(top=4.dp))
+                NLink("打开应用信息") { owner.notificationAppInfo() }
+            }
         }
         Spacer(Modifier.height(10.dp)); NCard {
             Row(Modifier.fillMaxWidth().heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) {

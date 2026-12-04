@@ -28,7 +28,7 @@ import java.util.function.Consumer
 
 /** Password-free Compose header. The one-pixel View is only the secure menu's positioning anchor. */
 internal object VaultHeaderCompose {
-    @JvmStatic fun create(activity: VaultActivity, title: String, overview: Boolean, topLevelGate: Boolean, lockAvailable: Boolean, canAdd: Boolean,
+    @JvmStatic fun create(activity: VaultActivity, title: String, overview: Boolean, lockAvailable: Boolean, canAdd: Boolean,
                           lock: Runnable, more: Consumer<View>, add: Consumer<View>): View = ComposeView(activity).apply {
         isSaveEnabled = false
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
@@ -36,17 +36,17 @@ internal object VaultHeaderCompose {
         setContent {
             val appearance = rememberMojiAppearance()
             MojiTheme(appearance.style, appearance.theme) {
-                VaultHeader(activity, title, overview, topLevelGate, lockAvailable, canAdd, lock, more, add)
+                VaultHeader(activity, title, overview, lockAvailable, canAdd, lock, more, add)
             }
         }
     }
 }
 
-@Composable private fun VaultHeader(activity: VaultActivity, title: String, overview: Boolean, topLevelGate: Boolean,
+@Composable private fun VaultHeader(activity: VaultActivity, title: String, overview: Boolean,
                                     lockAvailable: Boolean, canAdd: Boolean, lock: Runnable, more: Consumer<View>, add: Consumer<View>) {
     val c = MojiTheme.colors
     val apple = MojiTheme.style == 2
-    val largeTitle = apple && (overview || topLevelGate)
+    val largeTitle = apple && (overview || title == "密码库")
     Row(Modifier.fillMaxWidth().heightIn(min = if (largeTitle) 66.dp else 56.dp).padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = if (largeTitle) 28.sp else 21.sp,

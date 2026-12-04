@@ -30,7 +30,7 @@ public final class VaultActivity extends MojiActivity {
     private Page page=Page.GATE,accountFrom=Page.LIBRARY,versionFrom=Page.ACCOUNT,editFrom=Page.LIBRARY;
     private LinearLayout content;
     private String startAction="",query="",historyQuery="",scope="",accountId="";
-    private boolean started,topLevelTab;
+    private boolean started;
     private String pendingLookup="";
     private boolean secretSearch,nearSearch,favorites,waitingOcr,working,editDirty;
     private int versionFilter,sourceFilter,timeFilter;
@@ -44,7 +44,6 @@ public final class VaultActivity extends MojiActivity {
     @Override protected void onCreate(Bundle state) {
         SecurityWindow.apply(this,getWindow());
         super.onCreate(state);
-        topLevelTab=state!=null?state.getBoolean("topLevelTab",false):getIntent().getBooleanExtra("topLevelTab",false);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state==null) {
             Intent intent=getIntent();
@@ -85,7 +84,6 @@ public final class VaultActivity extends MojiActivity {
         super.onSaveInstanceState(state);
         state.remove("android:viewHierarchyState");
         state.putBoolean("waitingOcr",waitingOcr);
-        state.putBoolean("topLevelTab",topLevelTab);
     }
 
     @Override protected void onStop() {
@@ -121,7 +119,7 @@ public final class VaultActivity extends MojiActivity {
         boolean overview=next==Page.LIBRARY||(next==Page.HISTORY&&scope.isEmpty());
         FrameLayout root=new FrameLayout(this);LinearLayout frame=Ui.column(this);
         root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
-        frame.addView(VaultHeaderCompose.create(this,title,overview,next==Page.GATE&&topLevelTab,session!=null&&!session.auto,session!=null,
+        frame.addView(VaultHeaderCompose.create(this,title,overview,session!=null&&!session.auto,session!=null,
             ()->{forget();gate(null);},anchor->{
                 GlassMenu menu=new GlassMenu(this,anchor,Ui.scrollLayer(content));
                 menu.item("backup","备份与恢复",()->startActivity(new Intent(this,BackupActivity.class)))
@@ -131,21 +129,6 @@ public final class VaultActivity extends MojiActivity {
         content=Ui.contentScroll(this,frame);Ui.window(this,root);
         content.setSaveFromParentEnabled(false);
         content.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        if(Ui.apple(this)&&topLevelTab&&(next==Page.GATE||next==Page.LIBRARY||(next==Page.HISTORY&&scope.isEmpty()&&!editingFilters))){
-            Ui.pad(content,18,14,18,104);
-            View tabs=AppleNavigation.create(this,"vault",this::navigateTab);
-            root.addView(tabs,new FrameLayout.LayoutParams(-1,Ui.dp(this,64),android.view.Gravity.BOTTOM));
-            root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-                android.view.WindowInsets in=root.getRootWindowInsets();boolean keyboard=in!=null&&in.isVisible(android.view.WindowInsets.Type.ime());
-                tabs.setVisibility(keyboard?View.GONE:View.VISIBLE);
-            });
-            getWindow().setNavigationBarColor(Ui.surface(this));
-        }
-    }
-    private void navigateTab(String tab){
-        if(working||!("home".equals(tab)||"settings".equals(tab)))return;
-        startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("mainTab",tab));
-        finish();
     }
     private void showAddMenu(View anchor){
         if(session==null||working)return;

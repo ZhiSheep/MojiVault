@@ -21,15 +21,17 @@ public final class NotificationsActivity extends MojiActivity {
     private enum Page { STATS, LOG, SETTINGS, SCOPE, APP, STORAGE }
     private static final int EXPORT_NOTIFICATIONS=591,EXPORT_COMPRESSED=592;
     private static final ExecutorService STORAGE_IO=Executors.newSingleThreadExecutor();
+    private static final ExecutorService RECONNECT_IO=Executors.newSingleThreadExecutor();
     private static final java.util.concurrent.atomic.AtomicBoolean EXPORT_BUSY=new java.util.concurrent.atomic.AtomicBoolean();
     private static final java.util.concurrent.atomic.AtomicBoolean RETENTION_BUSY=new java.util.concurrent.atomic.AtomicBoolean();
     private Page page=Page.STATS, settingsOrigin=Page.STATS, scopeOrigin=Page.SETTINGS;
     private LocalDate day=LocalDate.now(),priorDay=day;
     private boolean priorWeek;
     private String priorSource="";
-    private boolean week,drilled,resumedBefore,scopeDirect,appDirect,animateChart,loadingSourcePicker;
+    private boolean week,drilled,resumedBefore,scopeDirect,appDirect,animateChart,loadingSourcePicker,reconnecting;
     private int hour=-1,limit=40;
     private volatile int generation;
+    private int reconnectTicket;
     private String source="",query="",filter="",editingPackage="";
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newSingleThreadExecutor();
@@ -41,8 +43,10 @@ public final class NotificationsActivity extends MojiActivity {
     private final Map<String,String> names=new LinkedHashMap<>();
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm"), TIME=DateTimeFormatter.ofPattern("HH:mm:ss"), DATE=DateTimeFormatter.ofPattern("M月d日"), STAMP=DateTimeFormatter.ofPattern("M月d日 HH:mm:ss");
     private boolean lastConnected;
+    private final Runnable reconnectFinished=this::finishReconnect;
     private final Runnable live=()->{
         if(isFinishing()||isDestroyed())return;
+        if(reconnecting&&InboxListener.connected){main.removeCallbacks(reconnectFinished);finishReconnect();return;}
         if(page==Page.SCOPE&&sourceScreen!=null)sourceScreen.connection(InboxListener.authorized(this),InboxListener.connected);
         else if((page==Page.STATS||page==Page.LOG)&&results!=null&&(day.equals(LocalDate.now())||lastConnected!=InboxListener.connected))load();
     };
@@ -72,7 +76,7 @@ public final class NotificationsActivity extends MojiActivity {
         if(InboxListener.authorized(this)&&!InboxListener.connected)InboxListener.reconnect(this);
         if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS||page==Page.STORAGE){if(resumedBefore)show();}else load();resumedBefore=true;
     }
-    @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);NotificationStore.unwatch(live);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);cancelScopeSearch();generation++;if(request!=null){request.cancel(true);request=null;}super.onPause();}
+    @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);NotificationStore.unwatch(live);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);main.removeCallbacks(reconnectFinished);reconnecting=false;reconnectTicket++;cancelScopeSearch();generation++;if(request!=null){request.cancel(true);request=null;}super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
         super.onSaveInstanceState(b);b.putString("page",page.name());b.putString("settingsOrigin",settingsOrigin.name());b.putString("scopeOrigin",scopeOrigin.name());b.putBoolean("scopeDirect",scopeDirect);b.putBoolean("appDirect",appDirect);b.putString("day",day.toString());
         b.putBoolean("week",week);b.putBoolean("drilled",drilled);b.putInt("hour",hour);b.putString("source",source);b.putString("filter",filter);b.putString("app",editingPackage);b.putString("priorDay",priorDay.toString());b.putBoolean("priorWeek",priorWeek);b.putString("priorSource",priorSource);
@@ -256,7 +260,28 @@ public final class NotificationsActivity extends MojiActivity {
     void notificationAccess(){access();}
     void notificationReconnect(){
         if(!InboxListener.authorized(this)){access();return;}
-        InboxListener.reconnect(this);toast("正在检查通知连接");main.postDelayed(()->{if(isDestroyed())return;if(page==Page.STATS)load();else if(page==Page.SCOPE&&sourceScreen!=null)sourceScreen.connection(InboxListener.authorized(this),InboxListener.connected);},1200);
+        if(reconnecting){toast("正在重新连接");return;}
+        if(InboxListener.connected){if(page==Page.SCOPE&&sourceScreen!=null)sourceScreen.connection(true,true);return;}
+        reconnecting=true;if(sourceScreen!=null)sourceScreen.reconnecting(true);toast("正在重新连接通知服务");
+        int ticket=++reconnectTicket;main.postDelayed(reconnectFinished,6000);
+        Context app=getApplicationContext();Handler handler=main;
+        java.lang.ref.WeakReference<NotificationsActivity> target=new java.lang.ref.WeakReference<>(this);
+        RECONNECT_IO.execute(()->{
+            boolean requested=InboxListener.reconnectManually(app);
+            handler.post(()->{NotificationsActivity activity=target.get();
+                if(activity==null||activity.isFinishing()||activity.isDestroyed()||!activity.reconnecting||activity.reconnectTicket!=ticket)return;
+                if(!requested){activity.main.removeCallbacks(activity.reconnectFinished);activity.finishReconnect();}
+            });
+        });
+    }
+    private void finishReconnect(){
+        if(!reconnecting)return;reconnecting=false;
+        if(isFinishing()||isDestroyed())return;
+        boolean authorized=InboxListener.authorized(this),connected=InboxListener.connected;
+        if(page==Page.SCOPE&&sourceScreen!=null){sourceScreen.reconnecting(false);sourceScreen.connection(authorized,connected);}
+        else if(page==Page.STATS||page==Page.LOG)load();
+        if(connected)toast("通知服务已连接");
+        else toast("暂未连接，请在系统通知访问设置中关闭后重新开启");
     }
     void notificationScope(){next(Page.SCOPE);}
     void notificationOpenRecord(NotificationStore.Item item){loadDetail(item);}
@@ -322,20 +347,15 @@ public final class NotificationsActivity extends MojiActivity {
         }catch(RuntimeException error){main.post(()->{if(active!=null&&detail==active&&active.isShowing()&&!isDestroyed()){visual.failed();toast("通知历史暂时无法读取");}});}});
     }
     private void access(){
-        Intent intent=new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
-                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,new ComponentName(this,InboxListener.class).flattenToString());
-        try{startActivity(intent);}catch(android.content.ActivityNotFoundException ex){
-            try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}
-            catch(android.content.ActivityNotFoundException noSettings){toast("请在系统设置中搜索“通知使用权”");}
-        }
+        NotificationAccess.open(this);
     }
     void notificationAppInfo(){
         try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
-        catch(android.content.ActivityNotFoundException unavailable){toast("请在系统设置中打开墨记的应用信息");}
+        catch(android.content.ActivityNotFoundException|SecurityException unavailable){toast("请在系统设置中打开墨记的应用信息");}
     }
     private void scope(){
         NotificationSourcesCompose sourceScreen=new NotificationSourcesCompose(this,filter,InboxListener.authorized(this),InboxListener.connected,NotificationRules.adsEnabled(this));
-        this.sourceScreen=sourceScreen;add(content,sourceScreen.getView(),0);int ticket=generation;
+        this.sourceScreen=sourceScreen;sourceScreen.reconnecting(reconnecting);add(content,sourceScreen.getView(),0);int ticket=generation;
         io.submit(()->{
             if(ticket!=generation)return;
             try{

@@ -48,7 +48,7 @@ public final class KnowledgeActivity extends MojiActivity {
     private int page=LIST,filter=0,limit=BATCH;
     private int renderedTheme=-1,renderedStyle=-1;
     private volatile int generation;
-    private String query="",folder="",kind="note",revision="";
+    private String query="",folder="",kind="note",revision="",creationToken="";
     private long id;
     private boolean busy,external,readerLaunched;
     private String[] initial;
@@ -71,7 +71,7 @@ public final class KnowledgeActivity extends MojiActivity {
         super.onCreate(state);getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state!=null){
             query=state.getString("query","");folder=state.getString("folder","");filter=state.getInt("filter");limit=state.getInt("limit",BATCH);external=state.getBoolean("external");
-            int restored=state.getInt("page");kind=state.getString("kind","note");id=state.getLong("id");revision=state.getString("revision","");
+            int restored=state.getInt("page");kind=state.getString("kind","note");id=state.getLong("id");revision=state.getString("revision","");creationToken=state.getString("creationToken","");
             if(restored==EDIT&&state.getStringArray("form")!=null){edit(kind,id,revision,state.getStringArray("form"));String[] original=state.getStringArray("initial");if(original!=null)initial=original;return;}
             if(restored==DETAIL&&id!=0){detail(kind,id);return;}
             if(restored==DETAIL&&getIntent().hasExtra(EXTRA_SHARED_KIND)){openShared();return;}
@@ -97,7 +97,7 @@ public final class KnowledgeActivity extends MojiActivity {
         screen.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root);content.requestFocus();
     }
     private void list(){
-        hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
+        creationToken="";hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
         KnowledgeSearchCompose searchControl=new KnowledgeSearchCompose(this,query,value->{query=value;limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);},()->{hideKeyboard();refresh();});
         Ui.add(content,searchControl.getView(),2);
         folderControls=new KnowledgeFoldersCompose(this,value->{folder=value;limit=BATCH;refresh();});Ui.add(content,folderControls.getView(),13);
@@ -237,6 +237,8 @@ public final class KnowledgeActivity extends MojiActivity {
     private void open(String link){readerLaunched=true;hideKeyboard();WebOpener.open(this,link);}
     private String[] formOf(Item item){return new String[]{item.title,item.url,item.body,item.folder,item.tags};}
     private void edit(String itemKind,long itemId,String rev,String[] values){
+        if(itemId==0&&"note".equals(itemKind)){if(creationToken.isEmpty())creationToken=java.util.UUID.randomUUID().toString();}
+        else creationToken="";
         hideKeyboard();kind=itemKind;id=itemId;revision=rev;initial=values.clone();boolean isWeb=itemKind.equals("web");
         begin(EDIT,itemId==0?(isWeb?"保存网页":"新建笔记"):(isWeb?"编辑网页记录":"编辑笔记"),this::onBackPressed);
         editor=new KnowledgeEditorCompose(this,isWeb,values,itemId!=0,getIntent().hasExtra(EXTRA_SHARED_KIND),this::save,()->
@@ -247,10 +249,10 @@ public final class KnowledgeActivity extends MojiActivity {
     private String[] form(){return editor==null?new String[]{"","","","",""}:editor.form();}
     private void save(){if(kind.equals("web")&&WebAddress.input(form()[1])==null){editor.invalidUrl();return;}persist(false);}
     private void persist(boolean delete){
-        if(busy||editor==null)return;busy=true;editor.setBusy(true);String[] fields=form();long entry=id;String type=kind,rev=revision;
+        if(busy||editor==null)return;busy=true;editor.setBusy(true);String[] fields=form();long entry=id;String type=kind,rev=revision,token=creationToken;
         io.execute(()->{String failure=null;try{
             if(type.equals("web")){Bookmarks db=Bookmarks.get(this);if(delete){if(!db.remove(entry,rev))throw new IllegalStateException("记录已变更，请重新打开");}else db.save(entry,rev,fields[1],fields[0],fields[3],fields[4],fields[2]);}
-            else{NotesStore db=NotesStore.get(this);if(delete){if(!db.remove(entry,rev))throw new IllegalStateException("记录已变更，请重新打开");}else db.save(entry,rev,fields[0],fields[2],fields[3],fields[4]);}
+            else{NotesStore db=NotesStore.get(this);if(delete){if(!db.remove(entry,rev))throw new IllegalStateException("记录已变更，请重新打开");}else db.save(entry,rev,fields[0],fields[2],fields[3],fields[4],token);}
         }catch(IllegalArgumentException|IllegalStateException issue){failure=issue.getMessage();}catch(RuntimeException issue){failure="存储暂不可用，请重试";}final String message=failure;
             runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;if(editor!=null)editor.setBusy(false);if(message!=null){if(editor!=null)editor.setMessage(message);return;}
                 Toast.makeText(this,delete?"已删除":"已保存",Toast.LENGTH_SHORT).show();if(externalEditor()){finish();return;}if(!delete&&entry!=0)detail(type,entry);else if(external)finish();else list();});});
@@ -275,6 +277,6 @@ public final class KnowledgeActivity extends MojiActivity {
         if(page==LIST&&results!=null)refresh();else if(returned&&page==DETAIL&&id!=0)detail(kind,id);
     }
     @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(search);main.removeCallbacks(scanIcons);cancelVisibleIcons();if(page==LIST)generation++;super.onPause();}
-    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("query",query);out.putString("folder",folder);out.putInt("filter",filter);out.putInt("limit",limit);out.putInt("page",page);out.putBoolean("external",external);out.putString("kind",kind);out.putLong("id",id);out.putString("revision",revision);if(page==EDIT&&editor!=null){out.putStringArray("form",form());out.putStringArray("initial",initial);}}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("query",query);out.putString("folder",folder);out.putInt("filter",filter);out.putInt("limit",limit);out.putInt("page",page);out.putBoolean("external",external);out.putString("kind",kind);out.putLong("id",id);out.putString("revision",revision);if(page==EDIT&&editor!=null){out.putString("creationToken",creationToken);out.putStringArray("form",form());out.putStringArray("initial",initial);}}
     @Override protected void onDestroy(){generation++;main.removeCallbacks(search);main.removeCallbacks(scanIcons);cancelVisibleIcons();pendingIcons.clear();io.shutdown();super.onDestroy();}
 }

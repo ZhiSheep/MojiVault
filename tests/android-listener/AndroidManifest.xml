@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.moji.reconnect">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:label="Moji listener test">
+        <receiver android:name=".Publisher" android:exported="true" />
+    </application>
+    <instrumentation android:name=".ListenerTest" android:targetPackage="app.moji.vault" android:label="Moji listener test" />
+</manifest>

@@ -108,9 +108,7 @@ internal class MainShellCompose(
         setContent {
             MojiTheme(style, theme) {
                 if (navVisible && page != "appearance") {
-                    if (style == 2) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                        AppleNavigation.Bar(content, page) { command.accept(if (it == "vault") "vaultTab" else it) }
-                    } else BottomChrome(activity, content, page, previousPage) { command.accept(it) }
+                    BottomChrome(activity, content, page, previousPage) { command.accept(it) }
                 }
             }
         }
@@ -205,29 +203,12 @@ private fun ScreenBody(page: String, previousPage: String, home: HomeCardsCompos
 private fun Header(page: String, onCommand: (String) -> Unit) {
     val c = MojiTheme.colors
     if (MojiTheme.style == 2) {
-        val activity = LocalActivity.current
-        val safeSource = LocalView.current
-        var anchor by remember { mutableStateOf<View?>(null) }
         Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 20.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "首页",
                 Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Box(Modifier.size(48.dp).clickable { onCommand("moment") }.semantics { contentDescription = "片刻：图片和短句" },
                 contentAlignment = Alignment.Center) { MainIcon("images", c.accent, Modifier.size(21.dp)) }
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable {
-                if (activity != null) anchor?.let { view ->
-                    GlassMenu(activity, view, safeSource).title("快捷操作")
-                        .item("clock", "添加日期") { onCommand("timeAdd") }
-                        .item("scan", "从截图保存账号") { onCommand("scan") }
-                        .item("key-round", "手动添加账号") { onCommand("add") }
-                        .item("globe", "打开网址") { onCommand("address") }.show()
-                }
-            }.semantics { contentDescription = "快捷操作" }, contentAlignment = Alignment.Center) {
-                AndroidView(factory = { context -> View(context).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; anchor = this
-                } }, modifier = Modifier.matchParentSize(), onRelease = { anchor = null })
-                MainIcon("plus", c.accent, Modifier.size(24.dp))
-            }
         }
         return
     }
