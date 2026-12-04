@@ -138,9 +138,9 @@ internal object KnowledgeEntries {
                                      iconTracker: ComposeSiteIconTracker) {
         val colors = MojiTheme.colors
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).clickable { actions.open(index) }
+            Row(Modifier.weight(1f).heightIn(min = 64.dp).clickable { actions.open(index) }
                 .semantics { contentDescription = "${entry.title}，${if (entry.web) "网页，点击打开" else "笔记，点击查看"}，${entry.preview}" }
-                .padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 2.dp),
+                .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (entry.web) {
                     ComposeSiteIcon(activity, entry.url, iconTracker)
@@ -156,9 +156,7 @@ internal object KnowledgeEntries {
                 Column(Modifier.weight(1f).padding(start = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(entry.title, color = colors.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(entry.preview, color = colors.muted, fontSize = 14.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(entry.metadata, Modifier.padding(top = 1.dp), color = colors.muted, fontSize = 12.sp,
+                    Text(entry.preview, color = colors.muted, fontSize = 13.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

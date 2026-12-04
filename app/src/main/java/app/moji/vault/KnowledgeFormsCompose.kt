@@ -135,12 +135,26 @@ internal class KnowledgeFoldersCompose(private val activity: Activity, private v
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { MojiTheme(Ui.style(activity),Ui.theme(activity)) {
             val c=MojiTheme.colors
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                names.forEach { name ->
-                    val active=name==selected
-                    Box(Modifier.heightIn(min=48.dp).background(if(active) {if(Ui.apple(activity)) c.tint else c.raised} else androidx.compose.ui.graphics.Color.Transparent,RoundedCornerShape(MojiTheme.corner(if(Ui.apple(activity))12 else 16)))
-                        .clickable { select.accept(name) }.padding(horizontal=11.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
-                        Text(if(name.isEmpty()) "全部文件夹" else name,color=if(active&&Ui.apple(activity)) c.accent else if(active)c.foreground else c.muted,fontSize=13.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal)
+            if (names.isNotEmpty()) {
+                val anchor = remember { arrayOfNulls<View>(1) }
+                val label = if (selected.isEmpty()) "全部文件夹" else selected
+                Box(Modifier.wrapContentWidth(Alignment.Start).heightIn(min = 44.dp).clip(RoundedCornerShape(MojiTheme.corner(16))).background(c.surface)
+                    .clickable {
+                        anchor[0]?.let { target ->
+                            val menu = GlassMenu(activity, target, Ui.scrollLayer(target)).title("文件夹")
+                            names.forEach { name -> menu.item(if (name == selected) "check" else "folder",
+                                if (name.isEmpty()) "全部文件夹" else name) { select.accept(name) } }
+                            menu.show()
+                        }
+                    }.semantics { contentDescription = "筛选文件夹，当前$label" }) {
+                    AndroidView(factory = { context -> View(context).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; anchor[0] = this
+                    } }, modifier = Modifier.matchParentSize(), onRelease = { anchor[0] = null })
+                    Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.width(5.dp))
+                        Image(painterResource(if (Ui.apple(activity)) R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),
+                            null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(c.muted))
                     }
                 }
             }

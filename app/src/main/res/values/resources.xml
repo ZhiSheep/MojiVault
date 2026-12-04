@@ -8,5 +8,12 @@
         <item name="android:navigationBarColor">#101113</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowAnimationStyle">@style/MojiWindowTransitions</item>
+    </style>
+    <style name="MojiWindowTransitions">
+        <item name="android:activityOpenEnterAnimation">@anim/moji_open_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/moji_open_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/moji_close_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/moji_close_exit</item>
     </style>
 </resources>

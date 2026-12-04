@@ -1,9 +1,6 @@
 package app.moji.vault
 
 import android.view.View
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,16 +14,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -36,11 +30,6 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import java.util.function.IntConsumer
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /** Compose content for the existing activity-owned bottom window. */
 internal class TimeDetailCompose(
@@ -84,7 +73,7 @@ internal class TimeDetailCompose(
             onDispose { activity.lifecycle.removeObserver(observer) }
         }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-            TimeHero(name, countValue, dateValue, fractionValue, ascendingValue, resumed)
+            TimeHero(name, countValue, dateValue, fractionValue, ascendingValue, resumed, modeValue)
             Text("展示方式", Modifier.padding(top = 20.dp, bottom = 9.dp), color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             TimeDisplayPicker(modeValue, enabled = !modeBusy) { if (it != modeValue) onMode.accept(it) }
             if (note.isNotEmpty() || (cycle.isNotEmpty() && cycle != "不重复")) Column(Modifier.fillMaxWidth().padding(top = 14.dp)
@@ -109,80 +98,52 @@ internal class TimeDetailCompose(
     }
 }
 
-private data class HeroClock(val days: String, val hours: String, val minutes: String, val seconds: String)
-private val preciseCount = Regex("^(?:(\\d+)\\s*天\\s*)?(\\d{2}):(\\d{2}):(\\d{2})$")
-
-@Composable private fun TimeHero(name: String, count: String, date: String, fraction: Float, ascending: Boolean, resumed: Boolean) {
+@Composable private fun TimeHero(name: String, count: String, date: String, fraction: Float,
+                                 ascending: Boolean, resumed: Boolean, mode: Int) {
     val c = MojiTheme.colors
-    val clock = remember(count) { preciseCount.matchEntire(count)?.let { HeroClock(it.groupValues[1].ifEmpty { "0" }, it.groupValues[2], it.groupValues[3], it.groupValues[4]) } }
-    val target = if (fraction.isNaN()) 0f else (fraction.coerceIn(0f, 1f) * 400f).roundToInt() / 400f
     val runMotion = resumed && Motion.enabled()
-    val progress = remember { Animatable(0f) }
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(target, runMotion) {
-        if (!runMotion || fraction.isNaN()) progress.snapTo(target)
-        else if (!entered) { entered = true; progress.snapTo(0f); progress.animateTo(target, tween(500)) }
-        else progress.animateTo(target, tween(220))
+    val ink = if (MojiTheme.style == 2) c.accent else c.foreground
+    val shape = RoundedCornerShape(MojiTheme.corner(20))
+    val fontScale = LocalConfiguration.current.fontScale
+    val fontSize = when {
+        fontScale >= 1.5f || count.length > 15 -> 21.sp
+        count.length > 10 -> 25.sp
+        else -> 32.sp
     }
-    val seconds = clock?.seconds?.toIntOrNull() ?: 0
-    val secondArc = remember { Animatable(seconds / 60f) }
-    LaunchedEffect(seconds, runMotion) {
-        val next = seconds / 60f
-        if (!runMotion || abs(next - secondArc.value) > .5f) secondArc.snapTo(next)
-        else secondArc.animateTo(next, tween(220))
-    }
-    val ring = if (MojiTheme.style == 2) c.accent else c.foreground
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(name, Modifier.semantics { heading() }, color = c.foreground, fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center, maxLines = 2)
-        Box(Modifier.padding(top = 8.dp).size(172.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val radius = size.minDimension / 2f - 6.dp.toPx()
-                repeat(60) { index ->
-                    val angle = (index * 6.0 - 90.0) * PI / 180.0
-                    val outer = radius
-                    val inner = radius - (if (index % 5 == 0) 5.dp else 2.dp).toPx()
-                    drawLine(c.muted.copy(alpha = if (index % 5 == 0) .46f else .24f),
-                        Offset(center.x + cos(angle).toFloat() * inner, center.y + sin(angle).toFloat() * inner),
-                        Offset(center.x + cos(angle).toFloat() * outer, center.y + sin(angle).toFloat() * outer), 1.dp.toPx())
-                }
-                val arcRadius = radius - 11.dp.toPx()
-                val origin = Offset(center.x - arcRadius, center.y - arcRadius)
-                val extent = Size(arcRadius * 2, arcRadius * 2)
-                drawArc(c.line, -90f, 360f, false, origin, extent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-                if (!fraction.isNaN()) drawArc(ring.copy(alpha = .82f), -90f, 360f * progress.value, false,
-                    origin, extent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
-                if (clock != null) {
-                    val innerRadius = arcRadius - 5.dp.toPx()
-                    drawArc(ring.copy(alpha = .38f), -90f, 360f * secondArc.value, false,
-                        Offset(center.x - innerRadius, center.y - innerRadius), Size(innerRadius * 2, innerRadius * 2),
-                        style = Stroke(1.2.dp.toPx(), cap = StrokeCap.Round))
-                }
-            }
-            Column(Modifier.width(132.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                val headline = if (clock == null) count else if (clock.days == "0") "今天" else "${clock.days} 天"
-                Text(headline, Modifier.fillMaxWidth(), color = c.foreground,
-                    fontSize = if (headline.length > 6 || LocalConfiguration.current.fontScale > 1.5f) 23.sp else 31.sp,
-                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1,
-                    style = TextStyle(fontFeatureSettings = "tnum"))
-                if (!fraction.isNaN()) Text("已过 ${(fraction.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                    Modifier.padding(top = 3.dp), color = c.muted, fontSize = 12.sp)
-            }
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(c.raised).semantics(mergeDescendants = true) {
+        val sky = if (mode != DateRecords.DISPLAY_SKY) "" else if (fraction.isNaN()) "，天光进度未知"
+            else "，天光已过 ${kotlin.math.round(fraction.coerceIn(0f, 1f) * 100).toInt()}%"
+        contentDescription = "$name，$count，$date$sky"
+    }) {
+        when (mode) {
+            DateRecords.DISPLAY_PROGRESS -> TimeProgressBackdrop(fraction, ascending, false, ink, runMotion, Modifier.matchParentSize())
+            DateRecords.DISPLAY_BLOCKS -> TimeGridBackdrop(fraction, ascending, false, ink, runMotion, Modifier.matchParentSize())
+            DateRecords.DISPLAY_SKY -> TimeSkyBackground(Modifier.matchParentSize())
         }
-        Text(date, Modifier.padding(top = 3.dp), color = c.muted, fontSize = 13.sp, textAlign = TextAlign.Center)
-        if (clock != null) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("天" to clock.days, "时" to clock.hours, "分" to clock.minutes, "秒" to clock.seconds).forEachIndexed { index, (label, value) ->
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(MojiTheme.corner(11)))
-                        .background(if (index == 3) androidx.compose.ui.graphics.lerp(c.raised, ring, .12f) else c.raised)
-                        .padding(vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        RollingTimeText(value, if (value.length > 3) 14.sp else 18.sp,
-                            if (index == 3 && MojiTheme.style == 2) c.accent else c.foreground,
-                            FontWeight.SemiBold, runMotion, ascending)
-                        Text(label, color = c.muted, fontSize = 11.sp)
+        Row(Modifier.fillMaxWidth().heightIn(min = 154.dp).padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, Modifier.semantics { heading() }, color = c.foreground, fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2)
+                Spacer(Modifier.height(10.dp))
+                if (count.contains(':')) {
+                    // Keep the full clock readable when days and an exact time are both present.
+                    val clock = count.substringAfterLast(' ')
+                    val days = count.substringBeforeLast(' ', "")
+                    if (days.isNotEmpty()) {
+                        Text(days, color = c.foreground, fontSize = fontSize, fontWeight = FontWeight.Bold,
+                            maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
+                        Spacer(Modifier.height(3.dp))
                     }
-                }
+                    RollingTimeText(clock, if (fontScale >= 1.5f) 18.sp else 21.sp,
+                        c.foreground, FontWeight.Bold, runMotion, ascending)
+                } else Text(count, color = c.foreground, fontSize = fontSize, fontWeight = FontWeight.Bold,
+                    maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
+                Text(date, Modifier.padding(top = 7.dp), color = c.muted, fontSize = 13.sp, maxLines = 2)
+            }
+            if (mode == DateRecords.DISPLAY_SKY) {
+                Spacer(Modifier.width(8.dp))
+                TimeSkySun(fraction, runMotion, Modifier.width(if (fontScale >= 1.5f) 48.dp else 72.dp).height(100.dp))
             }
         }
     }

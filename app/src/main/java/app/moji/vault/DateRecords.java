@@ -16,7 +16,7 @@ import java.util.UUID;
 /** Local date records, independent of the encrypted password vault. */
 final class DateRecords extends SQLiteOpenHelper {
     static final int COUNTDOWN=0,ANNIVERSARY=1;
-    static final int DISPLAY_SIMPLE=0,DISPLAY_PROGRESS=1,DISPLAY_BLOCKS=2;
+    static final int DISPLAY_SIMPLE=0,DISPLAY_PROGRESS=1,DISPLAY_BLOCKS=2,DISPLAY_SKY=3;
     private static DateRecords instance;
     private static final String[] COLUMNS={"id","name","anchor","cycle","note","revision","time_minute","icon","image_uri","kind","created_at","display_mode"};
     private final int legacyDisplayMode;
@@ -49,7 +49,7 @@ final class DateRecords extends SQLiteOpenHelper {
         if(oldVersion<6){db.execSQL("ALTER TABLE date_record ADD COLUMN display_mode INTEGER NOT NULL DEFAULT 0");
             if(legacyDisplayMode!=DISPLAY_SIMPLE)db.execSQL("UPDATE date_record SET display_mode=?",new Object[]{legacyDisplayMode});}
     }
-    static boolean validDisplay(int mode){return mode>=DISPLAY_SIMPLE&&mode<=DISPLAY_BLOCKS;}
+    static boolean validDisplay(int mode){return mode>=DISPLAY_SIMPLE&&mode<=DISPLAY_SKY;}
     static final class Row {
         final long id,createdAt;
         final String name,note,revision,icon,imageUri;

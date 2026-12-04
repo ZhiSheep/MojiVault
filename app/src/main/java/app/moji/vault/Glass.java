@@ -90,6 +90,15 @@ class Glass extends Drawable {
         } else pill.setBackground(surface(pill.getContext(),tint,radiusDp));
     }
 
+    /** The isolated visual sample keeps its reference material regardless of the app theme. */
+    static void showcaseDock(View pill,View safeScrollLayer,int tint,int radiusDp) {
+        if(Build.VERSION.SDK_INT>=31 && safeScrollLayer!=null && eligible(pill,safeScrollLayer)) {
+            LiveDock material=new LiveDock(pill,safeScrollLayer,tint,radiusDp,false,false);
+            pill.setBackground(material);
+            if(!material.highContrast)material.listen();
+        } else pill.setBackground(new Glass(pill.getContext(),tint,radiusDp));
+    }
+
     /** The larger floating menu reveals more of its blurred backdrop while retaining contrast. */
     static void floating(View panel,View safeSource,int tint,int radiusDp) {
         floating(panel,safeSource,tint,radiusDp,false);

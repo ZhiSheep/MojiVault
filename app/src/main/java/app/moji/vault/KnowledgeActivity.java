@@ -152,7 +152,9 @@ public final class KnowledgeActivity extends MojiActivity {
         List<KnowledgeEntry> rows=new ArrayList<>();
         for(Item item:shown){
             boolean web=item.kind.equals("web");
-            String preview=item.body.trim().isEmpty()?(web?item.url:"暂无正文"):item.body.trim();
+            String preview;
+            if(web){String host=android.net.Uri.parse(item.url).getHost();preview=host==null||host.isEmpty()?item.url:host;}
+            else preview=item.body.trim().isEmpty()?"暂无正文":item.body.trim();
             String meta=DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
             rows.add(new KnowledgeEntry(item.title,preview,meta,web,item.url));
         }

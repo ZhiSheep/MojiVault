@@ -122,47 +122,49 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
     val sourceLabel = if (source.isEmpty()) "全部应用" else owner.notificationName(source)
     val span = if (week) "${NDATE.format(day.minusDays(6))} – ${NDATE.format(day)}" else if (day == LocalDate.now()) "今天" else NDATE.format(day)
     Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        val recentError = owner.notificationRecentError()
+        val issue = !authorized || !connected || !configured || recentError
         NCard {
-            NText("收到的通知", 15, true)
-            Spacer(Modifier.height(5.dp)); NText("$span · $sourceLabel", 12, color = c.muted, max = 1)
-            Spacer(Modifier.height(14.dp)); Row(verticalAlignment = Alignment.Bottom) {
-                NText(r.total.toString(), 44, true, tabular = true); NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 7.dp, bottom = 7.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                NText("收到的通知", 15, true)
+                NText(span, 12, color = c.muted)
             }
-            val delta = r.total - r.previous
-            val comparison = if (week) { if (r.total > 0) "日均 ${String.format(Locale.CHINA, "%.1f", r.total / 7.0)} 条" else "" }
-                else if (r.total == 0 && r.previous == 0) "" else if (delta == 0) "与前日相同" else "较前日${if (delta > 0) "多" else "少"} ${kotlin.math.abs(delta)} 条"
-            Row(Modifier.fillMaxWidth().padding(top = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                NText("${r.apps.size} 个应用来源", 12, color = c.muted); NText(comparison, 12, color = c.muted)
+            NText(sourceLabel, 12, color = c.muted, modifier = Modifier.padding(top = 4.dp), max = 1)
+            if (issue) {
+                val status = when {
+                    !authorized -> "通知访问未开启"
+                    !connected -> "通知服务未连接"
+                    !configured -> "尚未选择记录来源"
+                    else -> "部分通知未能保存"
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(MojiTheme.corner(12)))
+                    .background(c.raised).clickable {
+                        when { !authorized -> owner.notificationAccess(); !connected -> owner.notificationScope()
+                            !configured -> owner.notificationScope(); else -> owner.notificationStorage() }
+                    }.heightIn(min = 46.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(if (MojiTheme.style == 2) c.warning else c.muted))
+                    NText(status, 13, true, modifier = Modifier.weight(1f).padding(start = 8.dp), max = 1)
+                    NText("查看", 12, true, color = c.accent)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
+                NText(r.total.toString(), 42, true, tabular = true)
+                NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 6.dp, bottom = 7.dp))
+                Spacer(Modifier.weight(1f))
+                if (r.total > 0) NText("${r.apps.size} 个应用", 12, color = c.muted, modifier = Modifier.padding(bottom = 7.dp))
             }
             if (r.total > 0) {
-                Spacer(Modifier.height(18.dp)); NDivider(); Spacer(Modifier.height(17.dp))
+                Spacer(Modifier.height(16.dp)); NDivider(); Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    NText(if (week) "每日分布" else "时段分布", 15, true); NText("点击查看记录", 12, color = c.muted)
+                    NText(if (week) "每日分布" else "时段分布", 14, true)
+                    NText("点击查看", 12, color = c.muted)
                 }
-                Spacer(Modifier.height(11.dp))
+                Spacer(Modifier.height(9.dp))
                 val labels = Array(r.bins.size) { if (week) day.minusDays((6-it).toLong()).dayOfMonth.toString() else String.format(Locale.ROOT, "%02d", it*3) }
                 val desc = Array(r.bins.size) { "${if (week) NDATE.format(day.minusDays((6-it).toLong())) else nRange(it*3)}，${r.bins[it]} 条通知，查看记录" }
                 Histogram(r.bins, labels, desc, animate, IntConsumer { owner.notificationSelectChart(it) })
-            }
-        }
-        val recentError = owner.notificationRecentError()
-        if (!authorized || !connected || !configured || recentError || (r.total == 0 && r.records.isEmpty())) {
-            Spacer(Modifier.height(10.dp)); NCard {
-                val title = when { !authorized -> "开启通知访问"; !connected -> "通知服务未连接"; !configured -> "选择记录来源"; recentError -> "部分通知未能保存"; else -> "等待新通知" }
-                val hint = when {
-                    !authorized -> "授权后，还需要选择要记录的应用。"
-                    !connected -> "点击重新连接；连接期间的通知可能无法补录。"
-                    !configured -> "选择应用，并开启记录内容或仅计数。"
-                    recentError -> "过去一天有通知未能读取或保存；请检查可用存储空间。"
-                    else -> "已连接。所选应用产生新的系统通知后会显示在这里。"
-                }
-                Column(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable {
-                    when { !authorized -> owner.notificationAccess(); !connected -> owner.notificationReconnect(); recentError -> owner.notificationStorage(); else -> owner.notificationScope() }
-                }) {
-                    NText(title, 16, true)
-                    Spacer(Modifier.height(3.dp)); NText(hint, 12, color = c.muted, max = 2)
-                }
-                if (!authorized) NLink("先选择应用") { owner.notificationScope() }
+            } else if (!issue) {
+                NText("所选范围暂无通知", 12, color = c.muted, modifier = Modifier.padding(top = 4.dp))
             }
         }
         if (r.total > 0 || r.records.isNotEmpty()) {
@@ -198,8 +200,6 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                 r.records.forEach { RecordRow(owner, it) }
             }
         }
-        if (r.total > 0) NText("通知更新也计入统计，数量不一定等于消息数。", 12, color = c.muted, modifier = Modifier.padding(top = 12.dp))
-        if (r.summaries > 0) NText("已排除 ${r.summaries} 条分组摘要。", 12, color = c.muted, modifier = Modifier.padding(top = 12.dp))
     }
 }
 @Composable private fun RecordsBody(owner: NotificationsActivity, r: NotificationsActivity.Report,

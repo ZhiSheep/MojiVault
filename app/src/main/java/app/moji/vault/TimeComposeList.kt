@@ -172,13 +172,16 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
         if (card.visible != wasVisible) activity.onCardVisibilityChanged()
     }.clip(shape).background(theme.surface).then(if (apple) Modifier else Modifier.border(1.dp, theme.line, shape))
         .clickable { open.accept(card.entry) }.semantics(mergeDescendants = true) {
-            contentDescription = "${row.name}，$date，${count.value}${count.unit} ${count.seconds}"
+            val sky = if (mode != DateRecords.DISPLAY_SKY) "" else if (count.progress.isNaN()) "，天光，${missingProgress(row.kind == DateRecords.ANNIVERSARY, card.entry.past)}"
+                else "，天光，已过 ${kotlin.math.round(count.progress.coerceIn(0f, 1f) * 100).toInt()}%"
+            contentDescription = "${row.name}，$date，${count.value}${count.unit} ${count.seconds}$sky"
         }) {
         when (mode) {
             DateRecords.DISPLAY_PROGRESS -> TimeProgressBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past,
                 if (apple) theme.accent else ink, animationEnabled, Modifier.matchParentSize())
             DateRecords.DISPLAY_BLOCKS -> TimeGridBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past,
                 if (apple) theme.accent else ink, animationEnabled, Modifier.matchParentSize())
+            DateRecords.DISPLAY_SKY -> TimeSkyBackground(Modifier.matchParentSize())
         }
         UnifiedTimeCard(row.name, date, count, mode, row.kind == DateRecords.ANNIVERSARY, card.entry.past,
             urgent, animationEnabled, ink, secondary)
@@ -188,7 +191,7 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
 @Composable
 private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode: Int, anniversary: Boolean, past: Boolean,
                             urgent: Boolean, animate: Boolean, ink: Color, secondary: Color) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(horizontal = 19.dp, vertical = 14.dp),
+    Row(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(horizontal = 19.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,7 +202,11 @@ private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode
             if (mode != DateRecords.DISPLAY_SIMPLE && count.progress.isNaN()) Text(missingProgress(anniversary, past), Modifier.padding(top = 4.dp),
                 color = secondary, fontSize = 11.sp, maxLines = 1)
         }
-        Spacer(Modifier.width(12.dp))
+        if (mode == DateRecords.DISPLAY_SKY) {
+            Spacer(Modifier.width(4.dp))
+            TimeSkySun(count.progress, animate, Modifier.width(48.dp).height(64.dp))
+            Spacer(Modifier.width(8.dp))
+        } else Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
             TimeNumber(count, 29, ink, secondary, animate)
             if (count.seconds.isNotEmpty()) RollingTimeText(count.seconds, 12.sp, secondary, FontWeight.Medium,
@@ -238,7 +245,7 @@ private fun missingProgress(anniversary: Boolean, past: Boolean) = when {
 }
 
 @Composable
-private fun TimeProgressBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, animate: Boolean, modifier: Modifier) {
+internal fun TimeProgressBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, animate: Boolean, modifier: Modifier) {
     val target = if (fraction.isNaN()) 0f else kotlin.math.round(fraction.coerceIn(0f, 1f) * 400f) / 400f
     val value = remember { Animatable(0f) }
     var entered by remember { mutableStateOf(false) }
@@ -264,7 +271,7 @@ private fun TimeProgressBackdrop(fraction: Float, anniversary: Boolean, past: Bo
 }
 
 @Composable
-private fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, animate: Boolean, modifier: Modifier) {
+internal fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, animate: Boolean, modifier: Modifier) {
     val progress = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
     val entrance = remember { Animatable(0f) }
     var entered by remember { mutableStateOf(false) }

@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import androidx.activity.BackEventCompat;
+import androidx.activity.OnBackPressedCallback;
 
 public final class MainActivity extends MojiActivity {
     private static final String[][] COMMANDS={
@@ -22,6 +24,7 @@ public final class MainActivity extends MojiActivity {
         {"web","知识库","笔记与网页记录","网页 浏览 网站 网址 收藏 知识 笔记"},
         {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
         {"time","时间记录","日期与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
+        {"showcase","视觉样例","日历与票据界面","样例 日历 票据 设计"},
         {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
         {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
         {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
@@ -42,14 +45,36 @@ public final class MainActivity extends MojiActivity {
     private String noticeDestination="inbox",timeDestination="time",webDestination="web";
     private MainShellCompose shell;
     private HomeCardsCompose homeCompose;
+    private String backPreviewSource,backPreviewTarget;
+    private boolean platformBackPreview;
+    private final OnBackPressedCallback systemBack=new OnBackPressedCallback(true){
+        @Override public void handleOnBackStarted(BackEventCompat event){
+            platformBackPreview=startBackPreview(event.getSwipeEdge()==BackEventCompat.EDGE_RIGHT);
+        }
+        @Override public void handleOnBackProgressed(BackEventCompat event){
+            if(platformBackPreview)updateBackPreview(event.getProgress());
+        }
+        @Override public void handleOnBackCancelled(){
+            boolean active=platformBackPreview;platformBackPreview=false;
+            if(active)finishBackPreview(false);
+        }
+        @Override public void handleOnBackPressed(){
+            boolean active=platformBackPreview;platformBackPreview=false;
+            if(active){finishBackPreview(true);return;}
+            setEnabled(false);
+            try{MainActivity.this.onBackPressed();}finally{if(!isDestroyed())setEnabled(true);}
+        }
+    };
     private volatile int searchRevision;
     private LocalDate noticeDay;
     private final Runnable lookup=this::updateSearch;
     private final Runnable notificationChanged=this::refreshNotifications;
+    private final Runnable refreshHome=()->{if(foreground&&"home".equals(page))refresh();};
     private final Runnable dateChanged=()->{if(!LocalDate.now().equals(noticeDay))refreshNotifications();refreshTime();scheduleDateRefresh();};
 
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
+        getOnBackPressedDispatcher().addCallback(this,systemBack);
         if(saved!=null)page=saved.getString("page","home");
         draw();
         if(saved==null)sharedImage(getIntent());
@@ -66,10 +91,10 @@ public final class MainActivity extends MojiActivity {
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
     @Override protected void onResume(){super.onResume();foreground=true;NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();refresh();scheduleDateRefresh();if(shell!=null&&!shell.currentQuery().isEmpty())updateSearch();}
-    @Override protected void onPause(){foreground=false;GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;NotificationStore.unwatch(notificationChanged);super.onPause();}
-    @Override protected void onDestroy(){searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
+    @Override protected void onPause(){foreground=false;platformBackPreview=false;if(shell!=null)shell.cancelBackPreview();GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;NotificationStore.unwatch(notificationChanged);super.onPause();}
+    @Override protected void onDestroy(){if(shell!=null)shell.cancelBackPreview();searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
-        main.removeCallbacks(dateChanged);if(homeCompose==null)return;long now=System.currentTimeMillis();
+        main.removeCallbacks(dateChanged);if(!foreground||!"home".equals(page)||homeCompose==null)return;long now=System.currentTimeMillis();
         main.postDelayed(dateChanged,60_000-now%60_000+250);
     }
     private void start(Class<?> screen,String action){
@@ -90,6 +115,7 @@ public final class MainActivity extends MojiActivity {
             case "backup":start(BackupActivity.class,null);break;
             case "config":start(ConfigActivity.class,null);break;
             case "time":start(TimeActivity.class,null);break;
+            case "showcase":start(ShowcaseActivity.class,null);break;
             case "timeAdd":start(TimeActivity.class,"add");break;
             case "palette":route("appearance");break;
             case "moment":start(InspirationActivity.class,null);break;
@@ -97,21 +123,29 @@ public final class MainActivity extends MojiActivity {
             case "shield":start(VaultAccessSettingsActivity.class,null);break;
         }
     }
-    private void route(String next){hideKeyboard();previousPage=page;page=next;draw();refresh();scheduleDateRefresh();}
+    private void route(String next){
+        if(next.equals(page))return;
+        hideKeyboard();previousPage=page;page=next;
+        if(shell!=null)shell.showPage(next);
+        main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);
+        if("home".equals(page)){
+            main.postDelayed(refreshHome,Motion.enabled()?230:0);scheduleDateRefresh();
+        }else{noticeRevision++;timeRevision++;knowledgeRevision++;}
+    }
     private void draw(){
         main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;
-        homeCompose=null;shell=null;
+        if(shell!=null)shell.cancelBackPreview();shell=null;
         noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
-        if("home".equals(page))homeCompose=new HomeCardsCompose(
+        if(homeCompose==null)homeCompose=new HomeCardsCompose(
                 ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination));
         shell=new MainShellCompose(this,page,previousPage,lastStyle,lastTheme,homeCompose,
                 this::go,this::searchChanged,
-                value->{if(value!=lastStyle){Ui.style(this,value);draw();}},
-                value->{if(value!=lastTheme){Ui.theme(this,value);draw();}},
+                value->{if(value!=lastStyle){Ui.style(this,value);draw();refresh();scheduleDateRefresh();}},
+                value->{if(value!=lastTheme){Ui.theme(this,value);draw();refresh();scheduleDateRefresh();}},
                 previewVault,value->previewVault=value);
         FrameLayout root=new FrameLayout(this);
         root.addView(shell.getContent(),new FrameLayout.LayoutParams(-1,-1));
-        if(!"appearance".equals(page))root.addView(shell.getChrome(),new FrameLayout.LayoutParams(-1,-1));
+        root.addView(shell.getChrome(),new FrameLayout.LayoutParams(-1,-1));
         MainShellCompose current=shell;
         root.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or,ob)->{
             android.view.WindowInsets insets=view.getRootWindowInsets();
@@ -150,7 +184,7 @@ public final class MainActivity extends MojiActivity {
     }
     private void refresh(){refreshNotifications();refreshTime();refreshKnowledge();}
     private void refreshNotifications(){
-        if(!foreground||homeCompose==null||io.isShutdown())return;
+        if(!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
         int ticket=++noticeRevision;LocalDate day=LocalDate.now();noticeDay=day;
         io.execute(()->{
             if(ticket!=noticeRevision)return;
@@ -184,7 +218,7 @@ public final class MainActivity extends MojiActivity {
         });
     }
     private void refreshTime(){
-        if(!foreground||homeCompose==null||io.isShutdown())return;
+        if(!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
         int ticket=++timeRevision;LocalDate day=LocalDate.now();
         io.execute(()->{
             if(ticket!=timeRevision)return;
@@ -237,7 +271,7 @@ public final class MainActivity extends MojiActivity {
         });
     }
     private void refreshKnowledge(){
-        if(!foreground||homeCompose==null||io.isShutdown())return;
+        if(!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
         int ticket=++knowledgeRevision;
         io.execute(()->{
             if(ticket!=knowledgeRevision)return;
@@ -255,9 +289,20 @@ public final class MainActivity extends MojiActivity {
         if(ime!=null)ime.hideSoftInputFromWindow(shell.getContent().getWindowToken(),0);
         shell.dismissKeyboard();
     }
+    @Override protected boolean startBackPreview(boolean fromRight){
+        if(!Motion.enabled()||shell==null||"home".equals(page)||GlassMenu.showing(this))return false;
+        backPreviewSource=page;backPreviewTarget="appearance".equals(page)?"settings":"home";
+        hideKeyboard();shell.startBackPreview(backPreviewTarget,fromRight);return true;
+    }
+    @Override protected void updateBackPreview(float progress){if(shell!=null)shell.updateBackPreview(progress);}
+    @Override protected void finishBackPreview(boolean commit){
+        if(platformBackPreview&&!commit)return;
+        MainShellCompose current=shell;String source=backPreviewSource,target=backPreviewTarget;
+        if(current!=null)current.finishBackPreview(commit,()->{if(foreground&&current==shell&&source.equals(page))route(target);});
+    }
     @Override public void onBackPressed(){
         if(GlassMenu.dismiss(this))return;
-        if(shell!=null&&!shell.currentQuery().isEmpty()){shell.clearSearch();}
+        if("home".equals(page)&&shell!=null&&!shell.currentQuery().isEmpty()){shell.clearSearch();}
         else if("appearance".equals(page))route("settings");else if(!"home".equals(page))route("home");else super.onBackPressed();
     }
 }

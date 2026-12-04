@@ -59,6 +59,7 @@ final class GlassMenu {
         if(view instanceof Overlay){((Overlay)view).close();return true;}
         return false;
     }
+    static boolean showing(Activity activity){return activity.getWindow().getDecorView().findViewWithTag(OVERLAY_TAG) instanceof Overlay;}
 
     private static final class Overlay extends FrameLayout {
         private final Activity activity;

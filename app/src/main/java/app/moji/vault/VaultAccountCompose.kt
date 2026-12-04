@@ -29,6 +29,8 @@ import java.util.Date
 
 internal interface VaultAccountActions {
     fun toggleFavorite()
+    fun copyUser()
+    fun copyPassword()
     fun updatePassword()
     fun timeline()
     fun searchHistory()
@@ -86,6 +88,10 @@ internal object VaultAccountCompose {
             }
             Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(version.at)),
                 Modifier.padding(top = 7.dp), color = c.muted, fontSize = 14.sp)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CopyAccountAction("复制账号", account.user.isNotBlank(), Modifier.weight(1f)) { actions.copyUser() }
+                CopyAccountAction("复制密码", true, Modifier.weight(1f)) { actions.copyPassword() }
+            }
         }
         AccountButton("更新密码", true, Modifier.padding(top = 13.dp)) { actions.updatePassword() }
         Text("历史记录", Modifier.padding(top = 23.dp), color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -100,6 +106,18 @@ internal object VaultAccountCompose {
                 RoundedCornerShape(MojiTheme.corner(15))).clickable { actions.remove() }, contentAlignment = Alignment.Center) {
             Text("移除账号", color = if (MojiTheme.style == 2) c.danger else c.muted, fontSize = 14.sp)
         }
+    }
+}
+
+@Composable private fun CopyAccountAction(label: String, enabled: Boolean, modifier: Modifier, click: () -> Unit) {
+    val c = MojiTheme.colors
+    Row(modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(12)))
+        .background(c.raised).clickable(enabled = enabled, onClick = click).padding(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        val color = if (enabled) c.foreground else c.muted
+        Image(painterResource(R.drawable.moji_copy), null, Modifier.size(17.dp), colorFilter = ColorFilter.tint(color))
+        Spacer(Modifier.width(6.dp))
+        Text(label, color = color, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

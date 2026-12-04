@@ -71,6 +71,7 @@ private fun menuIcon(name: String, apple: Boolean): Int = when(name) {
     "book-open" -> if(apple) R.drawable.phosphor_book_open else R.drawable.koboyo_book_open
     "book-open-text" -> if(apple) R.drawable.phosphor_book_open_text else R.drawable.koboyo_book_open
     "check" -> if(apple) R.drawable.phosphor_check else R.drawable.koboyo_check
+    "folder" -> R.drawable.moji_folder
     "clock", "time" -> if(apple) R.drawable.phosphor_clock else R.drawable.koboyo_clock
     "globe", "web" -> if(apple) R.drawable.phosphor_globe else R.drawable.lucide_globe
     "history" -> if(apple) R.drawable.phosphor_clock_counter_clockwise else R.drawable.lucide_history

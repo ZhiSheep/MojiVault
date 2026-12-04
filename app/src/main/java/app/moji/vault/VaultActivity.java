@@ -287,6 +287,8 @@ public final class VaultActivity extends MojiActivity {
         screen(Page.ACCOUNT,"账号详情",this::backAccount);
         VaultAccountCompose.attach(this,content,a,new VaultAccountActions(){
             @Override public void toggleFavorite(){change(s->{VaultStore.favorite(VaultActivity.this,s,a.id,!a.favorite);return a.id;},id->detail());}
+            @Override public void copyUser(){copyPrivate("账号",a.user);}
+            @Override public void copyPassword(){if(!a.versions.isEmpty())copyPrivate("密码",a.versions.get(0).password);}
             @Override public void updatePassword(){editor(a,false);}
             @Override public void timeline(){openVersion(a,0,Page.ACCOUNT,"timeline");}
             @Override public void searchHistory(){scope=a.id;historyQuery="";secretSearch=false;visibleCount=60;historyOffset=0;history();}
@@ -297,6 +299,15 @@ public final class VaultActivity extends MojiActivity {
         });
     }
     private void backAccount(){if(accountFrom==Page.HISTORY)history();else library();}
+
+    private void copyPrivate(String label,String value){
+        if(value==null||value.isEmpty())return;
+        android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+        if(clipboard==null){say("无法复制");return;}
+        try{clipboard.setPrimaryClip(PrivateClipboard.sensitive(label,value));}
+        catch(SecurityException|IllegalStateException unavailable){say("无法复制");return;}
+        if(android.os.Build.VERSION.SDK_INT<33)say("已复制");
+    }
 
     private static final class Hit{
         final VaultStore.Account a;final int index,rank;Hit(VaultStore.Account a,int i,int r){this.a=a;index=i;rank=r;}

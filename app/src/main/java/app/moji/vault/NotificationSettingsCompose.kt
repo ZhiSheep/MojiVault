@@ -78,13 +78,13 @@ internal object NotificationSettingsCompose {
     val c = MojiTheme.colors
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         NText("查看范围", 25, true, modifier = Modifier.semantics { heading() })
-        NText("选择要查看的时间和应用，返回后立即生效。", 12, color = c.muted, modifier = Modifier.padding(top = 7.dp))
         Spacer(Modifier.height(18.dp)); NCard {
             NText("时间范围", 15, true, modifier = Modifier.semantics { heading() }); Spacer(Modifier.height(10.dp))
             Segments(arrayOf("单日", "近 7 日"), if (week) 1 else 0, IntConsumer { owner.notificationPeriod(it) })
             Spacer(Modifier.height(6.dp)); SRow("clock", if (week) "结束日期" else "选择日期", if (week) "展示所选日期之前的 7 天" else "查看所选日期的通知", day) { owner.notificationPickDay() }
         }
         Spacer(Modifier.height(12.dp)); NCard { SRow("grid", "筛选应用", source) { owner.notificationPickSource() } }
+        NText("统计包含通知更新，不包含分组摘要。", 12, color = c.muted, modifier = Modifier.padding(top = 9.dp))
         NText("记录与权限", 17, true, modifier = Modifier.padding(top = 22.dp).semantics { heading() })
         Spacer(Modifier.height(10.dp)); NCard {
             SRow("bell", "记录来源与广告处理", "选择要记录的应用和推广通知处理") { owner.notificationScope() }

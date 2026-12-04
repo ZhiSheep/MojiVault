@@ -6,9 +6,14 @@ import androidx.activity.ComponentActivity;
 
 /** Keep Android back behavior while allowing an inward edge swipe on every app page. */
 abstract class MojiActivity extends ComponentActivity {
-    private boolean tracking,consumed,fromRight,canCommit;
+    private boolean tracking,consumed,fromRight,canCommit,customPreview;
     private float startX,startY;
     private View movingContent;
+
+    // Screens with a retained previous page can provide a real, interactive back preview.
+    protected boolean startBackPreview(boolean fromRight){return false;}
+    protected void updateBackPreview(float progress){}
+    protected void finishBackPreview(boolean commit){}
 
     private float distance(MotionEvent event){float dx=event.getX()-startX;return fromRight?-dx:dx;}
     private void preview(float distance){
@@ -21,17 +26,23 @@ abstract class MojiActivity extends ComponentActivity {
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
-            consumed=false;startX=event.getX();startY=event.getY();int width=getWindow().getDecorView().getWidth();
+            consumed=false;customPreview=false;startX=event.getX();startY=event.getY();int width=getWindow().getDecorView().getWidth();
             fromRight=width>0&&startX>=width-Ui.dp(this,20);tracking=startX<=Ui.dp(this,20)||fromRight;movingContent=null;canCommit=true;
         }else if(consumed){
-            if(action==MotionEvent.ACTION_POINTER_DOWN){canCommit=false;Motion.settle(movingContent);}
-            else if(action==MotionEvent.ACTION_MOVE&&canCommit)preview(distance(event));
+            if(action==MotionEvent.ACTION_POINTER_DOWN){
+                canCommit=false;
+                if(customPreview){finishBackPreview(false);customPreview=false;}else Motion.settle(movingContent);
+            }
+            else if(action==MotionEvent.ACTION_MOVE&&canCommit){
+                if(customPreview)updateBackPreview(Math.min(1f,Math.max(0f,distance(event))/Math.max(1,getWindow().getDecorView().getWidth())));
+                else preview(distance(event));
+            }
             else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
                 boolean back=action==MotionEvent.ACTION_UP&&canCommit&&distance(event)>Ui.dp(this,88)
                         &&distance(event)>Math.abs(event.getY()-startY)*2;
                 View content=movingContent;consumed=false;movingContent=null;
-                if(back)onBackPressed();
-                Motion.settle(content);
+                if(customPreview){customPreview=false;finishBackPreview(back);}
+                else{if(back)onBackPressed();Motion.settle(content);}
             }
             return true;
         }
@@ -42,7 +53,10 @@ abstract class MojiActivity extends ComponentActivity {
             else if(travel>Ui.dp(this,32)&&travel>Math.abs(dy)*2){
                 tracking=false;consumed=true;MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
                 super.dispatchTouchEvent(cancel);cancel.recycle();movingContent=findViewById(android.R.id.content);
-                if(movingContent!=null)movingContent.animate().cancel();preview(travel);return true;
+                customPreview=Motion.enabled()&&startBackPreview(fromRight);
+                if(customPreview)updateBackPreview(Math.min(1f,travel/Math.max(1,getWindow().getDecorView().getWidth())));
+                else{if(movingContent!=null)movingContent.animate().cancel();preview(travel);}
+                return true;
             }
         }else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL)tracking=false;
         return super.dispatchTouchEvent(event);

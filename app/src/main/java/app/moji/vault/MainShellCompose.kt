@@ -1,5 +1,8 @@
 package app.moji.vault
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.text.InputType
 import android.view.View
@@ -13,7 +16,10 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalConfiguration
@@ -49,6 +56,7 @@ import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -65,12 +73,13 @@ import java.util.function.IntConsumer
 import kotlinx.coroutines.flow.collect
 
 internal class MainSearchRow(val icon: String, val title: String, val subtitle: String, val action: Runnable)
+private data class MainBackPreview(val source: String, val target: String, val progress: Float, val fromRight: Boolean)
 
 /** Screen chrome and user controls live in Compose; legacy Glass only paints the dock backdrop. */
 internal class MainShellCompose(
     private val activity: MainActivity,
-    private val page: String,
-    private val previousPage: String,
+    page: String,
+    previousPage: String,
     private val style: Int,
     private val theme: Int,
     private val home: HomeCardsCompose?,
@@ -89,29 +98,86 @@ internal class MainShellCompose(
     private var navVisible by mutableStateOf(true)
     private var browserTabs by mutableStateOf(WebOpener.browserTabs(activity))
     private var secure by mutableStateOf(SecurityWindow.enabled(activity))
+    private var currentPage by mutableStateOf(page)
+    private var lastPage by mutableStateOf(previousPage)
+    private var backPreview by mutableStateOf<MainBackPreview?>(null)
+    private var backAnimator: ValueAnimator? = null
+    private var previewCleanup: Runnable? = null
+    // Retain visited page compositions, including their scroll state, until the shell is rebuilt.
+    private val visitedPages = mutableStateListOf(page)
 
     val content = ComposeView(activity).apply {
         isSaveEnabled = false
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent {
             MojiTheme(style, theme) {
-                ScreenBody(page, previousPage, home, searchState, rows, focusSerial, dismissSerial,
-                    onText = { onQuery.accept(it) },
-                    onSubmit = { dismissKeyboard() }, onCommand = { command.accept(it) },
-                    onStyle = onStyle, onTheme = onTheme, initialPreview = initialPreview, onPreview = onPreview,
-                    secure = secure, onSecure = { secure = it; SecurityWindow.enabled(activity,it) },
-                    browserTabs = browserTabs, onBrowser = { browserTabs = it; WebOpener.browserTabs(activity,it) })
+                PageStack(currentPage, visitedPages, backPreview) { screen ->
+                    ScreenBody(screen, home, searchState, rows, focusSerial, dismissSerial,
+                        onText = { onQuery.accept(it) },
+                        onSubmit = { dismissKeyboard() }, onCommand = { command.accept(it) },
+                        onStyle = onStyle, onTheme = onTheme, initialPreview = initialPreview, onPreview = onPreview,
+                        secure = secure, onSecure = { secure = it; SecurityWindow.enabled(activity,it) },
+                        browserTabs = browserTabs, onBrowser = { browserTabs = it; WebOpener.browserTabs(activity,it) })
+                }
             }
         }
     }
     val chrome = ComposeView(activity).apply {
         setContent {
             MojiTheme(style, theme) {
-                if (navVisible && page != "appearance") {
-                    BottomChrome(activity, content, page, previousPage) { command.accept(it) }
+                if (navVisible && currentPage != "appearance") {
+                    BottomChrome(activity, content, currentPage, lastPage) { command.accept(it) }
                 }
             }
         }
+    }
+    fun showPage(page: String) {
+        if (page == currentPage) return
+        val preview = backPreview
+        if (preview != null && !(preview.target == page && preview.progress >= .999f)) cancelBackPreview()
+        if (page !in visitedPages) visitedPages.add(page)
+        lastPage = currentPage
+        currentPage = page
+    }
+    fun startBackPreview(target: String, fromRight: Boolean) {
+        cancelBackPreview()
+        if (target !in visitedPages) visitedPages.add(target)
+        backPreview = MainBackPreview(currentPage, target, 0f, fromRight)
+    }
+    fun updateBackPreview(progress: Float) {
+        backPreview = backPreview?.copy(progress = progress.coerceIn(0f, 1f))
+    }
+    fun finishBackPreview(commit: Boolean, done: Runnable) {
+        val preview = backPreview ?: return
+        val destination = if (commit) 1f else 0f
+        val animator = ValueAnimator.ofFloat(preview.progress, destination).apply {
+            duration = if (commit) 190L else 170L
+            interpolator = Motion.EASE_OUT
+            addUpdateListener { updateBackPreview(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationCancel(animation: Animator) { cancelled = true }
+                override fun onAnimationEnd(animation: Animator) {
+                    if (cancelled || backPreview?.source != preview.source) return
+                    backAnimator = null
+                    if (!commit) { backPreview = null; return }
+                    done.run()
+                    // Leave the completed preview in place until the normal transition settles.
+                    val cleanup = Runnable { backPreview = null; previewCleanup = null }
+                    previewCleanup = cleanup
+                    content.postDelayed(cleanup, 240L)
+                }
+            })
+        }
+        backAnimator = animator
+        animator.start()
+    }
+    fun cancelBackPreview() {
+        previewCleanup?.let { content.removeCallbacks(it) }
+        previewCleanup = null
+        backAnimator?.cancel()
+        backAnimator = null
+        backPreview = null
     }
     fun updateResults(items: List<MainSearchRow>) { rows = items }
     fun currentQuery(): String = searchState.text.toString()
@@ -119,6 +185,48 @@ internal class MainShellCompose(
     fun requestSearch() { focusSerial++ }
     fun dismissKeyboard() { dismissSerial++ }
     fun setNavigationVisible(visible: Boolean) { navVisible = visible }
+}
+
+/** Keep visited screens alive without placing, drawing or exposing inactive screens. */
+@Composable
+private fun PageStack(page: String, visited: List<String>, preview: MainBackPreview?, content: @Composable (String) -> Unit) {
+    val order = listOf("home", "tools", "settings", "appearance")
+    val transition = updateTransition(page, label = "main pages")
+    Box(Modifier.fillMaxSize()) {
+        // The entering screen is drawn last. Keys keep each page's composition and scroll position.
+        val pages = if (preview == null) visited.filter { it != page } + page
+                    else visited.filter { it != preview.source && it != preview.target } + preview.target + preview.source
+        pages.forEach { screen ->
+            key(screen) {
+                val alpha by transition.animateFloat(
+                    transitionSpec = { if (Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
+                    label = "$screen visibility"
+                ) { selected -> if (selected == screen) 1f else 0f }
+                val offset by transition.animateFloat(
+                    transitionSpec = { if (Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
+                    label = "$screen position"
+                ) { selected ->
+                    if (selected == screen) 0f else order.indexOf(screen).compareTo(order.indexOf(selected)) * 12f
+                }
+                val active = screen == page
+                val placed = if (preview != null) screen == preview.source || screen == preview.target else active || alpha > .001f
+                val semantics = if (active) Modifier else Modifier.clearAndSetSemantics { }
+                Box(Modifier.fillMaxSize().then(semantics).layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) { if (placed) placeable.place(0, 0) }
+                }.graphicsLayer {
+                    if (preview != null && (screen == preview.source || screen == preview.target)) {
+                        val direction = if (preview.fromRight) -1f else 1f
+                        this.alpha = 1f
+                        translationX = if (screen == preview.source) direction * size.width * preview.progress
+                            else -direction * 24.dp.toPx() * (1f - preview.progress)
+                    } else { this.alpha = alpha; translationX = offset.dp.toPx() }
+                }) {
+                    content(screen)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -136,6 +244,7 @@ private fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
         "close" -> if (apple) R.drawable.phosphor_x else R.drawable.koboyo_x
         "plus" -> if (apple) R.drawable.phosphor_plus else R.drawable.koboyo_plus
         "clock", "time" -> if (apple) R.drawable.phosphor_clock else R.drawable.koboyo_clock
+        "calendar" -> if (apple) R.drawable.phosphor_calendar_blank else R.drawable.koboyo_calendar_days
         "bell", "inbox" -> if (apple) R.drawable.phosphor_bell else R.drawable.koboyo_bell
         "web", "globe" -> if (apple) R.drawable.phosphor_globe else R.drawable.lucide_globe
         "book-open-text" -> if (apple) R.drawable.phosphor_book_open_text else R.drawable.koboyo_book_open
@@ -150,7 +259,7 @@ private fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ScreenBody(page: String, previousPage: String, home: HomeCardsCompose?, searchState: TextFieldState, results: List<MainSearchRow>,
+private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextFieldState, results: List<MainSearchRow>,
                        focusSerial: Int, dismissSerial: Int, onText: (String) -> Unit,
                        onSubmit: () -> Unit, onCommand: (String) -> Unit,
                        onStyle: IntConsumer, onTheme: IntConsumer, initialPreview: Boolean,
@@ -161,21 +270,21 @@ private fun ScreenBody(page: String, previousPage: String, home: HomeCardsCompos
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val query = searchState.text.toString()
-    LaunchedEffect(searchState) { snapshotFlow { searchState.text.toString() }.collect { onText(it) } }
-    val animate = page in setOf("home","tools","settings") && previousPage in setOf("home","tools","settings") &&
-        previousPage != page && android.animation.ValueAnimator.areAnimatorsEnabled()
-    val direction = listOf("home", "tools", "settings").indexOf(page)
-        .compareTo(listOf("home", "tools", "settings").indexOf(previousPage))
-    val entrance = remember(page,previousPage) { Animatable(if(animate) 0f else 1f) }
-    LaunchedEffect(page,previousPage) { if(animate) entrance.animateTo(1f,tween(190,easing=CubicBezierEasing(.18f,.8f,.25f,1f))) }
-    LaunchedEffect(focusSerial) { if (focusSerial > 0 && page == "home") { focus.requestFocus(); keyboard?.show() } }
-    LaunchedEffect(dismissSerial) { if (dismissSerial > 0) { keyboard?.hide(); focusManager.clearFocus() } }
+    if (page == "home") LaunchedEffect(searchState) { snapshotFlow { searchState.text.toString() }.collect { onText(it) } }
+    if (page == "home") {
+        var handledFocus by remember { mutableIntStateOf(0) }
+        var handledDismiss by remember { mutableIntStateOf(0) }
+        LaunchedEffect(focusSerial, dismissSerial) {
+            if (dismissSerial != handledDismiss) { keyboard?.hide(); focusManager.clearFocus(); handledDismiss = dismissSerial }
+            if (focusSerial != handledFocus) { focus.requestFocus(); keyboard?.show(); handledFocus = focusSerial }
+        }
+    }
     Column(Modifier.fillMaxSize().background(c.background)) {
         if (page == "appearance") {
             Text("主题外观", Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, top = 15.dp, bottom = 14.dp)
                 .semantics { heading() }, color = c.foreground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         } else Header(page, onCommand)
-        Column(Modifier.fillMaxSize().graphicsLayer { alpha=entrance.value;translationX=direction*(1f-entrance.value)*12.dp.toPx() }
+        Column(Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState()).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 100.dp)) {
             when (page) {
                 "home" -> {
@@ -286,7 +395,8 @@ private fun SearchRows(rows: List<MainSearchRow>) {
 }
 private data class ToolItem(val icon: String, val title: String, val subtitle: String, val key: String)
 private val tools = listOf(ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
-    ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("config","配置中心","规则文件与 AI 规范","config"),ToolItem("clock","时间记录","日期与倒计时","time"))
+    ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("config","配置中心","规则文件与 AI 规范","config"),ToolItem("clock","时间记录","日期与倒计时","time"),
+    ToolItem("calendar","视觉样例","日历与票据界面","showcase"))
 @Composable
 private fun Tools(onCommand: (String)->Unit) {
     val c = MojiTheme.colors
@@ -387,8 +497,8 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
         val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
         val selectedIndex=nav.indexOfFirst { it.first == page }.coerceAtLeast(0)
         val oldIndex=nav.indexOfFirst { it.first == previousPage }.let { if(it<0) selectedIndex else it }
-        val lens = remember(page,previousPage) { Animatable(activity.navIndicatorStart(oldIndex.toFloat())) }
-        LaunchedEffect(page,previousPage) {
+        val lens = remember { Animatable(activity.navIndicatorStart(oldIndex.toFloat())) }
+        LaunchedEffect(page) {
             if(android.animation.ValueAnimator.areAnimatorsEnabled())
                 lens.animateTo(selectedIndex.toFloat(),tween(260,easing=CubicBezierEasing(.32f,.72f,0f,1f))) { activity.rememberNavIndicator(value) }
             else { lens.snapTo(selectedIndex.toFloat()); activity.rememberNavIndicator(selectedIndex.toFloat()) }
