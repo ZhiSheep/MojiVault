@@ -30,6 +30,7 @@ final class WebViews {
     static View action(Context c,int image,String name,int color,int fill,Runnable run) {
         FrameLayout hit=new FrameLayout(c);hit.setContentDescription(name);
         hit.setBackground(Glass.control(c,fill,23));hit.setFocusable(true);hit.setOnClickListener(v->run.run());hit.setTooltipText(name);
+        if(Ui.apple(c))Motion.pressFeedback(hit);
         ImageView art=icon(c,image,color);
         hit.addView(art,new FrameLayout.LayoutParams(Ui.dp(c,21),Ui.dp(c,21),Gravity.CENTER));
         return hit;
@@ -37,6 +38,7 @@ final class WebViews {
 
     static LinearLayout pill(Context c,int image,String name,Runnable run) {
         LinearLayout v=Ui.row(c);v.setBackground(Glass.control(c,Ui.raised(c),24));v.setFocusable(true);Ui.pad(v,13,0,14,0);v.setMinimumHeight(Ui.dp(c,45));
+        if(Ui.apple(c))Motion.pressFeedback(v);
         v.addView(icon(c,image,Ui.fg(c)),new LinearLayout.LayoutParams(Ui.dp(c,17),Ui.dp(c,17)));
         TextView t=Ui.label(c,name,14,true);Ui.pad(t,6,0,0,0);v.addView(t);
         v.setContentDescription(name);v.setOnClickListener(x->run.run());return v;

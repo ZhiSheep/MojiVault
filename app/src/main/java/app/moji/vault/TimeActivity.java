@@ -54,7 +54,9 @@ public final class TimeActivity extends MojiActivity {
     private void refreshVisible(){
         visibleSyncQueued=false;if(!resumed||page!=LIST)return;
         if(composeList!=null)composeList.update(Instant.now());
+        scheduleClock();
     }
+    void onCardVisibilityChanged(){if(resumed&&page==LIST)scheduleClock();}
     private void updateClock(){
         Instant now=Instant.now();boolean reload=false;
         if(page==LIST){
@@ -68,7 +70,8 @@ public final class TimeActivity extends MojiActivity {
                 detailOccurrence=new Occurrence(row,due);detailIsPast=DateMath.completed(due,row.timeMinute,now,ZoneId.systemDefault());
             }
             composeDetail.update(distance(detailOccurrence,now,detailIsPast),format(detailOccurrence.date,current.timeMinute),
-                    current.kind!=DateRecords.ANNIVERSARY&&current.displayMode!=DateRecords.DISPLAY_SIMPLE&&current.createdAt==0&&!detailIsPast);
+                    current.kind!=DateRecords.ANNIVERSARY&&current.displayMode!=DateRecords.DISPLAY_SIMPLE&&current.createdAt==0&&!detailIsPast,
+                    detailFraction(detailOccurrence,now),detailAscending(detailOccurrence,now));
         }
         scheduleClock();
     }
@@ -160,14 +163,14 @@ public final class TimeActivity extends MojiActivity {
         if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;
         generation++;openSerial++;openPending=false;page=next;nextTransition=null;composeList=null;composeEditor=null;composeDetail=null;floatingAdd=null;
         screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
-        root.addView(TimeChromeCompose.header(this,title));
+        root.addView(TimeChromeCompose.header(this,title,next==LIST?this::add:null));
         body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);Ui.pad(body,18,14,18,next==LIST?104:32);Ui.window(this,screenRoot);
         if(next==EDIT)Motion.enter(root);
         if(next==LIST)scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(resumed&&!visibleSyncQueued){visibleSyncQueued=true;v.postDelayed(syncVisible,80);}});
         scheduleClock();
     }
     private void showList(){if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailPanel=null;if(detailSheet!=null){Dialog old=detailSheet;detailSheet=null;old.dismiss();}detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);
-        floatingAdd=FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
+        if(!Ui.apple(this))floatingAdd=FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
     private void add(){creationToken=java.util.UUID.randomUUID().toString();showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life",TimeImageChoice.NONE,DateRecords.COUNTDOWN,DateRecords.DISPLAY_SIMPLE);}
 
     private static ListData prepare(List<DateRecords.Row> rows,Instant now,ZoneId zone,int limit){
@@ -242,6 +245,15 @@ public final class TimeActivity extends MojiActivity {
     }
     private static String twoDigits(long value){return value<10?"0"+value:Long.toString(value);}
     private static String format(LocalDate date,int minute){return DATE.format(date)+(minute<0?" · 全天":String.format(Locale.ROOT,"  %02d:%02d",minute/60,minute%60));}
+    private static float detailFraction(Occurrence occurrence,Instant now){
+        DateRecords.Row row=occurrence.row;ZoneId zone=ZoneId.systemDefault();
+        return row.kind==DateRecords.ANNIVERSARY?TimeProgressMath.anniversaryFraction(row.anchor,row.timeMinute,now,zone):
+                TimeProgressMath.fraction(row.createdAt,row.anchor,row.cycle,row.timeMinute,occurrence.date,now,zone);
+    }
+    private static boolean detailAscending(Occurrence occurrence,Instant now){
+        DateRecords.Row row=occurrence.row;
+        return row.kind==DateRecords.ANNIVERSARY&&AnniversaryMath.since(row.anchor,row.timeMinute,now,ZoneId.systemDefault()).started;
+    }
     private static String distance(Occurrence occurrence,Instant now,boolean past){
         DateRecords.Row row=occurrence.row;ZoneId zone=ZoneId.systemDefault();LocalDate today=now.atZone(zone).toLocalDate();
         if(row.kind==DateRecords.ANNIVERSARY){
@@ -297,6 +309,7 @@ public final class TimeActivity extends MojiActivity {
                 new LinearLayout.LayoutParams(-1,-2));
         composeDetail=new TimeDetailCompose(this,row.name,
                 distance(detailOccurrence,now,detailIsPast),format(due,row.timeMinute),
+                detailFraction(detailOccurrence,now),detailAscending(detailOccurrence,now),
                 anniversary?"":DateMath.cycleLabel(row.cycle),row.note,
                 !anniversary&&row.displayMode!=DateRecords.DISPLAY_SIMPLE&&row.createdAt==0&&!detailIsPast,row.displayMode,
                 ()->{if(busy)return;DateRecords.Row current=detail;if(current!=null){edit(current);closeDetailSheet(sheet,panel);}},
@@ -370,7 +383,7 @@ public final class TimeActivity extends MojiActivity {
                 busy=false;if(isFinishing()||isDestroyed())return;
                 boolean same=detailSheet==owner&&composeDetail==target&&page==DETAIL&&detail!=null&&detail.id==row.id;
                 if(ok&&saved!=null){
-                    if(same){detail=saved;detailOccurrence=new Occurrence(saved,occurrence);target.startSucceeded();}
+                    if(same){detail=saved;detailOccurrence=new Occurrence(saved,occurrence);target.startSucceeded();updateClock();}
                     if(page==LIST||page==DETAIL)loadList();
                 }else if(same){target.startFailed();Toast.makeText(this,"记录已变更或目标已到期，请重新打开",Toast.LENGTH_LONG).show();loadDetail(row.id,null);}
                 else Toast.makeText(this,"未能设置进度起点",Toast.LENGTH_SHORT).show();

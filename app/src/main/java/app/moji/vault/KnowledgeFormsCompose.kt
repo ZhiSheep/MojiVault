@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -99,9 +101,10 @@ internal class KnowledgeEditorCompose(
     }
     @Composable private fun Action(label:String,primary:Boolean,modifier:Modifier,action:Runnable) {
         val c=MojiTheme.colors
-        Box(modifier.fillMaxWidth().heightIn(min=48.dp).background(if(primary)c.action else c.raised,RoundedCornerShape(MojiTheme.corner(15)))
+        val destructive=MojiTheme.style==2 && label=="删除记录"
+        Box(modifier.fillMaxWidth().heightIn(min=48.dp).background(if(destructive) { if(MojiTheme.isDark)c.raised else androidx.compose.ui.graphics.Color.White } else if(primary)c.action else c.raised,RoundedCornerShape(MojiTheme.corner(15)))
             .clickable(enabled=!busyState){action.run()}.padding(horizontal=14.dp,vertical=13.dp),contentAlignment=Alignment.Center) {
-            Text(label,color=if(primary)c.onAction else c.foreground,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+            Text(label,color=if(destructive)c.danger else if(primary)c.onAction else c.foreground,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
         }
     }
 }
@@ -181,14 +184,14 @@ internal class WebStartCompose(private val activity: Activity, initial:String, p
 
 internal class KnowledgeHeaderCompose(private val activity:Activity, private val heading:String,
                                       private val list:Boolean, private val selected:Int,
-                                      private val onMenu:Consumer<View>) {
+                                      private val onMenu:Consumer<View>, private val onAdd:Consumer<View>) {
     private var editAction by mutableStateOf<Runnable?>(null)
     val view=ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { MojiTheme(Ui.style(activity),Ui.theme(activity)) {
             val c=MojiTheme.colors
             Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(heading,Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=if(list)25.sp else 22.sp,fontWeight=FontWeight.Bold)
+                Text(heading,Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(list){
                     val anchor=remember { arrayOfNulls<View>(1) }
                     Box {
@@ -203,6 +206,16 @@ internal class KnowledgeHeaderCompose(private val activity:Activity, private val
                                 Text(label,color=c.foreground,fontSize=14.sp);Spacer(Modifier.width(6.dp))
                                 Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),null,Modifier.size(14.dp),colorFilter=ColorFilter.tint(c.muted))
                             }
+                        }
+                    }
+                    if (Ui.apple(activity)) {
+                        val addAnchor=remember { arrayOfNulls<View>(1) }
+                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { addAnchor[0]?.let(onAdd::accept) }
+                            .semantics { contentDescription="新建记录" },contentAlignment=Alignment.Center) {
+                            AndroidView(factory={context->View(context).apply {
+                                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO;addAnchor[0]=this
+                            }},modifier=Modifier.matchParentSize(),onRelease={addAnchor[0]=null})
+                            Image(painterResource(R.drawable.phosphor_plus),null,Modifier.size(23.dp),colorFilter=ColorFilter.tint(c.accent))
                         }
                     }
                 }

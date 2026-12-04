@@ -2,7 +2,7 @@ package app.moji.vault;
 
 import android.view.View;
 
-/** A short, non-scaling transition for the time detail sheet. */
+/** A subtle whole-panel transition; never stretches a card snapshot. */
 final class TimeSheetMotion {
     private final View panel,scrim;
     private final int distance;
@@ -10,7 +10,7 @@ final class TimeSheetMotion {
     private float dragOrigin;
 
     TimeSheetMotion(View panel,View scrim){
-        this.panel=panel;this.scrim=scrim;distance=Ui.dp(panel.getContext(),24);
+        this.panel=panel;this.scrim=scrim;distance=Ui.dp(panel.getContext(),8);
     }
 
     /** Apply before showing the window so its first frame already matches the transition. */
@@ -19,14 +19,15 @@ final class TimeSheetMotion {
         panel.animate().cancel();scrim.animate().cancel();
         boolean animate=Motion.enabled();
         panel.setTranslationY(animate?distance:0f);panel.setAlpha(animate?0f:1f);
+        panel.setScaleX(animate?.985f:1f);panel.setScaleY(animate?.985f:1f);
         scrim.setAlpha(animate?0f:1f);
     }
     void start(){
         if(disposed||started)return;started=true;
         if(!Motion.enabled()){
-            panel.setTranslationY(0f);panel.setAlpha(1f);scrim.setAlpha(1f);return;
+            panel.setTranslationY(0f);panel.setAlpha(1f);panel.setScaleX(1f);panel.setScaleY(1f);scrim.setAlpha(1f);return;
         }
-        panel.animate().alpha(1f).translationY(0f).setDuration(210).setInterpolator(Motion.EASE_OUT).start();
+        panel.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(210).setInterpolator(Motion.EASE_OUT).start();
         scrim.animate().alpha(1f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
     }
     void drag(float amount){
@@ -34,7 +35,7 @@ final class TimeSheetMotion {
         if(!dragging){
             panel.animate().cancel();scrim.animate().cancel();
             dragOrigin=Math.max(0f,panel.getTranslationY());dragging=true;
-            panel.setAlpha(1f);scrim.setAlpha(1f);
+            panel.setAlpha(1f);panel.setScaleX(1f);panel.setScaleY(1f);scrim.setAlpha(1f);
         }
         panel.setTranslationY(dragOrigin+Math.max(0f,amount));
     }
@@ -48,7 +49,7 @@ final class TimeSheetMotion {
         panel.animate().cancel();scrim.animate().cancel();
         if(!Motion.enabled()){done.run();return;}
         float end=Math.max(0f,panel.getTranslationY())+distance;
-        panel.animate().translationY(end).alpha(0f).setDuration(180).setInterpolator(Motion.EASE_OUT).withEndAction(done).start();
+        panel.animate().translationY(end).scaleX(.992f).scaleY(.992f).alpha(0f).setDuration(180).setInterpolator(Motion.EASE_OUT).withEndAction(done).start();
         scrim.animate().alpha(0f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
     }
     void dispose(){

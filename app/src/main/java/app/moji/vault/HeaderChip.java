@@ -15,6 +15,7 @@ final class HeaderChip {
         LinearLayout chip=Ui.row(c);chip.setGravity(Gravity.CENTER);Ui.pad(chip,11,0,11,0);
         chip.setMinimumHeight(Ui.dp(c,48));
         chip.setBackground(Glass.control(c,Ui.mix(Ui.surface(c),Ui.raised(c),.20f),24));
+        if(Ui.apple(c))Motion.pressFeedback(chip);
         chip.setContentDescription(description);chip.setFocusable(true);
         if(glyph!=null&&!glyph.isEmpty()){
             ToolIcon icon=new ToolIcon(c,glyph,Ui.fg(c),17);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

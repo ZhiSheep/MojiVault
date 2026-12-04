@@ -51,8 +51,14 @@ public final class MainActivity extends MojiActivity {
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
         if(saved!=null)page=saved.getString("page","home");
+        else if(getIntent()!=null&&"settings".equals(getIntent().getStringExtra("mainTab")))page="settings";
         draw();
         if(saved==null)sharedImage(getIntent());
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        String tab=intent==null?null:intent.getStringExtra("mainTab");
+        if("home".equals(tab)||"settings".equals(tab)){intent.removeExtra("mainTab");route(tab);}
     }
     private void sharedImage(Intent incoming){
         if(incoming==null||!Intent.ACTION_SEND.equals(incoming.getAction())||incoming.getType()==null||!incoming.getType().startsWith("image/"))return;
@@ -79,6 +85,7 @@ public final class MainActivity extends MojiActivity {
         switch(key){
             case "home":case "tools":case "settings":case "appearance":route(key);break;
             case "vault": start(VaultActivity.class,null);break;
+            case "vaultTab": startActivity(new Intent(this,VaultActivity.class).putExtra("topLevelTab",true));break;
             case "history":start(VaultActivity.class,"history");break;
             case "scan":start(VaultActivity.class,"import");break;
             case "add":start(VaultActivity.class,"add");break;
@@ -99,6 +106,7 @@ public final class MainActivity extends MojiActivity {
     }
     private void route(String next){hideKeyboard();previousPage=page;page=next;draw();refresh();scheduleDateRefresh();}
     private void draw(){
+        if(Ui.style(this)==2&&"tools".equals(page))page="home";
         main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;
         homeCompose=null;shell=null;
         noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
@@ -119,6 +127,7 @@ public final class MainActivity extends MojiActivity {
             if(current==shell)current.setNavigationVisible(!keyboard);
         });
         Ui.window(this,root);
+        if(lastStyle==2)getWindow().setNavigationBarColor(Ui.surface(this));
     }
     private void searchChanged(String term){
         searchRevision++;main.removeCallbacks(lookup);main.postDelayed(lookup,100);

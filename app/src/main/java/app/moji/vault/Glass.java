@@ -23,6 +23,7 @@ import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -60,6 +61,11 @@ class Glass extends Drawable {
     }
 
     static Drawable control(Context c,int tint,int radiusDp) {
+        if(Ui.style(c)==2){
+            StateListDrawable state=new StateListDrawable();
+            state.addState(new int[]{android.R.attr.state_pressed},new Glass(c,Ui.mix(tint,Ui.fg(c),.08f),radiusDp));
+            state.addState(new int[]{},new Glass(c,tint,radiusDp));return state;
+        }
         if(Ui.style(c)==1){
             GradientDrawable panel=Ui.outline(c,tint,radiusDp,Ui.line(c));
             return new RippleDrawable(ColorStateList.valueOf((Ui.fg(c)&0xffffff)|0x22000000),panel,null);
@@ -158,7 +164,8 @@ class Glass extends Drawable {
         if(face.isEmpty())return;
         float r=Math.min(radius,Math.min(face.width(),face.height())/2);
         canvas.drawRoundRect(face,r,r,overBlur?blurredFill:fill);
-        if(!edge.isEmpty())canvas.drawRoundRect(edge,Math.max(0,r-line/2),Math.max(0,r-line/2),rim);
+        // The edge-aligned Apple tab bar has its own top separator, not a boxed outline.
+        if(!(apple&&radius==0f)&&!edge.isEmpty())canvas.drawRoundRect(edge,Math.max(0,r-line/2),Math.max(0,r-line/2),rim);
     }
     @Override public void getOutline(Outline o){
         Rect bounds=getBounds();if(bounds.isEmpty()){o.setEmpty();return;}
@@ -181,7 +188,6 @@ class Glass extends Drawable {
         private final int[] pillAt=new int[2],sourceAt=new int[2];
         private final int ground;
         private final PowerManager powerManager;
-        private final boolean appleMode;
         private final ColorMatrixColorFilter backdropTone;
         private final float blurPx;
         private final Runnable requestFrame=()->{waiting=false;invalidateSelf();};
@@ -203,7 +209,6 @@ class Glass extends Drawable {
             this.pill=pill;this.source=source;
             this.ground=Ui.bg(pill.getContext());
             this.powerManager=pill.getContext().getSystemService(PowerManager.class);
-            this.appleMode=Ui.style(pill.getContext())==2;
             // Preserve contrast even when a bright glyph or dark content passes under a 78% face.
             boolean light=Color.luminance(tint|0xff000000)>.42;
             float gain=light?.37f:.62f,offset=light?160:0;
@@ -268,9 +273,9 @@ class Glass extends Drawable {
             pill.postDelayed(requestFrame,delay);
         }
 
-        // Limit backdrop updates in battery saver; static surfaces and other styles are unchanged.
+        // Lower backdrop sampling in battery saver for every glass appearance.
         private int frameIntervalMs() {
-            return appleMode&&powerManager!=null&&powerManager.isPowerSaveMode()?100:33;
+            return powerManager!=null&&powerManager.isPowerSaveMode()?100:33;
         }
 
         @Override protected void onBoundsChange(Rect bounds) {super.onBoundsChange(bounds);stale=true;}

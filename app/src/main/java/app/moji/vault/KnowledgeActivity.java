@@ -93,7 +93,7 @@ public final class KnowledgeActivity extends MojiActivity {
             new GlassMenu(this,anchor,scrollLayer).title("内容范围")
                 .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
                 .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
-                .item(filter==2?"check":"globe","仅网页",()->setFilter(2)).show());
+                .item(filter==2?"check":"globe","仅网页",()->setFilter(2)).show(),this::showAddMenu);
         screen.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root);content.requestFocus();
     }
     private void list(){
@@ -107,14 +107,17 @@ public final class KnowledgeActivity extends MojiActivity {
             if(l!=oldL||t!=oldT||r!=oldR||b!=oldB){main.removeCallbacks(scanIcons);main.post(scanIcons);}
         });
         TextView local=Ui.muted(this,"仅本机保存 · 不含在密码库备份中");local.setTextSize(12);Ui.add(content,local,24);
-        floatingAdd();refresh();
+        if(!Ui.apple(this))floatingAdd();refresh();
     }
     private void setFilter(int next){if(filter==next)return;filter=next;limit=BATCH;list();}
     private void floatingAdd(){
-        FloatingAdd.attach(this,root,scrollLayer,"新建记录",plus->new GlassMenu(this,plus,scrollLayer).title("新建")
+        FloatingAdd.attach(this,root,scrollLayer,"新建记录",this::showAddMenu);
+    }
+    private void showAddMenu(View plus){
+        new GlassMenu(this,plus,scrollLayer).title("新建")
             .item("pen-tool","写笔记",()->edit("note",0,"",new String[]{"","","",folder,""}))
             .item("globe","保存网页",()->edit("web",0,"",new String[]{"","","",folder,""}))
-            .item("arrow","打开网页",()->startActivity(new Intent(this,WebActivity.class).putExtra("startAction","address"))).show());
+            .item("arrow","打开网页",()->startActivity(new Intent(this,WebActivity.class).putExtra("startAction","address"))).show();
     }
     private TextWatcher watch(Runnable action){return new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){action.run();}public void afterTextChanged(Editable e){}};}
     private void refresh(){
@@ -143,7 +146,7 @@ public final class KnowledgeActivity extends MojiActivity {
         main.removeCallbacks(scanIcons);cancelVisibleIcons();pendingIcons.clear();results.removeAllViews();
         if(items.isEmpty()){
             boolean filtered=!query.trim().isEmpty()||!folder.isEmpty()||filter!=0;
-            Ui.add(results,KnowledgeMessagesCompose.create(this,filtered?"没有找到记录":"还没有记录",filtered?"试试其他关键词或文件夹。":"点击右下角的新建按钮，写笔记或保存网页。","",null),32);return;
+            Ui.add(results,KnowledgeMessagesCompose.create(this,filtered?"没有找到记录":"还没有记录",filtered?"试试其他关键词或文件夹。":Ui.apple(this)?"点击右上角，写笔记或保存网页。":"点击右下角的新建按钮，写笔记或保存网页。","",null),32);return;
         }
         final List<Item> shown=new ArrayList<>(items);
         List<KnowledgeEntry> rows=new ArrayList<>();

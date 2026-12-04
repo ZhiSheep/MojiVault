@@ -107,7 +107,11 @@ internal class MainShellCompose(
     val chrome = ComposeView(activity).apply {
         setContent {
             MojiTheme(style, theme) {
-                if (navVisible && page != "appearance") BottomChrome(activity, content, page, previousPage) { command.accept(it) }
+                if (navVisible && page != "appearance") {
+                    if (style == 2) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                        AppleNavigation.Bar(content, page) { command.accept(if (it == "vault") "vaultTab" else it) }
+                    } else BottomChrome(activity, content, page, previousPage) { command.accept(it) }
+                }
             }
         }
     }
@@ -200,6 +204,33 @@ private fun ScreenBody(page: String, previousPage: String, home: HomeCardsCompos
 @Composable
 private fun Header(page: String, onCommand: (String) -> Unit) {
     val c = MojiTheme.colors
+    if (MojiTheme.style == 2) {
+        val activity = LocalActivity.current
+        val safeSource = LocalView.current
+        var anchor by remember { mutableStateOf<View?>(null) }
+        Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 20.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "首页",
+                Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Box(Modifier.size(48.dp).clickable { onCommand("moment") }.semantics { contentDescription = "片刻：图片和短句" },
+                contentAlignment = Alignment.Center) { MainIcon("images", c.accent, Modifier.size(21.dp)) }
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable {
+                if (activity != null) anchor?.let { view ->
+                    GlassMenu(activity, view, safeSource).title("快捷操作")
+                        .item("clock", "添加日期") { onCommand("timeAdd") }
+                        .item("scan", "从截图保存账号") { onCommand("scan") }
+                        .item("key-round", "手动添加账号") { onCommand("add") }
+                        .item("globe", "打开网址") { onCommand("address") }.show()
+                }
+            }.semantics { contentDescription = "快捷操作" }, contentAlignment = Alignment.Center) {
+                AndroidView(factory = { context -> View(context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO; anchor = this
+                } }, modifier = Modifier.matchParentSize(), onRelease = { anchor = null })
+                MainIcon("plus", c.accent, Modifier.size(24.dp))
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().height(50.dp)) {
         Text("墨记", Modifier.align(Alignment.Center), color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         HeaderAction("images", "片刻", "片刻：图片和短句", Modifier.align(Alignment.CenterStart).padding(start = 14.dp)) { onCommand("moment") }
@@ -315,7 +346,9 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
                 Text(if(secure)"密码库、截图识别和通知等页面禁止截图与录屏" else "允许截图和录屏，最近任务可能显示敏感内容",
                     Modifier.padding(top=3.dp),color=c.muted,fontSize=12.sp,maxLines=3)
             }
-            Switch(checked=secure,onCheckedChange=onSecure,colors=SwitchDefaults.colors(checkedThumbColor=c.onAction,checkedTrackColor=c.action))
+            Switch(checked=secure,onCheckedChange=onSecure,colors=SwitchDefaults.colors(
+                checkedThumbColor=if(MojiTheme.style==2)Color.White else c.onAction,
+                checkedTrackColor=if(MojiTheme.style==2)c.success else c.action))
         }
     }
     GroupTitle("通知与知识库"); SettingsGroup {
@@ -347,7 +380,7 @@ private fun GroupTitle(title: String) {
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.()->Unit) {
     val c=MojiTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top=10.dp).clip(RoundedCornerShape(MojiTheme.corner(if(MojiTheme.style==2)16 else 23))).background(c.surface)
+    Column(Modifier.fillMaxWidth().padding(top=10.dp).clip(RoundedCornerShape(MojiTheme.corner(if(MojiTheme.style==2)20 else 23))).background(c.surface)
         .padding(horizontal=12.dp,vertical=3.dp), content=content)
 }
 @Composable

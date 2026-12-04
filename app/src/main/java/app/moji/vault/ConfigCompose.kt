@@ -58,7 +58,6 @@ internal object ConfigCompose {
                         select: Runnable,check: Runnable,pause: Runnable,change: Runnable,unbind: Runnable,
                         guide: Runnable,importConfig: Runnable,export: Runnable,events: List<ConfigEventRow>): ComposeView = view(activity) {
         Screen("配置中心") {
-            Heading("配置规范",31)
             Muted("让外部 AI 按同一份规范修改通知记录和广告移除设置。",4)
             Card(15) {
                 Muted(if(bound) { if(enabled) "●  正在监听" else "○  已暂停" } else "●  未绑定",0)

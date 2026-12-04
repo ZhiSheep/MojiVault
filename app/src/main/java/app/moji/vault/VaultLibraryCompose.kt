@@ -83,7 +83,14 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
             VaultNavItem("历史密码", false) { actions.history() }
         }
         Spacer(Modifier.height(12.dp))
-        Text("${accounts.size} 个账号  ·  ${accounts.count { it.favorite }} 个星标", color = c.muted, fontSize = 14.sp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${accounts.size} 个账号  ·  ${accounts.count { it.favorite }} 个星标", Modifier.weight(1f), color = c.muted, fontSize = 14.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (MojiTheme.style == 2) Row(verticalAlignment = Alignment.CenterVertically) {
+                VaultSymbol(R.drawable.phosphor_shield_check, c.success, Modifier.size(16.dp))
+                Text("本机加密", Modifier.padding(start = 4.dp), color = c.success, fontSize = 12.sp, maxLines = 1)
+            }
+        }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().background(c.raised, RoundedCornerShape(MojiTheme.corner(22)))
             .padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -110,7 +117,7 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
         Spacer(Modifier.height(12.dp))
         if (found.isEmpty()) {
             val title = if (accounts.isEmpty()) "还没有账号" else if (favorites && query.isEmpty()) "还没有星标账号" else "没有找到匹配账号"
-            val description = if (accounts.isEmpty()) "点击右下角添加账号或导入截图。" else if (favorites && query.isEmpty()) "点击账号右侧的星形即可收藏。" else "试试服务名或账号，也可以输入近似拼写。"
+            val description = if (accounts.isEmpty()) (if (MojiTheme.style == 2) "点击右上角添加账号或导入截图。" else "点击右下角添加账号或导入截图。") else if (favorites && query.isEmpty()) "点击账号右侧的星形即可收藏。" else "试试服务名或账号，也可以输入近似拼写。"
             Column(Modifier.fillMaxWidth().background(c.surface, RoundedCornerShape(MojiTheme.corner(23))).padding(17.dp)) {
                 Text(title, color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(6.dp)); Text(description, color = c.muted, fontSize = 14.sp)

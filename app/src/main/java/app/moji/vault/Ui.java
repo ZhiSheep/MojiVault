@@ -33,11 +33,10 @@ public final class Ui {
         {0xff191919,0xff202020,0xff2b2b2b,0xfff1f1f1,0xffaaaaaa,0xffeeeeee,0xffeeeeee,0xff191919},
         {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff6c6c6c,0xff222222,0xff252525,0xffffffff}
     };
-    // Grouped surfaces and a restrained system-blue action, adapted for Android.
-    // The darker action color preserves white-label contrast in both appearances.
+    // Grouped surfaces and system-blue actions with high-contrast labels.
     private static final int[][] APPLE_PALETTES={
-        {0xff000000,0xff1c1c1e,0xff2c2c2e,0xfff5f5f7,0xffb5b5bb,0xff70b8ff,0xff0066cc,0xffffffff},
-        {0xfff2f2f7,0xffffffff,0xffe8e8ed,0xff1c1c1e,0xff626269,0xff0066cc,0xff0066cc,0xffffffff}
+        {0xff000000,0xff1c1c1e,0xff2c2c2e,0xfff5f5f7,0xffb5b5bb,0xff0a84ff,0xff0a84ff,0xff001b36},
+        {0xfff2f2f7,0xffffffff,0xffe8e8ed,0xff1c1c1e,0xff626269,0xff007aff,0xff007aff,0xff0c1218}
     };
     private static int runtimeStyle=-1;
     private Ui() {}
@@ -78,6 +77,7 @@ public final class Ui {
     }
     static void interactive(View view,int color,int radius){
         Context c=view.getContext();
+        if(style(c)==2){view.setBackground(shape(c,color,radius));view.setFocusable(true);Motion.pressFeedback(view);return;}
         int ripple=(fg(c)&0xffffff)|0x27000000;
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple),shape(c,color,radius),null));
         view.setFocusable(true);

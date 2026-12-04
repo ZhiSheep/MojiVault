@@ -29,9 +29,9 @@ import java.util.function.Consumer
 
 /** Time screen chrome rendered in Compose, with an Activity-owned dialog window. */
 internal object TimeChromeCompose {
-    @JvmStatic fun header(activity: TimeActivity, title: String): View = ComposeView(activity).apply {
+    @JvmStatic fun header(activity: TimeActivity, title: String, add: Runnable?): View = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-        setContent { MojiTheme(Ui.style(activity), Ui.theme(activity)) { Header(title) } }
+        setContent { MojiTheme(Ui.style(activity), Ui.theme(activity)) { Header(title, add) } }
     }
     @JvmStatic fun detailHeader(activity: TimeActivity, close: Runnable,
                                 drag: Consumer<Float>, settle: Runnable): View = ComposeView(activity).apply {
@@ -45,10 +45,15 @@ internal object TimeChromeCompose {
     }
 }
 
-@Composable private fun Header(title: String) {
+@Composable private fun Header(title: String, add: Runnable?) {
     val c = MojiTheme.colors
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+    val apple = MojiTheme.style == 2
+    Row(Modifier.fillMaxWidth().heightIn(min = if (apple && add != null) 66.dp else 60.dp).padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = if (apple && add != null) 28.sp else 21.sp, fontWeight = FontWeight.Bold)
+        if (apple && add != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { add.run() }
+            .semantics { contentDescription = "添加时间记录" }, contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.phosphor_plus), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(c.accent))
+        }
     }
 }
 

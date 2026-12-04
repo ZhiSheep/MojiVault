@@ -43,6 +43,7 @@ final class ReaderViews {
 
     static void pill(Activity activity, TextView control, int surface, int ink) {
         control.setBackground(Glass.control(activity,surface,30));
+        if(Ui.apple(activity))Motion.pressFeedback(control);
         control.setTextColor(ink);
         control.setGravity(android.view.Gravity.CENTER);
         control.setTextSize(14);

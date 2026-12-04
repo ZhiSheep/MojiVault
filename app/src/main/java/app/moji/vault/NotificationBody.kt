@@ -71,10 +71,11 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
         .background(MojiTheme.colors.surface).padding(horizontal = 17.dp, vertical = 16.dp), content = content)
 }
 @Composable internal fun NText(text: String, size: Int = 14, bold: Boolean = false,
-    color: Color = MojiTheme.colors.foreground, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE) {
+    color: Color = MojiTheme.colors.foreground, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, tabular: Boolean = false) {
     Text(text, modifier, color = color, fontSize = size.sp,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
-        maxLines = max, overflow = TextOverflow.Ellipsis)
+        maxLines = max, overflow = TextOverflow.Ellipsis,
+        style = if (tabular) androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum") else androidx.compose.ui.text.TextStyle.Default)
 }
 @Composable internal fun NDivider() { Spacer(Modifier.fillMaxWidth().height(1.dp).background(MojiTheme.colors.line)) }
 @Composable internal fun NLink(text: String, action: () -> Unit) {
@@ -125,7 +126,7 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
             NText("收到的通知", 15, true)
             Spacer(Modifier.height(5.dp)); NText("$span · $sourceLabel", 12, color = c.muted, max = 1)
             Spacer(Modifier.height(14.dp)); Row(verticalAlignment = Alignment.Bottom) {
-                NText(r.total.toString(), 44, true); NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 7.dp, bottom = 7.dp))
+                NText(r.total.toString(), 44, true, tabular = true); NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 7.dp, bottom = 7.dp))
             }
             val delta = r.total - r.previous
             val comparison = if (week) { if (r.total > 0) "日均 ${String.format(Locale.CHINA, "%.1f", r.total / 7.0)} 条" else "" }

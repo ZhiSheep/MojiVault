@@ -95,8 +95,10 @@ internal object VaultAccountCompose {
             Spacer(Modifier.fillMaxWidth().padding(start = 48.dp, end = 14.dp).height(1.dp).background(c.line))
             AccountMenu("查找此账号的历史", "可按密码片段查找") { actions.searchHistory() }
         }
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp).clickable { actions.remove() }, contentAlignment = Alignment.Center) {
-            Text("移除账号", color = c.muted, fontSize = 14.sp)
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 48.dp)
+            .background(if (MojiTheme.style == 2) { if (MojiTheme.isDark) c.raised else androidx.compose.ui.graphics.Color.White } else androidx.compose.ui.graphics.Color.Transparent,
+                RoundedCornerShape(MojiTheme.corner(15))).clickable { actions.remove() }, contentAlignment = Alignment.Center) {
+            Text("移除账号", color = if (MojiTheme.style == 2) c.danger else c.muted, fontSize = 14.sp)
         }
     }
 }

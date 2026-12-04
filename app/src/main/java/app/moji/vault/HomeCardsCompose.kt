@@ -31,6 +31,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -104,7 +105,7 @@ private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runn
                     if (data.number.isNotEmpty()) {
                         Column(horizontalAlignment = Alignment.End) {
                             Text(data.number, color = if (apple) c.foreground else c.accent,
-                                fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
                             Text(data.unit, color = secondary, fontSize = 11.sp)
                         }
                     }
@@ -147,7 +148,8 @@ private fun HomeWidget(title: String, value: String, unit: String, caption: Stri
         }
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, color = c.foreground, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(value, color = c.foreground, fontSize = 30.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                style = TextStyle(fontFeatureSettings = "tnum"))
             Text(unit, modifier = Modifier.padding(start = 5.dp, bottom = 4.dp), color = c.muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(6.dp))

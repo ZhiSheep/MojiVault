@@ -2,8 +2,12 @@ package app.moji.vault
 
 import android.animation.ValueAnimator
 import android.view.View
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -109,10 +113,10 @@ internal class TimeComposeList(
         currentHistory = history
         currentMore = more
     }
-    fun hasSeconds(): Boolean = cards.any { !it.entry.past && it.entry.row.timeMinute >= 0 }
+    fun hasSeconds(): Boolean = cards.any { it.visible && !it.entry.past && it.entry.row.timeMinute >= 0 }
 }
 
-private data class TimeDisplay(val value: String, val unit: String, val seconds: String, val progress: Float)
+private data class TimeDisplay(val value: String, val unit: String, val seconds: String, val progress: Float, val ascending: Boolean)
 private class TimeCardState(val entry: TimeListEntry, now: Instant) {
     var visible by mutableStateOf(false); private set
     var coordinates: LayoutCoordinates? = null
@@ -138,7 +142,8 @@ private fun makeDisplay(entry: TimeListEntry, now: Instant): TimeDisplay {
         r.kind == DateRecords.ANNIVERSARY -> TimeProgressMath.anniversaryFraction(r.anchor, r.timeMinute, now, ZoneId.systemDefault())
         else -> TimeProgressMath.fraction(r.createdAt, r.anchor, r.cycle, r.timeMinute, entry.date, now, ZoneId.systemDefault())
     }
-    return TimeDisplay(parts.value, parts.unit, parts.seconds, fraction)
+    val ascending = r.kind == DateRecords.ANNIVERSARY && AnniversaryMath.since(r.anchor, r.timeMinute, now, ZoneId.systemDefault()).started
+    return TimeDisplay(parts.value, parts.unit, parts.seconds, fraction, ascending)
 }
 
 @Composable
@@ -148,8 +153,12 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
     val theme = MojiTheme.colors
     val ink = theme.foreground
     val secondary = theme.muted
-    val shape = RoundedCornerShape(MojiTheme.corner(if (Ui.apple(activity)) 19 else 25))
+    val apple = Ui.apple(activity)
+    val shape = RoundedCornerShape(MojiTheme.corner(if (apple) 20 else 25))
     val count = card.display
+    val animationEnabled = card.visible && !card.entry.past && Motion.enabled()
+    val urgent = row.kind != DateRecords.ANNIVERSARY && row.timeMinute >= 0 && !card.entry.past &&
+        count.seconds.isNotEmpty() && (count.value == "今天" || count.value == "明天")
     val date = remember(card.entry.date, row.timeMinute, row.cycle, row.kind) {
         card.entry.date.format(DateTimeFormatter.ofPattern("yyyy.MM.dd")) +
             (if (row.timeMinute < 0) "" else String.format(Locale.ROOT, "  %02d:%02d", row.timeMinute / 60, row.timeMinute % 60)) +
@@ -160,74 +169,53 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
         card.coordinates = coordinates
         card.refreshVisibility(activity)
         if (card.visible && !wasVisible) card.update(Instant.now())
-    }.clip(shape).background(theme.surface).border(1.dp, theme.line, shape)
-        .clickable { open.accept(card.entry) }) {
+        if (card.visible != wasVisible) activity.onCardVisibilityChanged()
+    }.clip(shape).background(theme.surface).then(if (apple) Modifier else Modifier.border(1.dp, theme.line, shape))
+        .clickable { open.accept(card.entry) }.semantics(mergeDescendants = true) {
+            contentDescription = "${row.name}，$date，${count.value}${count.unit} ${count.seconds}"
+        }) {
         when (mode) {
-            DateRecords.DISPLAY_PROGRESS -> TimeProgressBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past, ink, Modifier.matchParentSize())
-            DateRecords.DISPLAY_BLOCKS -> TimeGridBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past, ink, Modifier.matchParentSize())
+            DateRecords.DISPLAY_PROGRESS -> TimeProgressBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past,
+                if (apple) theme.accent else ink, animationEnabled, Modifier.matchParentSize())
+            DateRecords.DISPLAY_BLOCKS -> TimeGridBackdrop(count.progress, row.kind == DateRecords.ANNIVERSARY, card.entry.past,
+                if (apple) theme.accent else ink, animationEnabled, Modifier.matchParentSize())
         }
-        when (mode) {
-            DateRecords.DISPLAY_PROGRESS -> ProgressTimeCard(row.name, date, count, row.kind == DateRecords.ANNIVERSARY, card.entry.past, ink, secondary)
-            DateRecords.DISPLAY_BLOCKS -> GridTimeCard(row.name, date, count, row.kind == DateRecords.ANNIVERSARY, card.entry.past, ink, secondary)
-            else -> CompactTimeCard(row.name, date, count, ink, secondary)
-        }
+        UnifiedTimeCard(row.name, date, count, mode, row.kind == DateRecords.ANNIVERSARY, card.entry.past,
+            urgent, animationEnabled, ink, secondary)
     }
 }
 
 @Composable
-private fun CompactTimeCard(name: String, date: String, count: TimeDisplay, ink: Color, secondary: Color) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 19.dp, vertical = 13.dp),
+private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode: Int, anniversary: Boolean, past: Boolean,
+                            urgent: Boolean, animate: Boolean, ink: Color, secondary: Color) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(horizontal = 19.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            TimeTitle(name, ink)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (urgent) { UrgencyDot(animate); Spacer(Modifier.width(6.dp)) }
+                TimeTitle(name, ink)
+            }
             Text(date, Modifier.padding(top = 5.dp), color = secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (mode != DateRecords.DISPLAY_SIMPLE && count.progress.isNaN()) Text(missingProgress(anniversary, past), Modifier.padding(top = 4.dp),
+                color = secondary, fontSize = 11.sp, maxLines = 1)
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
-            TimeNumber(count, 29, ink, secondary)
-            if (count.seconds.isNotEmpty()) Text(count.seconds, Modifier.padding(top = 2.dp), color = secondary, fontSize = 11.sp, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+            TimeNumber(count, 29, ink, secondary, animate)
+            if (count.seconds.isNotEmpty()) RollingTimeText(count.seconds, 12.sp, secondary, FontWeight.Medium,
+                animate, count.ascending, Modifier.padding(top = 2.dp))
         }
     }
 }
 
-@Composable
-private fun ProgressTimeCard(name: String, date: String, count: TimeDisplay, anniversary: Boolean, past: Boolean, ink: Color, secondary: Color) {
-    Column(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(horizontal = 19.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.SpaceBetween) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { TimeTitle(name, ink) }
-            Spacer(Modifier.width(10.dp))
-            Text(date, Modifier.widthIn(max = 160.dp), color = secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                TimeNumber(count, 33, ink, secondary)
-                if (count.seconds.isNotEmpty()) Text(count.seconds, color = secondary, fontSize = 12.sp, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
-            }
-            Text(if (count.progress.isNaN()) missingProgress(anniversary, past)
-                else "${if (anniversary) "周年进度" else "已过"} ${kotlin.math.round(count.progress * 100).toInt()}%",
-                Modifier.padding(bottom = 3.dp), color = secondary, fontSize = 12.sp, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun GridTimeCard(name: String, date: String, count: TimeDisplay, anniversary: Boolean, past: Boolean, ink: Color, secondary: Color) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 112.dp).padding(horizontal = 19.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column {
-            TimeNumber(count, 34, ink, secondary)
-            if (count.seconds.isNotEmpty()) Text(count.seconds, color = secondary, fontSize = 11.sp, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f),horizontalAlignment = Alignment.End) {
-            Text(name, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(date, Modifier.padding(top = 5.dp), color = secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (count.progress.isNaN()) Text(missingProgress(anniversary, past), Modifier.padding(top = 4.dp),
-                color = secondary, fontSize = 11.sp, maxLines = 1)
-        }
-    }
+@Composable private fun UrgencyDot(animate: Boolean) {
+    val color = if (MojiTheme.style == 2) MojiTheme.colors.warning else MojiTheme.colors.accent
+    val opacity = if (animate) {
+        val pulse = rememberInfiniteTransition(label = "time urgency")
+        val value by pulse.animateFloat(.48f, 1f, infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse), label = "pulse")
+        value
+    } else 1f
+    Box(Modifier.size(6.dp).background(color.copy(alpha = opacity), RoundedCornerShape(50)))
 }
 
 private fun missingProgress(anniversary: Boolean, past: Boolean) = when {
@@ -240,44 +228,62 @@ private fun missingProgress(anniversary: Boolean, past: Boolean) = when {
     Text(name, color = ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-@Composable private fun TimeNumber(count: TimeDisplay, size: Int, ink: Color, secondary: Color) {
+@Composable private fun TimeNumber(count: TimeDisplay, size: Int, ink: Color, secondary: Color, animate: Boolean) {
     Row(verticalAlignment = Alignment.Bottom) {
-        Text(count.value, color = ink, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        if (count.value.all(Char::isDigit)) RollingTimeText(count.value, size.sp, ink, FontWeight.Bold, animate, count.ascending)
+        else Text(count.value, color = ink, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1,
             style = TextStyle(fontFeatureSettings = "tnum"))
         Text(count.unit, Modifier.padding(start = 4.dp, bottom = 3.dp), color = secondary, fontSize = 11.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun TimeProgressBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, modifier: Modifier) {
-    val progress by animateFloatAsState(if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f),
-        animationSpec = if (ValueAnimator.areAnimatorsEnabled()) tween(220) else snap(), label = "time progress")
+private fun TimeProgressBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, animate: Boolean, modifier: Modifier) {
+    val target = if (fraction.isNaN()) 0f else kotlin.math.round(fraction.coerceIn(0f, 1f) * 400f) / 400f
+    val value = remember { Animatable(0f) }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(target, animate) {
+        if (!animate || fraction.isNaN()) value.snapTo(target)
+        else if (!entered) { entered = true; value.snapTo(0f); value.animateTo(target, tween(500)) }
+        else value.animateTo(target, tween(220))
+    }
+    val progress = value.value
     val description = if (fraction.isNaN()) missingProgress(anniversary, past)
         else "${if (anniversary) "周年" else "时间"}进度，已过 ${kotlin.math.round(progress * 100).toInt()}%"
     Canvas(modifier.semantics { contentDescription = description }) {
         if (progress > 0f) {
             val width = size.width * progress
-            drawRect(brush = Brush.horizontalGradient(listOf(ink.copy(alpha = .04f), ink.copy(alpha = .10f)), endX = width),
+            drawRect(brush = Brush.horizontalGradient(listOf(ink.copy(alpha = .01f), ink.copy(alpha = .16f)), endX = width),
                 size = Size(width, size.height))
-            if (progress < 1f) drawLine(ink.copy(alpha = .18f), Offset(width, 13.dp.toPx()),
-                Offset(width, size.height - 13.dp.toPx()), 1.dp.toPx())
+            if (progress < 1f) drawLine(ink.copy(alpha = .25f), Offset(width, 12.dp.toPx()),
+                Offset(width, size.height - 12.dp.toPx()), 1.5.dp.toPx())
+            drawLine(ink.copy(alpha = .42f), Offset(0f, size.height - 1.25.dp.toPx()),
+                Offset(width, size.height - 1.25.dp.toPx()), 2.5.dp.toPx())
         }
     }
 }
 
 @Composable
-private fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, modifier: Modifier) {
-    val target = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
-    val progress by animateFloatAsState(target, animationSpec = if (ValueAnimator.areAnimatorsEnabled()) tween(220) else snap(), label = "time grid")
+private fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boolean, ink: Color, animate: Boolean, modifier: Modifier) {
+    val progress = if (fraction.isNaN()) 0f else fraction.coerceIn(0f, 1f)
+    val entrance = remember { Animatable(0f) }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(animate) {
+        if (!animate) entrance.snapTo(1f)
+        else if (!entered) { entered = true; entrance.snapTo(0f); entrance.animateTo(1f, tween(500, easing = LinearEasing)) }
+    }
     val description = if (fraction.isNaN()) missingProgress(anniversary, past)
         else "${if (anniversary) "周年" else "时间"}进度，已过 ${kotlin.math.round(progress * 100).toInt()}%"
     Canvas(modifier.semantics { contentDescription = description }) {
         val columns = 24; val rows = 6; val cells = columns * rows
-        val gap = 1.dp.toPx(); val width = (size.width - gap * (columns - 1)) / columns; val height = (size.height - gap * (rows - 1)) / rows
+        val gap = 2.dp.toPx(); val width = (size.width - gap * (columns - 1)) / columns; val height = (size.height - gap * (rows - 1)) / rows
         if (width > 0 && height > 0) repeat(cells) { index ->
             val remaining = if (fraction.isNaN()) .45f else (index + 1 - progress * cells).coerceIn(0f, 1f)
-            val position = Offset((index % columns) * (width + gap), (index / columns) * (height + gap))
-            drawRoundRect(ink.copy(alpha = .025f + remaining * .065f), position, Size(width, height), CornerRadius(1.dp.toPx()))
+            val column = index % columns
+            val fade = ((column.toFloat() / (columns - 1) - .10f) / .90f).coerceIn(0f, 1f)
+            val reveal = ((entrance.value * 500f - column * 12f) / 180f).coerceIn(0f, 1f)
+            val position = Offset(column * (width + gap), (index / columns) * (height + gap))
+            drawRoundRect(ink.copy(alpha = (.025f + remaining * .09f) * fade * reveal), position, Size(width, height), CornerRadius(3.dp.toPx()))
         }
     }
 }
@@ -286,7 +292,7 @@ private fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boolea
     val colors = MojiTheme.colors
     Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(MojiTheme.corner(23))).padding(horizontal = 19.dp, vertical = 23.dp)) {
         Text(if (history) "还没有到期记录" else "从一个重要时刻开始", color = colors.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text(if (history) "单次记录到期后会出现在这里；重复记录会保留每次已到期的时间。" else "点击右下角，添加日期或具体时间。", Modifier.padding(top = 7.dp), color = colors.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(if (history) "单次记录到期后会出现在这里；重复记录会保留每次已到期的时间。" else if (MojiTheme.style == 2) "点击右上角，添加日期或具体时间。" else "点击右下角，添加日期或具体时间。", Modifier.padding(top = 7.dp), color = colors.muted, fontSize = 13.sp, lineHeight = 18.sp)
     }
 }
 

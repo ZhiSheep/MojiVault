@@ -82,7 +82,8 @@ internal class TimeEditorCompose(
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("指定具体时间", Modifier.weight(1f), color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Switch(checked = exact, onCheckedChange = { exact = it }, modifier = Modifier.semantics { contentDescription = "指定具体时间" },
-                    colors = SwitchDefaults.colors(checkedThumbColor = c.onAction, checkedTrackColor = c.action))
+                    colors = SwitchDefaults.colors(checkedThumbColor = if (MojiTheme.style == 2) androidx.compose.ui.graphics.Color.White else c.onAction,
+                        checkedTrackColor = if (MojiTheme.style == 2) c.success else c.action))
             }
             Text(if (kindValue == DateRecords.ANNIVERSARY) "关闭时从当天开始按日计算。" else "关闭时按全天计算，到次日进入历史。", Modifier.padding(top = 5.dp), color = c.muted, fontSize = 12.sp)
             if (exact) Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {

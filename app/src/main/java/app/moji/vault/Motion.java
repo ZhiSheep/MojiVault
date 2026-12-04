@@ -36,7 +36,7 @@ final class Motion {
                 boolean down=action==MotionEvent.ACTION_DOWN && enabled();
                 v.animate().cancel();
                 if(!enabled()){v.setScaleX(1f);v.setScaleY(1f);}
-                else v.animate().scaleX(down?.95f:1f).scaleY(down?.95f:1f)
+                else v.animate().scaleX(down?(Ui.style(v.getContext())==2?.97f:.95f):1f).scaleY(down?(Ui.style(v.getContext())==2?.97f:.95f):1f)
                         .setDuration(down?100:180).setInterpolator(EASE_OUT).start();
             }
             return false;

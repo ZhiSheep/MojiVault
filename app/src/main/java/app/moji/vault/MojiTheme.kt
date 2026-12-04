@@ -2,7 +2,10 @@ package app.moji.vault
 
 import android.content.SharedPreferences
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -38,6 +41,9 @@ data class MojiColors(
     val onAction: Color,
     val line: Color,
     val tint: Color,
+    val success: Color,
+    val warning: Color,
+    val danger: Color,
 )
 
 private data class MojiDesign(val appearance: MojiAppearance, val colors: MojiColors)
@@ -76,6 +82,7 @@ object MojiTheme {
         (if (style == 1 && base > 0) max(4, (base * .42f).roundToInt()) else base).dp
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
     val safeStyle = style.takeIf { it in Ui.STYLES.indices } ?: 0
@@ -92,6 +99,9 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
                 foreground = Color(foreground), muted = Color(token(4)), accent = Color(token(5)),
                 action = Color(action), onAction = Color(token(7)),
                 line = Color(Ui.mix(surface, foreground, .115f)), tint = Color(Ui.mix(surface, action, .23f)),
+                success = Color(if (safeTheme == 0) 0xff30d158 else 0xff248a3d),
+                warning = Color(if (safeTheme == 0) 0xffff9f0a else 0xffff9500),
+                danger = Color(if (safeTheme == 0) 0xffff453a else 0xffff3b30),
             ),
         )
     }
@@ -122,6 +132,8 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
         large = shape(16), extraLarge = shape(28),
     ) }
     CompositionLocalProvider(LocalMojiDesign provides design) {
-        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+        if (safeStyle == 2) CompositionLocalProvider(LocalIndication provides ApplePressIndication, LocalRippleConfiguration provides null) {
+            MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+        } else MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
     }
 }

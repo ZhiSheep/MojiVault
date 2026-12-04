@@ -127,8 +127,9 @@ private fun AppearancePreview(initialVault: Boolean, onPreview: Consumer<Boolean
                     Spacer(Modifier.height(3.dp))
                     Text(if (vault) "密码版本" else "今天 14:30", color = c.muted, fontSize = 12.sp)
                 }
-                Text(if (vault) "已加密" else "已记录", modifier = Modifier.clip(RoundedCornerShape(MojiTheme.corner(11))).background(c.tint)
-                    .padding(horizontal = 8.dp, vertical = 5.dp), color = c.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                val status = if (vault && MojiTheme.style == 2) c.success else c.accent
+                Text(if (vault) "已加密" else "已记录", modifier = Modifier.clip(RoundedCornerShape(MojiTheme.corner(11))).background(if (vault && MojiTheme.style == 2) status.copy(alpha = .12f) else c.tint)
+                    .padding(horizontal = 8.dp, vertical = 5.dp), color = status, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(15.dp))
             Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
