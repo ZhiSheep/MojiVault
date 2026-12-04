@@ -23,7 +23,11 @@ import androidx.compose.ui.unit.sp
 internal fun TimeDisplayPicker(selected: Int, onImage: Boolean = false, enabled: Boolean = true, select: (Int) -> Unit) {
     val colors = MojiTheme.colors
     val track = if (onImage) Color.Black.copy(alpha = .28f) else colors.raised
-    val active = if (onImage) Color.White else colors.surface
+    val active = when {
+        onImage -> Color.White
+        MojiTheme.style == 1 -> MojiTheme.subtleSelection
+        else -> colors.surface
+    }
     val activeText = if (onImage) Color(0xFF181818) else colors.foreground
     val inactiveText = if (onImage) Color.White.copy(alpha = .85f) else colors.muted
     val labels = listOf("简洁", "进度", "时间格", "天光")
@@ -48,6 +52,6 @@ internal fun TimeDisplayPicker(selected: Int, onImage: Boolean = false, enabled:
             }
         } else MotionSegments(labels, selected, track, active, activeText, inactiveText,
             containerRadius = 15.dp, indicatorRadius = 11.dp, role = Role.RadioButton,
-            minimumHeight = 44.dp, enabled = enabled, onSelect = select)
+            minimumHeight = if (MojiTheme.style == 1) 48.dp else 44.dp, enabled = enabled, onSelect = select)
     }
 }

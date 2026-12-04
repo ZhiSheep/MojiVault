@@ -48,6 +48,11 @@ internal object NotificationSegments {
 internal fun Segments(labels: Array<String>, selected: Int, select: IntConsumer) {
     val colors = MojiTheme.colors
     val apple = MojiTheme.style == 2
+    if (MojiTheme.style == 1) {
+        MotionSegments(labels.toList(), selected, colors.raised, MojiTheme.subtleSelection,
+            colors.foreground, colors.muted, 14.dp, 10.dp, Role.Tab, 48.dp) { select.accept(it) }
+        return
+    }
     val selectedColor = if (apple) {
         if (MojiTheme.isDark) lerp(colors.raised, colors.foreground, .14f)
         else colors.surface

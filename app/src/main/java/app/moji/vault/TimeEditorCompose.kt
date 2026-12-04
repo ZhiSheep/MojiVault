@@ -111,10 +111,11 @@ internal class TimeEditorCompose(
 }
 @Composable private fun EditorTabs(labels: List<String>, selected: Int, change: (Int) -> Unit) {
     val c = MojiTheme.colors
+    val indicator = if (MojiTheme.style == 1) MojiTheme.subtleSelection else c.surface
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).background(c.raised, RoundedCornerShape(MojiTheme.corner(16))).padding(4.dp).selectableGroup()) {
         labels.forEachIndexed { i, label ->
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(12)))
-                .background(if (i == selected) c.surface else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (i == selected) indicator else androidx.compose.ui.graphics.Color.Transparent)
                 .selectable(selected = i == selected, role = Role.RadioButton) { change(i) }.padding(8.dp), contentAlignment = Alignment.Center) {
                 Text(label, color = if (i == selected) c.foreground else c.muted, fontSize = 14.sp, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal)
             }

@@ -20,6 +20,12 @@ final class GlassCalendar {
     private GlassCalendar() {}
 
     static void show(Activity activity,View safeSource,LocalDate selected,LocalDate min,LocalDate max,Consumer<LocalDate> onSelected){
+        show(activity,safeSource,selected,min,max,onSelected,false);
+    }
+    static void showLight(Activity activity,LocalDate selected,LocalDate min,LocalDate max,Consumer<LocalDate> onSelected){
+        show(activity,null,selected,min,max,onSelected,true);
+    }
+    private static void show(Activity activity,View safeSource,LocalDate selected,LocalDate min,LocalDate max,Consumer<LocalDate> onSelected,boolean light){
         if(activity.isFinishing()||activity.isDestroyed())return;
         if(min.isAfter(max))throw new IllegalArgumentException("日期范围无效");
         View root=activity.getWindow().getDecorView().findViewById(android.R.id.content);
@@ -30,11 +36,14 @@ final class GlassCalendar {
         host.addView(overlay,new FrameLayout.LayoutParams(-1,-1));overlay.suppressSiblings();
         FrameLayout panel=new FrameLayout(activity);panel.setClickable(true);panel.setClipToOutline(true);
         panel.setElevation(Ui.dp(activity,18));
-        if(safeSource==null)panel.setBackground(Glass.opaqueSurface(activity,Ui.surface(activity),26));
+        if(light){android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();background.setColor(0xfffafafa);background.setCornerRadius(Ui.dp(activity,20));panel.setBackground(background);}
+        else if(safeSource==null)panel.setBackground(Glass.opaqueSurface(activity,Ui.surface(activity),26));
         else Glass.floating(panel,safeSource,Ui.surface(activity),26,true);
         int width=Math.max(1,Math.min(Ui.dp(activity,374),host.getWidth()-Ui.dp(activity,24)));
         int maxHeight=Math.max(Ui.dp(activity,96),host.getHeight()-Ui.dp(activity,64));
-        View content=GlassCalendarCompose.create(activity,selected,min,max,maxHeight,
+        View content=light?GlassCalendarCompose.createStyled(activity,selected,min,max,maxHeight,1,1,
+                value->{overlay.close();onSelected.accept(value);},overlay::close):
+                GlassCalendarCompose.create(activity,selected,min,max,maxHeight,
                 value->{overlay.close();onSelected.accept(value);},overlay::close);
         panel.addView(content,new FrameLayout.LayoutParams(-1,-2));
         overlay.addView(panel,new FrameLayout.LayoutParams(width,-2,Gravity.CENTER));overlay.requestFocus();

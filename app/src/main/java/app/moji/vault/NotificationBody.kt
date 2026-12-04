@@ -147,11 +147,16 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                     NText("查看", 12, true, color = c.accent)
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
-                NText(r.total.toString(), 42, true, tabular = true)
-                NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 6.dp, bottom = 7.dp))
-                Spacer(Modifier.weight(1f))
-                if (r.total > 0) NText("${r.apps.size} 个应用", 12, color = c.muted, modifier = Modifier.padding(bottom = 7.dp))
+            if (MojiTheme.style == 1 && r.total == 0) {
+                NText(if (issue) "暂时没有记录" else "暂无通知记录", 16, true, modifier = Modifier.padding(top = 16.dp))
+                if (!issue) NText("新的通知会显示在这里", 13, color = c.muted, modifier = Modifier.padding(top = 6.dp))
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
+                    NText(r.total.toString(), 42, true, tabular = true)
+                    NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 6.dp, bottom = 7.dp))
+                    Spacer(Modifier.weight(1f))
+                    if (r.total > 0) NText("${r.apps.size} 个应用", 12, color = c.muted, modifier = Modifier.padding(bottom = 7.dp))
+                }
             }
             if (r.total > 0) {
                 Spacer(Modifier.height(16.dp)); NDivider(); Spacer(Modifier.height(14.dp))
@@ -163,7 +168,7 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                 val labels = Array(r.bins.size) { if (week) day.minusDays((6-it).toLong()).dayOfMonth.toString() else String.format(Locale.ROOT, "%02d", it*3) }
                 val desc = Array(r.bins.size) { "${if (week) NDATE.format(day.minusDays((6-it).toLong())) else nRange(it*3)}，${r.bins[it]} 条通知，查看记录" }
                 Histogram(r.bins, labels, desc, animate, IntConsumer { owner.notificationSelectChart(it) })
-            } else if (!issue) {
+            } else if (!issue && MojiTheme.style != 1) {
                 NText("所选范围暂无通知", 12, color = c.muted, modifier = Modifier.padding(top = 4.dp))
             }
         }

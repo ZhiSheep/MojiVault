@@ -46,7 +46,7 @@ internal object GlassFabCompose {
                         .clickable(interactionSource=interaction,indication=null,role=Role.Button) { action.run() }
                         .semantics { contentDescription=description }, contentAlignment=Alignment.Center) {
                         Image(painterResource(if(MojiTheme.style==2) R.drawable.phosphor_plus else R.drawable.koboyo_plus),
-                            contentDescription=null,colorFilter=ColorFilter.tint(MojiTheme.colors.onAction),modifier=Modifier.size(27.dp))
+                            contentDescription=null,colorFilter=ColorFilter.tint(if(MojiTheme.style==1) MojiTheme.colors.foreground else MojiTheme.colors.onAction),modifier=Modifier.size(27.dp))
                     }
                 }
             }

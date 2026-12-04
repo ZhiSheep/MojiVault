@@ -240,6 +240,8 @@ private fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
         "images" -> if (apple) R.drawable.phosphor_images else R.drawable.koboyo_images
         "scan" -> if (apple) R.drawable.phosphor_scan else R.drawable.koboyo_scan_line
         "history" -> if (apple) R.drawable.phosphor_clock_counter_clockwise else R.drawable.lucide_history
+        "receipt" -> R.drawable.moji_receipt
+        "music" -> if (apple) R.drawable.phosphor_music_note else R.drawable.koboyo_music_2
         "search" -> if (apple) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search
         "close" -> if (apple) R.drawable.phosphor_x else R.drawable.koboyo_x
         "plus" -> if (apple) R.drawable.phosphor_plus else R.drawable.koboyo_plus
@@ -396,24 +398,38 @@ private fun SearchRows(rows: List<MainSearchRow>) {
 private data class ToolItem(val icon: String, val title: String, val subtitle: String, val key: String)
 private val tools = listOf(ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
     ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("config","配置中心","规则文件与 AI 规范","config"),ToolItem("clock","时间记录","日期与倒计时","time"),
-    ToolItem("calendar","视觉样例","日历与票据界面","showcase"))
+    ToolItem("calendar","视觉样例","日历与票据界面","showcase"),ToolItem("receipt","小票机","把一天装进小票","receipt"),
+    ToolItem("music","阅读与音乐","书架与歌单","content"))
 @Composable
 private fun Tools(onCommand: (String)->Unit) {
     val c = MojiTheme.colors
+    val minimal = MojiTheme.style == 1
     tools.chunked(2).forEachIndexed { row, pair ->
+        if(pair.size==1) {
+            val item=pair.first()
+            Row(Modifier.fillMaxWidth().padding(top=8.dp).clip(RoundedCornerShape(MojiTheme.corner(24))).background(c.surface)
+                .clickable { onCommand(item.key) }.heightIn(min=74.dp).padding(horizontal=18.dp,vertical=12.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                MainIcon(item.icon,if(MojiTheme.style==2)c.foreground else c.accent,Modifier.size(22.dp))
+                Column(Modifier.padding(start=16.dp)) {
+                    Text(item.title,color=c.foreground,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                    Text(item.subtitle,Modifier.padding(top=4.dp),color=c.muted,fontSize=12.sp)
+                }
+            }
+            return@forEachIndexed
+        }
         Row(Modifier.fillMaxWidth().padding(top = if(row==0) 15.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             pair.forEach { item ->
-                Column(Modifier.weight(1f).heightIn(min = 136.dp).clip(RoundedCornerShape(MojiTheme.corner(24))).background(c.surface)
-                    .clickable {onCommand(item.key)}.padding(start = 16.dp,top = 16.dp,end = 14.dp,bottom = 16.dp)) {
+                Column(Modifier.weight(1f).heightIn(min = if(minimal) 118.dp else 136.dp).clip(RoundedCornerShape(MojiTheme.corner(24))).background(c.surface)
+                    .clickable {onCommand(item.key)}.padding(start = 16.dp,top = if(minimal) 14.dp else 16.dp,end = 14.dp,bottom = if(minimal) 14.dp else 16.dp)) {
                     val tint = if(MojiTheme.style==2)c.foreground else c.accent
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(MojiTheme.corner(14))).background(if(MojiTheme.style==1) Color.Transparent else c.raised),contentAlignment = Alignment.Center) {
-                        MainIcon(item.icon,tint,Modifier.size(25.dp))
+                    Box(Modifier.size(if(minimal) 36.dp else 44.dp).clip(RoundedCornerShape(MojiTheme.corner(14))).background(if(minimal) Color.Transparent else c.raised),contentAlignment = Alignment.Center) {
+                        MainIcon(item.icon,tint,Modifier.size(if(minimal) 22.dp else 25.dp))
                     }
-                    Spacer(Modifier.height(17.dp)); Text(item.title,color=c.foreground,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
+                    Spacer(Modifier.height(if(minimal) 11.dp else 17.dp)); Text(item.title,color=c.foreground,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
                     Spacer(Modifier.height(5.dp)); Text(item.subtitle,color=c.muted,fontSize=12.sp)
                 }
             }
-            if(pair.size==1) Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -464,9 +480,9 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
 }
 @Composable
 private fun GroupTitle(title: String) {
-    val c=MojiTheme.colors;val apple=MojiTheme.style==2
+    val c=MojiTheme.colors;val apple=MojiTheme.style==2;val minimal=MojiTheme.style==1
     Text(title,Modifier.padding(start=if(apple)4.dp else 0.dp,top=if(apple)22.dp else 20.dp).semantics{heading()},
-        color=if(apple)c.muted else c.foreground,fontSize=if(apple)14.sp else 17.sp,fontWeight=if(apple)FontWeight.Normal else FontWeight.SemiBold)
+        color=if(apple||minimal)c.muted else c.foreground,fontSize=if(apple||minimal)14.sp else 17.sp,fontWeight=if(apple)FontWeight.Normal else FontWeight.SemiBold)
 }
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.()->Unit) {
@@ -475,7 +491,7 @@ private fun SettingsGroup(content: @Composable ColumnScope.()->Unit) {
         .padding(horizontal=12.dp,vertical=3.dp), content=content)
 }
 @Composable
-private fun Divider() { val c=MojiTheme.colors; Spacer(Modifier.fillMaxWidth().padding(start=if(MojiTheme.style==2)46.dp else 0.dp).height(1.dp).background(c.line)) }
+private fun Divider() { val c=MojiTheme.colors; Spacer(Modifier.fillMaxWidth().padding(start=if(MojiTheme.style==2||MojiTheme.style==1)46.dp else 0.dp).height(1.dp).background(c.line)) }
 @Composable
 private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit, showArrow:Boolean=true) {
     val c=MojiTheme.colors
@@ -492,6 +508,7 @@ private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit
 @Composable
 private fun BottomChrome(activity: MainActivity, safeSource: View, page: String, previousPage: String, onCommand: (String)->Unit) {
     val c=MojiTheme.colors
+    val minimal=MojiTheme.style==1
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val navWidth = (maxWidth - 104.dp).coerceIn(144.dp,420.dp)
         val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
@@ -506,9 +523,11 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
         Row(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             val navShape=RoundedCornerShape(50)
             Box(Modifier.width(navWidth).height(62.dp).clip(navShape)) {
-                AndroidView(factory={context->FrameLayout(context).apply {Glass.dock(this,safeSource,Ui.mix(Ui.surface(context),Ui.raised(context),.27f),36)}},modifier=Modifier.matchParentSize())
+                if(minimal) Box(Modifier.matchParentSize().background(c.surface))
+                else AndroidView(factory={context->FrameLayout(context).apply {Glass.dock(this,safeSource,Ui.mix(Ui.surface(context),Ui.raised(context),.27f),36)}},modifier=Modifier.matchParentSize())
                 val tabWidth=(navWidth-8.dp)/nav.size
-                Box(Modifier.offset(x=4.dp+tabWidth*lens.value,y=4.dp).width(tabWidth).height(54.dp).clip(navShape).background(c.tint))
+                val selectedFill=if(minimal) androidx.compose.ui.graphics.lerp(c.surface,c.foreground,.14f) else c.tint
+                Box(Modifier.offset(x=4.dp+tabWidth*lens.value,y=4.dp).width(tabWidth).height(54.dp).clip(navShape).background(selectedFill))
                 Row(Modifier.fillMaxSize().padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
                     nav.forEach { (key,icon,title) ->
                         val selected=key==page
@@ -529,10 +548,12 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
 @Composable
 private fun QuickAdd(activity:MainActivity,safeSource:View,onCommand:(String)->Unit){
     val c=MojiTheme.colors
+    val minimal=MojiTheme.style==1
     var anchor by remember{mutableStateOf<View?>(null)}
     Box {
         val shape=RoundedCornerShape(50)
-        Box(Modifier.size(60.dp).clip(shape).clickable{
+        Box(Modifier.size(60.dp).clip(shape).background(if(minimal)c.raised else Color.Transparent)
+            .then(if(minimal) Modifier.border(1.dp,c.line,shape) else Modifier).clickable{
             anchor?.let { view ->
                 GlassMenu(activity,view,safeSource).title("快捷操作")
                     .item("clock","添加日期"){onCommand("timeAdd")}
@@ -543,11 +564,10 @@ private fun QuickAdd(activity:MainActivity,safeSource:View,onCommand:(String)->U
         }.semantics{contentDescription="快捷操作"},contentAlignment=Alignment.Center) {
             AndroidView(factory={context->FrameLayout(context).apply {
                 importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                if(Ui.style(context)==1)background=Ui.shape(context,Ui.action(context),31)
-                else Glass.dock(this,safeSource,Ui.action(context),31)
+                if(!minimal) Glass.dock(this,safeSource,Ui.action(context),31)
                 anchor=this
             }},modifier=Modifier.matchParentSize())
-            MainIcon("plus",c.onAction,Modifier.size(27.dp))
+            MainIcon("plus",if(minimal)c.foreground else c.onAction,Modifier.size(27.dp))
         }
     }
 }

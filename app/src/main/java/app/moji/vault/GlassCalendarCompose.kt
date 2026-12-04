@@ -38,10 +38,13 @@ import java.util.function.Consumer
 internal object GlassCalendarCompose {
     @JvmStatic fun create(activity: Activity, date: LocalDate, min: LocalDate, max: LocalDate,
                           maxHeightPx: Int, confirmed: Consumer<LocalDate>, cancel: Runnable): View =
+        createStyled(activity,date,min,max,maxHeightPx,Ui.style(activity),Ui.theme(activity),confirmed,cancel)
+    @JvmStatic fun createStyled(activity: Activity, date: LocalDate, min: LocalDate, max: LocalDate,
+                          maxHeightPx: Int, style:Int, theme:Int, confirmed: Consumer<LocalDate>, cancel: Runnable): View =
         ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
-                MojiTheme(Ui.style(activity), Ui.theme(activity)) {
+                MojiTheme(style, theme) {
                     val maxHeight = with(LocalDensity.current) { maxHeightPx.toDp() }
                     CalendarPanel(date, min, max, maxHeight, confirmed, cancel)
                 }

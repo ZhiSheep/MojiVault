@@ -30,7 +30,7 @@ public final class Ui {
         {0xfff7f7f7,0xffffffff,0xffeaeaea,0xff171717,0xff626262,0xff282828,0xff202020,0xffffffff}
     };
     private static final int[][] MINIMAL_PALETTES={
-        {0xff191919,0xff202020,0xff2b2b2b,0xfff1f1f1,0xffaaaaaa,0xffeeeeee,0xffeeeeee,0xff191919},
+        {0xff090909,0xff1b1b1b,0xff292929,0xfff1f1f1,0xffb3b3b3,0xffeaeaea,0xffe6e6e6,0xff121212},
         {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff6c6c6c,0xff222222,0xff252525,0xffffffff}
     };
     // Grouped surfaces and system-blue actions with high-contrast labels.
@@ -71,8 +71,10 @@ public final class Ui {
     static int onAction(Context c){return tone(c,7);}
     public static int dp(Context c,int d){return Math.round(d*c.getResources().getDisplayMetrics().density);}
     static void pad(View v,int l,int t,int r,int b){Context c=v.getContext();v.setPadding(dp(c,l),dp(c,t),dp(c,r),dp(c,b));}
+    // Keep the same softly rounded scale in View and Compose components.
+    static int cornerRadius(int style,int radius){return style==1&&radius>0?Math.max(4,Math.round(radius*.64f)):radius;}
     static GradientDrawable shape(Context c,int color,int radius){
-        int corner=style(c)==1&&radius>0?Math.max(4,Math.round(radius*.42f)):radius;
+        int corner=cornerRadius(style(c),radius);
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,corner));return d;
     }
     static void interactive(View view,int color,int radius){

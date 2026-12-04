@@ -96,7 +96,7 @@ internal class TimeComposeList(
                     Spacer(Modifier.height(if (cards.isEmpty()) 14.dp else 12.dp))
                     if (cards.isEmpty()) TimeEmpty(currentHistory)
                     cards.forEachIndexed { index, card ->
-                        if (index > 0) Spacer(Modifier.height(9.dp))
+                        if (index > 0) Spacer(Modifier.height(if (MojiTheme.style == 1) 8.dp else 9.dp))
                         key(card.entry.row.id, card.entry.date) { TimeCard(activity, card, open) }
                     }
                     if (currentMore) { Spacer(Modifier.height(14.dp)); MoreHistory(activity, loadMore) }
@@ -191,7 +191,9 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
 @Composable
 private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode: Int, anniversary: Boolean, past: Boolean,
                             urgent: Boolean, animate: Boolean, ink: Color, secondary: Color) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(horizontal = 19.dp, vertical = 14.dp),
+    val minimal = MojiTheme.style == 1
+    Row(Modifier.fillMaxWidth().heightIn(min = if (minimal) 82.dp else 96.dp)
+        .padding(horizontal = if (minimal) 16.dp else 19.dp, vertical = if (minimal) 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,7 +210,7 @@ private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode
             Spacer(Modifier.width(8.dp))
         } else Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
-            TimeNumber(count, 29, ink, secondary, animate)
+            TimeNumber(count, if (minimal) 27 else 29, ink, secondary, animate)
             if (count.seconds.isNotEmpty()) RollingTimeText(count.seconds, 12.sp, secondary, FontWeight.Medium,
                 animate, count.ascending, Modifier.padding(top = 2.dp))
         }
@@ -306,11 +308,15 @@ internal fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boole
 @Composable private fun TimeTabs(activity: TimeActivity, history: Boolean, changeHistory: Consumer<Boolean>) {
     val apple = Ui.apple(activity)
     val minimal = Ui.style(activity) == 1
-    val containerRadius = when { apple -> 12.dp; minimal -> 9.dp; else -> 22.dp }
-    val selectedRadius = when { apple -> 9.dp; minimal -> 7.dp; else -> 17.dp }
-    val selectedSurface = if (apple) { if (Ui.theme(activity) == 1) Ui.surface(activity) else Ui.mix(Ui.raised(activity), Ui.fg(activity), .14f) } else Ui.action(activity)
-    MotionSegments(listOf("进行中", "历史"), if (history) 1 else 0, Color(Ui.raised(activity)), Color(selectedSurface),
-        Color(if (apple) Ui.fg(activity) else Ui.onAction(activity)), Color(Ui.mutedColor(activity)),
+    val containerRadius = when { apple -> 12.dp; minimal -> 14.dp; else -> 22.dp }
+    val selectedRadius = when { apple -> 9.dp; minimal -> 10.dp; else -> 17.dp }
+    val selectedSurface = when {
+        minimal -> MojiTheme.subtleSelection
+        apple -> Color(if (Ui.theme(activity) == 1) Ui.surface(activity) else Ui.mix(Ui.raised(activity), Ui.fg(activity), .14f))
+        else -> Color(Ui.action(activity))
+    }
+    MotionSegments(listOf("进行中", "历史"), if (history) 1 else 0, Color(Ui.raised(activity)), selectedSurface,
+        Color(if (apple || minimal) Ui.fg(activity) else Ui.onAction(activity)), Color(Ui.mutedColor(activity)),
         containerRadius, selectedRadius, Role.Tab, 48.dp) { changeHistory.accept(it == 1) }
 }
 

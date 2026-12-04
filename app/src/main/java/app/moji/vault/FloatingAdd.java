@@ -1,6 +1,7 @@
 package app.moji.vault;
 
 import android.app.Activity;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -10,9 +11,12 @@ import java.util.function.Consumer;
 final class FloatingAdd {
     private FloatingAdd(){}
     static View attach(Activity activity,FrameLayout root,View scrollLayer,String description,Consumer<View> onClick){
-        int size=Ui.dp(activity,60);FrameLayout plus=new FrameLayout(activity);plus.setElevation(Ui.dp(activity,10));
+        int size=Ui.dp(activity,60);FrameLayout plus=new FrameLayout(activity);plus.setElevation(Ui.style(activity)==1?0:Ui.dp(activity,10));
         plus.setFocusable(true);plus.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if(Ui.style(activity)==1)Ui.interactive(plus,Ui.action(activity),23);else Glass.dock(plus,scrollLayer,Ui.action(activity),31);
+        if(Ui.style(activity)==1){
+            GradientDrawable circle=new GradientDrawable();circle.setShape(GradientDrawable.OVAL);circle.setColor(Ui.raised(activity));
+            circle.setStroke(Ui.dp(activity,1),Ui.line(activity));plus.setBackground(circle);
+        }else Glass.dock(plus,scrollLayer,Ui.action(activity),31);
         View content=GlassFabCompose.create(activity,plus,description,()->onClick.accept(plus));
         plus.addView(content,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
         FrameLayout.LayoutParams position=new FrameLayout.LayoutParams(size,size,Gravity.END|Gravity.BOTTOM);

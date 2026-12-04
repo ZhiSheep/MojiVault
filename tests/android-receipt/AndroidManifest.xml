@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.moji.receipt">
+  <application android:label="Moji receipt test" />
+  <instrumentation android:name=".ReceiptStoreTest" android:targetPackage="app.moji.vault" />
+</manifest>

@@ -25,6 +25,8 @@ public final class MainActivity extends MojiActivity {
         {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
         {"time","时间记录","日期与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
         {"showcase","视觉样例","日历与票据界面","样例 日历 票据 设计"},
+        {"receipt","小票机","把一天的记录做成小票","小票 记录 打印 照片 使用"},
+        {"content","阅读与音乐","微信读书与网易云音乐","微信 读书 书架 划线 网易云 音乐 歌单 MCP"},
         {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
         {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
         {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
@@ -116,6 +118,8 @@ public final class MainActivity extends MojiActivity {
             case "config":start(ConfigActivity.class,null);break;
             case "time":start(TimeActivity.class,null);break;
             case "showcase":start(ShowcaseActivity.class,null);break;
+            case "receipt":start(ReceiptMachineActivity.class,null);break;
+            case "content":start(ContentHubActivity.class,null);break;
             case "timeAdd":start(TimeActivity.class,"add");break;
             case "palette":route("appearance");break;
             case "moment":start(InspirationActivity.class,null);break;
@@ -203,14 +207,15 @@ public final class MainActivity extends MojiActivity {
                 }else if(!InboxListener.connected){
                     status="等待通知服务连接";action="查看设置";destination="sources";
                 }else{
-                    status=stats.apps.size()+" 个应用来源";action="查看统计";destination="inbox";
+                    status=stats.total==0?"已选择 "+selected+" 个应用":stats.apps.size()+" 个应用有通知";
+                    action="查看统计";destination="inbox";
                 }
                 String currentStatus=status,currentAction=action,currentDestination=destination;
                 runOnUiThread(()->{
                     if(ticket!=noticeRevision||homeCompose==null)return;
                     noticeDestination=currentDestination;
                     homeCompose.updateNotification(String.valueOf(stats.total),currentStatus,
-                            "通知概览，"+stats.total+" 条通知，"+currentStatus+"，"+currentAction);
+                            "通知概览，"+stats.total+" 条通知，"+currentStatus+"，"+currentAction,stats.hours);
                 });
             }catch(RuntimeException problem){
                 runOnUiThread(()->{if(ticket==noticeRevision&&homeCompose!=null)homeCompose.updateNotificationSource("统计暂时不可用");});

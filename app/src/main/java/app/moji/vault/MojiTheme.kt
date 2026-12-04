@@ -19,11 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlin.math.max
-import kotlin.math.roundToInt
 
 /** The existing UI remains the source of truth for persisted appearance values. */
 @Immutable
@@ -76,10 +75,11 @@ object MojiTheme {
     val colors: MojiColors @Composable get() = LocalMojiDesign.current.colors
     val style: Int @Composable get() = LocalMojiDesign.current.appearance.style
     val isDark: Boolean @Composable get() = LocalMojiDesign.current.appearance.theme == 0
+    val subtleSelection: Color @Composable get() = lerp(colors.raised, colors.foreground, .14f)
 
-    /** Mirrors Ui.shape: the minimal style intentionally uses tighter corners. */
+    /** Mirrors Ui.shape so both rendering paths share the same corner scale. */
     @Composable fun corner(base: Int): Dp =
-        (if (style == 1 && base > 0) max(4, (base * .42f).roundToInt()) else base).dp
+        Ui.cornerRadius(style, base).dp
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,7 +125,7 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
         surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
     )
     fun shape(radius: Int): RoundedCornerShape = RoundedCornerShape(
-        (if (safeStyle == 1) max(4, (radius * .42f).roundToInt()) else radius).dp
+        Ui.cornerRadius(safeStyle, radius).dp
     )
     val shapes = remember(safeStyle) { Shapes(
         extraSmall = shape(4), small = shape(8), medium = shape(12),
