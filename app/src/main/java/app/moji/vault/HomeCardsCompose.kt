@@ -1,6 +1,5 @@
 package app.moji.vault
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -26,11 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -45,11 +40,10 @@ internal class HomeCardsCompose(
     private val onTime: Runnable,
     private val onNotification: Runnable,
     private val onKnowledge: Runnable,
-    private val onCredit: Runnable,
 ) {
     private var data by mutableStateOf(HomeSnapshot())
     @Composable fun Content() {
-        HomeCards(data, onTime, onNotification, onKnowledge, onCredit)
+        HomeCards(data, onTime, onNotification, onKnowledge)
     }
 
     fun updateTime(name: String, caption: String, number: String, unit: String, description: String) {
@@ -64,7 +58,6 @@ internal class HomeCardsCompose(
         data = data.copy(knowledgeCount = count, knowledgeCaption = caption, knowledgeDescription = description)
     }
     fun updateKnowledgeCaption(caption: String) { data = data.copy(knowledgeCaption = caption) }
-    fun updateBackdrop(bitmap: Bitmap?, credit: String) { data = data.copy(bitmap = bitmap, credit = credit) }
 }
 
 private data class HomeSnapshot(
@@ -72,7 +65,7 @@ private data class HomeSnapshot(
     val number: String = "", val unit: String = "", val count: String = "—", val source: String = "正在读取",
     val knowledgeCount: String = "—", val knowledgeCaption: String = "正在读取",
     val timeDescription: String = "时间记录", val notificationDescription: String = "今日通知",
-    val knowledgeDescription: String = "知识库", val bitmap: Bitmap? = null, val credit: String = "",
+    val knowledgeDescription: String = "知识库",
 )
 
 @Composable
@@ -81,26 +74,20 @@ private fun HomeIcon(resource: Int, color: Color, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable,
-                      onKnowledge: Runnable, onCredit: Runnable) {
+private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
     val c = MojiTheme.colors
     val apple = MojiTheme.style == 2
     val clock = if (apple) R.drawable.phosphor_clock else R.drawable.koboyo_clock
     val bell = if (apple) R.drawable.phosphor_bell else R.drawable.koboyo_bell
     val book = if (apple) R.drawable.phosphor_book_open_text else R.drawable.koboyo_book_open
-    val image = data.bitmap?.takeUnless { it.isRecycled }
-    val text = if (image == null) c.foreground else Color.White
-    val secondary = if (image == null) c.muted else Color(0xffe3e3e3)
-    val symbol = if (image != null) Color.White else if (apple) c.foreground else c.accent
+    val text = c.foreground
+    val secondary = c.muted
+    val symbol = if (apple) c.foreground else c.accent
     val cardBg = if (apple) c.surface else androidx.compose.ui.graphics.lerp(c.surface, c.action, .12f)
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(23))).background(cardBg)
             .clickable { onTime.run() }.semantics(mergeDescendants = true) { contentDescription = data.timeDescription }) {
-            if (image != null) {
-                Image(image.asImageBitmap(), contentDescription = null, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color(0xae000000), Color(0x99000000), Color(0xc0000000)))))
-            }
             Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 17.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HomeIcon(clock, symbol, Modifier.size(17.dp))
@@ -116,17 +103,11 @@ private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runn
                     }
                     if (data.number.isNotEmpty()) {
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(data.number, color = if (image != null) Color.White else if (apple) c.foreground else c.accent,
+                            Text(data.number, color = if (apple) c.foreground else c.accent,
                                 fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(data.unit, color = secondary, fontSize = 11.sp)
                         }
                     }
-                }
-                if (image != null && data.credit.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Text(data.credit, modifier = Modifier.clickable { onCredit.run() }
-                        .semantics { contentDescription = "图片来源：" + data.credit }, color = Color(0xffe7e7e7),
-                        fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

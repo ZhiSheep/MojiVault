@@ -246,7 +246,7 @@ private fun SearchInput(state: TextFieldState, focus: FocusRequester, onSubmit: 
         .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         MainIcon("search",c.muted,Modifier.size(20.dp)); Spacer(Modifier.width(9.dp))
         InterceptPlatformTextInput(privateInput) {
-            BasicTextField(state = state, modifier = Modifier.weight(1f).focusRequester(focus),
+            BasicTextField(state = state, modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "搜索工具、账号或笔记" },
                 lineLimits = TextFieldLineLimits.SingleLine, textStyle = TextStyle(color = c.foreground,fontSize = 14.sp), cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), onKeyboardAction = { onSubmit() },
                 decorator = { inner -> Box { if(value.isEmpty()) Text("搜索工具、账号或笔记",color = c.muted,fontSize = 14.sp); inner() } })

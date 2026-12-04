@@ -78,6 +78,7 @@ public final class NotificationStore extends SQLiteOpenHelper {
         db.execSQL("CREATE INDEX record_time ON records(at)");
         db.execSQL("CREATE TABLE versions(id INTEGER PRIMARY KEY,rid INTEGER NOT NULL REFERENCES records(id) ON DELETE CASCADE,at INTEGER NOT NULL,payload BLOB NOT NULL)");
         db.execSQL("CREATE INDEX version_record ON versions(rid,id)");
+        db.execSQL("CREATE INDEX version_time ON versions(at,rid,id)");
         db.execSQL("CREATE TABLE active(k TEXT PRIMARY KEY,pkg TEXT NOT NULL,rid INTEGER REFERENCES records(id) ON DELETE SET NULL)");
         db.execSQL("CREATE INDEX active_record ON active(rid)");
     }
@@ -124,9 +125,9 @@ public final class NotificationStore extends SQLiteOpenHelper {
         return decrypt(payload,aad(rid,at,pkg));
     }
     static final class Sample {
-        final String k,pkg,mode,title,body; final long at; final boolean summary,ad;
-        Sample(String k,String pkg,String mode,String title,String body,long at,boolean summary,boolean ad){
-            this.k=k;this.pkg=pkg;this.mode=mode;this.title=title;this.body=body;this.at=at;this.summary=summary;this.ad=ad;
+        final String k,pkg,mode,title,body; final long at; final boolean summary,ad,newEvent;
+        Sample(String k,String pkg,String mode,String title,String body,long at,boolean summary,boolean ad,boolean newEvent){
+            this.k=k;this.pkg=pkg;this.mode=mode;this.title=title;this.body=body;this.at=at;this.summary=summary;this.ad=ad;this.newEvent=newEvent;
         }
     }
     private void trim(SQLiteDatabase db,long now){
@@ -134,8 +135,12 @@ public final class NotificationStore extends SQLiteOpenHelper {
         // Existing databases acquire this small index on the background cleanup path,
         // rather than blocking whichever thread first opens the database.
         db.execSQL("CREATE INDEX IF NOT EXISTS active_record ON active(rid)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS version_time ON versions(at,rid,id)");
         long cutoff=retentionCutoff(now);
-        if(cutoff!=Long.MIN_VALUE)db.delete("records","at<?",new String[]{Long.toString(cutoff)});
+        if(cutoff!=Long.MIN_VALUE){
+            db.delete("versions","at<?",new String[]{Long.toString(cutoff)});
+            db.execSQL("DELETE FROM records WHERE at<? AND NOT EXISTS (SELECT 1 FROM versions WHERE versions.rid=records.id)",new Object[]{cutoff});
+        }
         nextPrune=now>Long.MAX_VALUE-3_600_000?Long.MAX_VALUE:now+3_600_000;
     }
     private static void track(SQLiteDatabase db,String k,String pkg,Long rid){
@@ -145,6 +150,12 @@ public final class NotificationStore extends SQLiteOpenHelper {
     private void append(SQLiteDatabase db,long rid,Sample n,String content) throws GeneralSecurityException{
         ContentValues v=new ContentValues();v.put("rid",rid);v.put("at",n.at);v.put("payload",encrypt(content,aad(rid,n.at,n.pkg)));
         db.insertOrThrow("versions",null,v);
+    }
+    private long createRecord(SQLiteDatabase db,Sample n,String content){
+        ContentValues v=new ContentValues();v.put("pkg",n.pkg);v.put("at",n.at);v.put("ad",n.ad?1:0);
+        long rid=db.insertOrThrow("records",null,v);
+        try{append(db,rid,n,content);return rid;}
+        catch(GeneralSecurityException e){db.delete("records","id=?",new String[]{Long.toString(rid)});failure();return 0;}
     }
     void posted(Sample n){
         if(NotificationRules.OFF.equals(n.mode))return;
@@ -157,22 +168,26 @@ public final class NotificationStore extends SQLiteOpenHelper {
             }
             boolean full=NotificationRules.FULL.equals(n.mode)&&!n.summary;
             String content=full?new JSONArray().put(n.title).put(n.body).toString():"";
-            if(!known){
+            if(!known||n.newEvent){
                 long minute=n.at/60_000*60_000;
                 db.execSQL("INSERT OR IGNORE INTO buckets VALUES(?,?,0,0)",new Object[]{n.pkg,minute});
                 db.execSQL("UPDATE buckets SET added=added+?,summaries=summaries+? WHERE pkg=? AND moment=?",
                         new Object[]{n.summary?0:1,n.summary?1:0,n.pkg,minute});
-                if(full){
-                    ContentValues v=new ContentValues();v.put("pkg",n.pkg);v.put("at",n.at);v.put("ad",n.ad?1:0);
-                    rid=db.insertOrThrow("records",null,v);
-                    try{append(db,rid,n,content);}catch(GeneralSecurityException e){
-                        db.delete("records","id=?",new String[]{""+rid});rid=0;failure();
-                    }
-                }
+            }
+            if(!known){
+                if(full)rid=createRecord(db,n,content);
                 track(db,n.k,n.pkg,rid>0?rid:null);
+            }else if(rid==0&&full&&n.newEvent){
+                rid=createRecord(db,n,content);
+                if(rid>0){ContentValues active=new ContentValues();active.put("rid",rid);db.update("active",active,"k=?",new String[]{n.k});}
             }else if(rid>0){
-                if(full)try(Cursor c=db.rawQuery("SELECT at,payload FROM versions WHERE rid=? ORDER BY id DESC LIMIT 1",new String[]{""+rid})){
-                    if(c.moveToFirst()&&!content.equals(decrypt(c.getBlob(1),aad(rid,c.getLong(0),n.pkg))))append(db,rid,n,content);
+                if(full)try{
+                    // A new post is an event even when the sender repeats identical text.
+                    // Duplicate callbacks are compared with the previous content instead.
+                    if(n.newEvent)append(db,rid,n,content);
+                    else try(Cursor c=db.rawQuery("SELECT at,payload FROM versions WHERE rid=? ORDER BY id DESC LIMIT 1",new String[]{""+rid})){
+                        if(!c.moveToFirst()||!content.equals(decrypt(c.getBlob(1),aad(rid,c.getLong(0),n.pkg))))append(db,rid,n,content);
+                    }
                 }catch(GeneralSecurityException e){failure();}
                 if(n.ad)db.execSQL("UPDATE records SET ad=1 WHERE id=? AND ad=0",new Object[]{rid});
             }
@@ -244,10 +259,11 @@ public final class NotificationStore extends SQLiteOpenHelper {
         String low=query.trim().toLowerCase(Locale.ROOT);
         List<Item> out=new ArrayList<>();
         if(limit<=0)return out;
-        ArrayList<String> args=new ArrayList<>();args.add(""+Math.max(from,retentionCutoff(System.currentTimeMillis())));args.add(""+until);
-        String where="r.at>=? AND r.at<?";
+        long first=Math.max(from,retentionCutoff(System.currentTimeMillis()));if(first>=until)return out;
+        ArrayList<String> args=new ArrayList<>();args.add(""+first);args.add(""+until);args.add(""+first);args.add(""+until);
+        String where="v.at>=? AND v.at<? AND NOT EXISTS (SELECT 1 FROM versions latest WHERE latest.rid=v.rid AND latest.at>=? AND latest.at<? AND latest.id>v.id)";
         if(pkg!=null&&!pkg.isEmpty()){where+=" AND r.pkg=?";args.add(pkg);}
-        String sql="SELECT r.id,r.pkg,r.at,r.removed,r.ad,v.at,v.payload FROM records r JOIN versions v ON v.id=(SELECT id FROM versions WHERE rid=r.id ORDER BY id DESC LIMIT 1) WHERE "+where+" ORDER BY r.at DESC,r.id DESC";
+        String sql="SELECT r.id,r.pkg,r.at,r.removed,r.ad,v.at,v.payload FROM versions v JOIN records r ON r.id=v.rid WHERE "+where+" ORDER BY v.at DESC,v.id DESC";
         if(low.isEmpty()){sql+=" LIMIT ?";args.add(Integer.toString(limit));}
         try(Cursor c=getReadableDatabase().rawQuery(sql,args.toArray(new String[0]))){
             while(c.moveToNext()&&out.size()<limit){
@@ -255,13 +271,13 @@ public final class NotificationStore extends SQLiteOpenHelper {
                 long id=c.getLong(0);String source=c.getString(1);
                 Version last=version(id,source,c.getLong(5),c.getBlob(6));
                 if(!low.isEmpty()&&!source.toLowerCase(Locale.ROOT).contains(low)&&!(last.title+" "+last.body).toLowerCase(Locale.ROOT).contains(low)
-                        &&!earlierMatch(id,source,low))continue;
+                        &&!earlierMatch(id,source,low,first,until))continue;
                 out.add(new Item(id,source,c.getLong(2),c.getLong(3),c.getInt(4),last));
             }
         }return out;
     }
-    private boolean earlierMatch(long id,String pkg,String term){
-        try(Cursor v=getReadableDatabase().rawQuery("SELECT at,payload FROM versions WHERE rid=? ORDER BY id DESC LIMIT -1 OFFSET 1",new String[]{Long.toString(id)})){
+    private boolean earlierMatch(long id,String pkg,String term,long from,long until){
+        try(Cursor v=getReadableDatabase().rawQuery("SELECT at,payload FROM versions WHERE rid=? AND at>=? AND at<? ORDER BY id DESC",new String[]{Long.toString(id),Long.toString(from),Long.toString(until)})){
             while(v.moveToNext()&&!Thread.currentThread().isInterrupted()){
                 Version prior=version(id,pkg,v.getLong(0),v.getBlob(1));
                 if((prior.title+" "+prior.body).toLowerCase(Locale.ROOT).contains(term))return true;
@@ -277,12 +293,12 @@ public final class NotificationStore extends SQLiteOpenHelper {
     }
     HistoryPage history(Item item,int offset,long newestId){
         HistoryPage page=new HistoryPage();page.offset=offset;page.newestId=newestId;
-        if(item.at<retentionCutoff(System.currentTimeMillis()))return page;
-        if(newestId==0)try(Cursor c=getReadableDatabase().rawQuery("SELECT MAX(id) FROM versions WHERE rid=?",new String[]{""+item.id})){
+        String cutoff=Long.toString(retentionCutoff(System.currentTimeMillis()));
+        if(newestId==0)try(Cursor c=getReadableDatabase().rawQuery("SELECT MAX(id) FROM versions WHERE rid=? AND at>=?",new String[]{""+item.id,cutoff})){
             if(c.moveToFirst())page.newestId=c.getLong(0);
         }
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT at,payload FROM versions WHERE rid=? AND id<=? ORDER BY id DESC LIMIT 41 OFFSET ?",
-                new String[]{""+item.id,""+page.newestId,""+offset})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT at,payload FROM versions WHERE rid=? AND id<=? AND at>=? ORDER BY id DESC LIMIT 41 OFFSET ?",
+                new String[]{""+item.id,""+page.newestId,cutoff,""+offset})){
             while(c.moveToNext()){
                 if(page.lines.size()==40){page.hasOlder=true;break;}
                 page.lines.add(version(item.id,item.pkg,c.getLong(0),c.getBlob(1)));

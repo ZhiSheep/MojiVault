@@ -38,12 +38,10 @@ public final class MainActivity extends MojiActivity {
     void rememberNavIndicator(float value){navIndicator=value;}
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private volatile int backdropRevision,noticeRevision,timeRevision,knowledgeRevision;
-    private final Runnable backdropChanged=this::loadTimeBackground;
+    private volatile int noticeRevision,timeRevision,knowledgeRevision;
     private String noticeDestination="inbox",timeDestination="time",webDestination="web";
     private MainShellCompose shell;
     private HomeCardsCompose homeCompose;
-    private String timeCreditSource;
     private volatile int searchRevision;
     private LocalDate noticeDay;
     private final Runnable lookup=this::updateSearch;
@@ -67,9 +65,9 @@ public final class MainActivity extends MojiActivity {
         to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
-    @Override protected void onResume(){super.onResume();foreground=true;NotificationStore.watch(notificationChanged);TimeBackdrop.watch(backdropChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();loadTimeBackground();refresh();scheduleDateRefresh();if(shell!=null&&!shell.currentQuery().isEmpty())updateSearch();}
-    @Override protected void onPause(){foreground=false;GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;backdropRevision++;NotificationStore.unwatch(notificationChanged);TimeBackdrop.unwatch(backdropChanged);super.onPause();}
-    @Override protected void onDestroy(){searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;backdropRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){super.onResume();foreground=true;NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();refresh();scheduleDateRefresh();if(shell!=null&&!shell.currentQuery().isEmpty())updateSearch();}
+    @Override protected void onPause(){foreground=false;GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;NotificationStore.unwatch(notificationChanged);super.onPause();}
+    @Override protected void onDestroy(){searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
         main.removeCallbacks(dateChanged);if(homeCompose==null)return;long now=System.currentTimeMillis();
         main.postDelayed(dateChanged,60_000-now%60_000+250);
@@ -101,12 +99,11 @@ public final class MainActivity extends MojiActivity {
     }
     private void route(String next){hideKeyboard();previousPage=page;page=next;draw();refresh();scheduleDateRefresh();}
     private void draw(){
-        main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;backdropRevision++;
-        homeCompose=null;shell=null;timeCreditSource=null;
+        main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;
+        homeCompose=null;shell=null;
         noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
         if("home".equals(page))homeCompose=new HomeCardsCompose(
-                ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination),
-                ()->{if(timeCreditSource!=null)WebOpener.open(this,timeCreditSource);});
+                ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination));
         shell=new MainShellCompose(this,page,previousPage,lastStyle,lastTheme,homeCompose,
                 this::go,this::searchChanged,
                 value->{if(value!=lastStyle){Ui.style(this,value);draw();}},
@@ -122,17 +119,6 @@ public final class MainActivity extends MojiActivity {
             if(current==shell)current.setNavigationVisible(!keyboard);
         });
         Ui.window(this,root);
-        if("home".equals(page))loadTimeBackground();
-    }
-    private void loadTimeBackground(){
-        if(!foreground||homeCompose==null||io.isShutdown())return;
-        int ticket=++backdropRevision;HomeCardsCompose target=homeCompose;
-        io.execute(()->{if(ticket!=backdropRevision)return;TimeBackdrop.Picture picture=TimeBackdrop.load(this);
-            runOnUiThread(()->{
-                if(isDestroyed()||ticket!=backdropRevision||target!=homeCompose){if(picture!=null)picture.bitmap.recycle();return;}
-                timeCreditSource=picture==null?null:picture.source;
-                target.updateBackdrop(picture==null?null:picture.bitmap,picture==null?"":picture.credit);
-            });});
     }
     private void searchChanged(String term){
         searchRevision++;main.removeCallbacks(lookup);main.postDelayed(lookup,100);

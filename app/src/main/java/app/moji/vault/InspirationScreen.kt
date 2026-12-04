@@ -62,37 +62,30 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Presentation only: fetching, cache and background writes remain activity-owned. */
+/** Presentation only: fetching and caching remain activity-owned. */
 internal class InspirationScreen(
     activity: Activity,
     private val openPhoto: Runnable,
     private val openQuote: Runnable,
-    private val setBackground: Runnable,
-    private val clearBackground: Runnable,
     private val next: Runnable,
     private val togglePlay: Runnable,
-    canClear: Boolean,
     playing: Boolean,
 ) {
-    private var data by mutableStateOf(InspirationState(canClear = canClear, playing = playing))
+    private var data by mutableStateOf(InspirationState(playing = playing))
     val view = ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
         setContent {
             val appearance = rememberMojiAppearance()
             MojiTheme(appearance.style, appearance.theme) {
-                Content(data, openPhoto, openQuote, setBackground, clearBackground, next, togglePlay)
+                Content(data, openPhoto, openQuote, next, togglePlay)
             }
         }
     }
 
     fun setPhoto(bitmap: Bitmap, credit: String) { data = data.copy(bitmap = bitmap, credit = credit) }
-    fun getCurrentBitmap(): Bitmap? = data.bitmap
-    fun getCredit(): String = data.credit
     fun setStatus(status: String) { data = data.copy(status = status) }
     fun setQuote(text: String, source: String, hasLink: Boolean) { data = data.copy(quote = text, quoteSource = source, quoteLink = hasLink) }
     fun setPlaying(playing: Boolean) { data = data.copy(playing = playing) }
-    fun setBackgroundBusy(busy: Boolean) { data = data.copy(backgroundBusy = busy) }
-    fun setCanClear(canClear: Boolean) { data = data.copy(canClear = canClear) }
 }
 
 private data class InspirationState(
@@ -102,14 +95,11 @@ private data class InspirationState(
     val quote: String = "留一点空白，给新的发现。",
     val quoteSource: String = "墨记 · 离线短句",
     val quoteLink: Boolean = false,
-    val backgroundBusy: Boolean = false,
-    val canClear: Boolean = false,
     val playing: Boolean = true,
 )
 
 @Composable
-private fun Content(data: InspirationState, openPhoto: Runnable, openQuote: Runnable,
-                    setBackground: Runnable, clearBackground: Runnable, next: Runnable, togglePlay: Runnable) {
+private fun Content(data: InspirationState, openPhoto: Runnable, openQuote: Runnable, next: Runnable, togglePlay: Runnable) {
     val colors = MojiTheme.colors
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Text("片刻", Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 18.dp, top = 16.dp).semantics { heading() },
@@ -134,10 +124,6 @@ private fun Content(data: InspirationState, openPhoto: Runnable, openQuote: Runn
                 }
             }
             Text(data.status, Modifier.fillMaxWidth().padding(top = 9.dp), color = colors.muted, fontSize = 12.sp)
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action("设为首页时间背景", false, !data.backgroundBusy, setBackground, Modifier.weight(1f))
-                if (data.canClear) Action("清除背景", false, !data.backgroundBusy, clearBackground, Modifier)
-            }
             QuotePaper(data, openQuote)
             Row(Modifier.fillMaxWidth().padding(top = 23.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 Action("换一组", true, true, next, Modifier.weight(1f))

@@ -60,15 +60,15 @@ final class NotificationExport {
                     .put("timezone",ZoneId.systemDefault().getId())
                     .put("content_retention_days",retentionDays)
                     .put("content_retention_note","0 means unlimited; already deleted or masked content cannot be recovered")
-                    .put("statistics_note","Minute buckets are aggregated independently from notification records; count-only sources have no content records")
+                    .put("statistics_note","Minute buckets count notification posts and updates independently of content records; count-only sources have no content records")
                     .put("ad_status_note","0: not marked as advertising; 1: removal requested; 2: removed by listener")
                     .put("privacy_note","Notification contents in this export are plaintext")
                     .put("settings",NotificationRules.exportConfig(context));
             time(header,"exported_at_ms",exportedAt);line(out,header);
 
             String query="SELECT r.id,r.pkg,r.at,r.removed,r.ad,v.id,v.at,v.payload "
-                    +"FROM records r LEFT JOIN versions v ON v.rid=r.id "
-                    +(retentionDays==0?"":"WHERE r.at>=? ")+"ORDER BY r.id,v.id";
+                    +"FROM records r JOIN versions v ON v.rid=r.id "
+                    +(retentionDays==0?"":"WHERE v.at>=? ")+"ORDER BY r.id,v.id";
             String[] args=retentionDays==0?null:new String[]{Long.toString(exportedAt-retentionDays*86_400_000L)};
             try(Cursor c=db.rawQuery(query,args)) {
                 long previous=-1;

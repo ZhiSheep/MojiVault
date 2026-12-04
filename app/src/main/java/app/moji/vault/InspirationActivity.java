@@ -47,13 +47,12 @@ public final class InspirationActivity extends MojiActivity {
     private final Handler main=new Handler(Looper.getMainLooper());
     private final ExecutorService io=Executors.newFixedThreadPool(2);
     private final ExecutorService cacheIO=Executors.newSingleThreadExecutor();
-    private final ExecutorService backgroundWriter=Executors.newSingleThreadExecutor();
     private final OkHttpClient http=new OkHttpClient.Builder().connectTimeout(5,TimeUnit.SECONDS).readTimeout(8,TimeUnit.SECONDS).callTimeout(12,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build();
     private volatile Call photoCall,quoteCall;
     private volatile int generation;
     private int onlineTicket=-1,failedTicket=-1,cacheRequestedTicket=-1,cacheCount,offlineFailures;
     private long retryAfter;
-    private boolean foreground,playing=true,loaded,photoLoading,lastPhotoOk,backgroundBusy;
+    private boolean foreground,playing=true,loaded,photoLoading,lastPhotoOk;
     private InspirationScreen screen;
     private String creditUrl="https://images.nasa.gov/details/as08-14-2383",quoteUrl;
     private final Runnable next=()->advance(false);
@@ -63,24 +62,9 @@ public final class InspirationActivity extends MojiActivity {
         super.onCreate(state);if(state!=null)playing=state.getBoolean("playing",true);
         FrameLayout root=new FrameLayout(this);
         screen=new InspirationScreen(this,()->open(creditUrl),()->{if(quoteUrl!=null)open(quoteUrl);},
-                ()->changeBackground(false),()->changeBackground(true),this::load,
-                ()->{playing=!playing;updatePlay();if(playing)schedule();else main.removeCallbacks(next);},
-                TimeBackdrop.exists(this),playing);
+                this::load,()->{playing=!playing;updatePlay();if(playing)schedule();else main.removeCallbacks(next);},playing);
         root.addView(screen.getView(),new FrameLayout.LayoutParams(-1,-1));
         Ui.window(this,root);updatePlay();
-    }
-    private void changeBackground(boolean clear){
-        if(backgroundBusy)return;
-        Bitmap bitmap=null;
-        if(!clear){bitmap=screen.getCurrentBitmap();if(bitmap==null)bitmap=BitmapFactory.decodeResource(getResources(),R.drawable.web_earthrise);
-            if(bitmap==null||bitmap.isRecycled()){Toast.makeText(this,"图片暂时不可用",Toast.LENGTH_SHORT).show();return;}}
-        final Bitmap chosen=bitmap;final String author=screen.getCredit(),source=creditUrl;
-        backgroundBusy=true;screen.setBackgroundBusy(true);
-        backgroundWriter.execute(()->{String problem=null;try{if(clear)TimeBackdrop.clear(getApplicationContext());else TimeBackdrop.save(getApplicationContext(),chosen,author,source);}
-            catch(IOException|RuntimeException failure){problem="图片暂时无法保存，请重试";}final String error=problem;
-            main.post(()->{if(isDestroyed()||isFinishing())return;backgroundBusy=false;screen.setBackgroundBusy(false);
-                screen.setCanClear(TimeBackdrop.exists(this));Toast.makeText(this,error==null?(clear?"已恢复默认背景":"已设为首页时间卡片背景"):error,Toast.LENGTH_SHORT).show();});
-        });
     }
     private void updatePlay(){if(screen!=null)screen.setPlaying(playing);updateStatus();}
     private void updateStatus(){
@@ -186,5 +170,5 @@ public final class InspirationActivity extends MojiActivity {
     @Override protected void onResume(){super.onResume();foreground=true;if(!loaded)load();else{updateStatus();schedule();}}
     @Override protected void onPause(){foreground=false;photoLoading=false;generation++;main.removeCallbacks(next);cancelCalls();super.onPause();}
     @Override protected void onSaveInstanceState(Bundle state){state.putBoolean("playing",playing);super.onSaveInstanceState(state);}
-    @Override protected void onDestroy(){generation++;main.removeCallbacks(next);cancelCalls();io.shutdownNow();cacheIO.shutdown();backgroundWriter.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){generation++;main.removeCallbacks(next);cancelCalls();io.shutdownNow();cacheIO.shutdown();super.onDestroy();}
 }

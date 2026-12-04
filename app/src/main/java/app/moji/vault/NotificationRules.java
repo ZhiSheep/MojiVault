@@ -10,18 +10,20 @@ import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /** Local recording, advertising and selective-reminder preferences. */
 public final class NotificationRules {
     private static final String PREF = "notification-rules";
     private static final int LIMIT = 500;
+    private static final Pattern PACKAGE_NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
     public static final String FULL = "full", COUNT = "count", OFF = "off";
 
     private NotificationRules() {}
 
     public static boolean isPackage(String name) {
         return name != null && name.length() <= 255 && ("android".equals(name) ||
-                name.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+"));
+                PACKAGE_NAME.matcher(name).matches());
     }
 
     public static final class Options {

@@ -27,7 +27,7 @@ public final class NotificationsActivity extends MojiActivity {
     private LocalDate day=LocalDate.now(),priorDay=day;
     private boolean priorWeek;
     private String priorSource="";
-    private boolean week,drilled,resumedBefore,scopeDirect,animateChart;
+    private boolean week,drilled,resumedBefore,scopeDirect,appDirect,animateChart,loadingSourcePicker;
     private int hour=-1,limit=40;
     private volatile int generation;
     private String source="",query="",filter="",editingPackage="";
@@ -36,11 +36,16 @@ public final class NotificationsActivity extends MojiActivity {
     private Future<?> request;
     private LinearLayout content,results;
     private NoticeViews ui;
+    private NotificationSourcesCompose sourceScreen;
     private Dialog detail;
     private final Map<String,String> names=new LinkedHashMap<>();
-    private List<String> filterPackages=new ArrayList<>();
     private static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm"), TIME=DateTimeFormatter.ofPattern("HH:mm:ss"), DATE=DateTimeFormatter.ofPattern("M月d日"), STAMP=DateTimeFormatter.ofPattern("M月d日 HH:mm:ss");
-    private final Runnable live=()->{if(!isFinishing()&&(page==Page.STATS||page==Page.LOG)&&day.equals(LocalDate.now())&&results!=null)load();};
+    private boolean lastConnected;
+    private final Runnable live=()->{
+        if(isFinishing()||isDestroyed())return;
+        if(page==Page.SCOPE&&sourceScreen!=null)sourceScreen.connection(InboxListener.authorized(this),InboxListener.connected);
+        else if((page==Page.STATS||page==Page.LOG)&&results!=null&&(day.equals(LocalDate.now())||lastConnected!=InboxListener.connected))load();
+    };
     private final Runnable delayedSearch=this::load;
     private final Runnable exportPoll=new Runnable(){public void run(){
         if(page!=Page.STORAGE||isDestroyed()||isFinishing())return;
@@ -53,24 +58,30 @@ public final class NotificationsActivity extends MojiActivity {
         if(b!=null){
             try{page=Page.valueOf(b.getString("page","STATS"));settingsOrigin=Page.valueOf(b.getString("settingsOrigin","STATS"));scopeOrigin=Page.valueOf(b.getString("scopeOrigin","SETTINGS"));day=LocalDate.parse(b.getString("day",day.toString()));}catch(IllegalArgumentException ignored){}
             scopeDirect=b.getBoolean("scopeDirect");
+            appDirect=b.getBoolean("appDirect");
             week=b.getBoolean("week");drilled=b.getBoolean("drilled");hour=b.getInt("hour",-1);source=b.getString("source","");filter=b.getString("filter","");editingPackage=b.getString("app","");priorDay=LocalDate.parse(b.getString("priorDay",day.toString()));priorWeek=b.getBoolean("priorWeek");priorSource=b.getString("priorSource","");
         }else if("settings".equals(getIntent().getStringExtra("startAction"))){page=Page.SCOPE;scopeDirect=true;}
+        else if("source".equals(getIntent().getStringExtra("startAction"))){
+            String pkg=getIntent().getStringExtra("sourcePackage");
+            if(NotificationRules.isPackage(pkg)&&!pkg.equals(getPackageName())){page=Page.APP;editingPackage=pkg;appDirect=true;}
+        }
         show();
     }
     @Override protected void onResume(){
         super.onResume();SecurityWindow.apply(this,getWindow());NotificationStore.watch(live);
+        if(InboxListener.authorized(this)&&!InboxListener.connected)InboxListener.reconnect(this);
         if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS||page==Page.STORAGE){if(resumedBefore)show();}else load();resumedBefore=true;
     }
     @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);NotificationStore.unwatch(live);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);cancelScopeSearch();generation++;if(request!=null){request.cancel(true);request=null;}super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){
-        super.onSaveInstanceState(b);b.putString("page",page.name());b.putString("settingsOrigin",settingsOrigin.name());b.putString("scopeOrigin",scopeOrigin.name());b.putBoolean("scopeDirect",scopeDirect);b.putString("day",day.toString());
+        super.onSaveInstanceState(b);b.putString("page",page.name());b.putString("settingsOrigin",settingsOrigin.name());b.putString("scopeOrigin",scopeOrigin.name());b.putBoolean("scopeDirect",scopeDirect);b.putBoolean("appDirect",appDirect);b.putString("day",day.toString());
         b.putBoolean("week",week);b.putBoolean("drilled",drilled);b.putInt("hour",hour);b.putString("source",source);b.putString("filter",filter);b.putString("app",editingPackage);b.putString("priorDay",priorDay.toString());b.putBoolean("priorWeek",priorWeek);b.putString("priorSource",priorSource);
     }
     @Override protected void onDestroy(){main.removeCallbacks(delayedSearch);cancelScopeSearch();generation++;io.shutdownNow();if(detail!=null)detail.dismiss();super.onDestroy();}
     private void cancelScopeSearch(){if(delayedScopeSearch!=null)main.removeCallbacks(delayedScopeSearch);delayedScopeSearch=null;}
     @Override public void onBackPressed(){
         if(GlassCalendar.dismiss(this)||GlassMenu.dismiss(this))return;
-        if(page==Page.APP){page=Page.SCOPE;show();return;}
+        if(page==Page.APP){if(appDirect)finish();else{page=Page.SCOPE;show();}return;}
         if(page==Page.SCOPE){if(scopeDirect)finish();else{page=scopeOrigin;show();}return;}
         if(page==Page.STORAGE){page=Page.SETTINGS;show();return;}
         if(page==Page.SETTINGS){page=settingsOrigin;show();return;}
@@ -97,7 +108,7 @@ public final class NotificationsActivity extends MojiActivity {
         page=Page.LOG;show();
     }
     private void show(){
-        generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);cancelScopeSearch();results=null;
+        generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);cancelScopeSearch();results=null;sourceScreen=null;
         if(page==Page.STATS)animateChart=true;
         if(page==Page.APP){content=notificationScreen("来源设置",false);appSettings();return;}
         if(page==Page.STORAGE){content=notificationScreen("通知存储",false);storage();return;}
@@ -182,7 +193,17 @@ public final class NotificationsActivity extends MojiActivity {
         GlassCalendar.show(this,null,day,LocalDate.of(1900,1,1),LocalDate.now(),value->{day=value;limit=40;show();});
     }
     private void pickSource(){
-        List<String> choices=new ArrayList<>(filterPackages);
+        if(loadingSourcePicker)return;
+        loadingSourcePicker=true;int ticket=generation;
+        io.submit(()->{
+            try{
+                Set<String> packages=NotificationStore.get(this).knownPackages();
+                main.post(()->{loadingSourcePicker=false;if(ticket==generation&&!isDestroyed()&&!isFinishing()&&page==Page.SETTINGS)showSourcePicker(packages);});
+            }catch(RuntimeException ex){main.post(()->{loadingSourcePicker=false;if(ticket==generation&&!isDestroyed()&&!isFinishing())toast("应用来源暂时无法读取");});}
+        });
+    }
+    private void showSourcePicker(Set<String> packages){
+        List<String> choices=new ArrayList<>(packages);
         for(String pkg:NotificationRules.packages(this))if(!choices.contains(pkg))choices.add(pkg);
         if(!source.isEmpty()&&!choices.contains(source))choices.add(source);
         choices.sort(Comparator.comparing(this::name,String.CASE_INSENSITIVE_ORDER));choices.add(0,"");
@@ -196,7 +217,7 @@ public final class NotificationsActivity extends MojiActivity {
         int total,summaries,previous;
         final int[] bins;
         final Map<String,Integer> apps=new LinkedHashMap<>();
-        List<String> packages;List<NotificationStore.Item> records;
+        List<NotificationStore.Item> records;
         Report(boolean wk){bins=new int[wk?7:8];}
     }
     private void load(){
@@ -221,12 +242,11 @@ public final class NotificationsActivity extends MojiActivity {
                     ZoneId zone=ZoneId.systemDefault();from=selected.atTime(slot,0).atZone(zone).toInstant().toEpochMilli();
                     end=slot+3==24?end:selected.atTime(slot+3,0).atZone(zone).toInstant().toEpochMilli();
                 }
-                Set<String> packages=store.knownPackages();packages.addAll(NotificationRules.packages(this));r.packages=new ArrayList<>(packages);
                 r.records=store.items(from,end,pkg,current==Page.LOG?term:"",current==Page.LOG?take+1:4);
-                main.post(()->{if(ticket!=generation||isDestroyed()||isFinishing())return;filterPackages=r.packages;results.removeAllViews();
+                main.post(()->{if(ticket!=generation||isDestroyed()||isFinishing())return;lastConnected=InboxListener.connected;results.removeAllViews();
                     if(current==Page.STATS){
                         boolean configured=false;for(String p:NotificationRules.packages(this))if(!NotificationRules.OFF.equals(NotificationRules.options(this,p).mode)){configured=true;break;}
-                        add(results,NotificationBody.statistics(this,r,day,week,source,InboxListener.authorized(this),configured,animateChart),0);animateChart=false;
+                        add(results,NotificationBody.statistics(this,r,day,week,source,InboxListener.authorized(this),InboxListener.connected,configured,animateChart),0);animateChart=false;
                     }else add(results,NotificationBody.records(this,r,take,hour,query,retentionLabel(NotificationStore.retentionDays(this))),0);
                 });
             }catch(RuntimeException ex){main.post(()->{if(ticket==generation&&!isDestroyed()){results.removeAllViews();add(results,Ui.muted(this,"本机通知记录暂时无法读取。"),18);}});}
@@ -234,6 +254,10 @@ public final class NotificationsActivity extends MojiActivity {
     }
     String notificationName(String pkg){return name(pkg);}
     void notificationAccess(){access();}
+    void notificationReconnect(){
+        if(!InboxListener.authorized(this)){access();return;}
+        InboxListener.reconnect(this);toast("正在检查通知连接");main.postDelayed(()->{if(isDestroyed())return;if(page==Page.STATS)load();else if(page==Page.SCOPE&&sourceScreen!=null)sourceScreen.connection(InboxListener.authorized(this),InboxListener.connected);},1200);
+    }
     void notificationScope(){next(Page.SCOPE);}
     void notificationOpenRecord(NotificationStore.Item item){loadDetail(item);}
     void notificationDrillApp(String pkg){drill(pkg,null,null);}
@@ -305,9 +329,13 @@ public final class NotificationsActivity extends MojiActivity {
             catch(android.content.ActivityNotFoundException noSettings){toast("请在系统设置中搜索“通知使用权”");}
         }
     }
+    void notificationAppInfo(){
+        try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}
+        catch(android.content.ActivityNotFoundException unavailable){toast("请在系统设置中打开墨记的应用信息");}
+    }
     private void scope(){
-        NotificationSourcesCompose sourceScreen=new NotificationSourcesCompose(this,filter,InboxListener.authorized(this),NotificationRules.adsEnabled(this));
-        add(content,sourceScreen.getView(),0);int ticket=generation;
+        NotificationSourcesCompose sourceScreen=new NotificationSourcesCompose(this,filter,InboxListener.authorized(this),InboxListener.connected,NotificationRules.adsEnabled(this));
+        this.sourceScreen=sourceScreen;add(content,sourceScreen.getView(),0);int ticket=generation;
         io.submit(()->{
             if(ticket!=generation)return;
             try{

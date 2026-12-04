@@ -77,6 +77,9 @@ internal class SelectiveRemindersActivity : MojiActivity() {
         try { startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName).putExtra(Settings.EXTRA_CHANNEL_ID,SelectiveReminder.CHANNEL)) }
         catch (_: ActivityNotFoundException) { appSettings(packageName) }
     }
+    fun recordingSettings(pkg:String){
+        startActivity(Intent(this,NotificationsActivity::class.java).putExtra("startAction","source").putExtra("sourcePackage",pkg))
+    }
     fun canActivate():Boolean {
         if(!InboxListener.authorized(this)){access();return false}
         SelectiveReminder.createChannel(this)
@@ -220,6 +223,8 @@ private fun isPrivateTitle(s:String)=s.isBlank()||s=="敏感通知"||s=="内容�
                 NDivider();ReminderRow("${label}的通知", "将对应通知类别设为静默，请勿关闭通知") { owner.appSettings(pkg) }
             }
             NText("静默后，原通知仍保留在通知栏。墨记只为匹配的消息弹出提醒。不同应用显示的姓名可能是群名或昵称。",12,color=c.muted,modifier=Modifier.padding(top=11.dp))
+            NLink("设置该应用的通知记录") { owner.recordingSettings(pkg) }
+            NText("提醒和通知记录分别设置。",12,color=c.muted)
             NLink("导入或导出规则") { owner.startActivity(Intent(owner,ConfigActivity::class.java)) }
             Spacer(Modifier.height(17.dp));ReminderButton("预览并应用",valid){onPreview(true)}
             if(enabled)NText("修改会先作为草稿；预览并应用前，当前规则继续生效。",12,color=c.muted,modifier=Modifier.padding(top=10.dp))

@@ -44,11 +44,11 @@ import java.util.function.IntConsumer
 /** UI-only presentation; the Activity owns queries, settings, and permissions. */
 internal object NotificationBody {
     @JvmStatic fun statistics(owner: NotificationsActivity, report: NotificationsActivity.Report,
-        day: LocalDate, week: Boolean, source: String, authorized: Boolean, configured: Boolean,
+        day: LocalDate, week: Boolean, source: String, authorized: Boolean, connected: Boolean, configured: Boolean,
         animate: Boolean): View = ComposeView(owner).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { val ap = rememberMojiAppearance(); MojiTheme(ap.style, ap.theme) {
-            StatsBody(owner, report, day, week, source, authorized, configured, animate)
+            StatsBody(owner, report, day, week, source, authorized, connected, configured, animate)
         } }
     }
     @JvmStatic fun records(owner: NotificationsActivity, report: NotificationsActivity.Report,
@@ -111,12 +111,12 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
             NText(item.last.title.ifEmpty { appName }, 15, true, max = 1)
             Spacer(Modifier.height(3.dp)); NText(item.last.body.ifEmpty { appName }, 12, color = colors.muted, max = 1)
         }
-        Spacer(Modifier.width(6.dp)); NText(nTime(item.at, NCLOCK), 12, color = colors.muted)
+        Spacer(Modifier.width(6.dp)); NText(nTime(item.last.at, NCLOCK), 12, color = colors.muted)
     }
     NDivider()
 }
 @Composable private fun StatsBody(owner: NotificationsActivity, r: NotificationsActivity.Report,
-    day: LocalDate, week: Boolean, source: String, authorized: Boolean, configured: Boolean, animate: Boolean) {
+    day: LocalDate, week: Boolean, source: String, authorized: Boolean, connected: Boolean, configured: Boolean, animate: Boolean) {
     val c = MojiTheme.colors
     val sourceLabel = if (source.isEmpty()) "全部应用" else owner.notificationName(source)
     val span = if (week) "${NDATE.format(day.minusDays(6))} – ${NDATE.format(day)}" else if (day == LocalDate.now()) "今天" else NDATE.format(day)
@@ -144,11 +144,22 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                 Histogram(r.bins, labels, desc, animate, IntConsumer { owner.notificationSelectChart(it) })
             }
         }
-        if (!authorized || !configured) {
+        val recentError = owner.notificationRecentError()
+        if (!authorized || !connected || !configured || recentError || (r.total == 0 && r.records.isEmpty())) {
             Spacer(Modifier.height(10.dp)); NCard {
-                Column(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable { if (!authorized) owner.notificationAccess() else owner.notificationScope() }) {
-                    NText(if (!authorized) "开启通知访问" else "选择记录来源", 16, true)
-                    Spacer(Modifier.height(3.dp)); NText(if (!authorized) "在系统设置中授权后，选择要记录的应用。" else "可按应用选择保留正文或仅计数量。", 12, color = c.muted)
+                val title = when { !authorized -> "开启通知访问"; !connected -> "通知服务未连接"; !configured -> "选择记录来源"; recentError -> "部分通知未能保存"; else -> "等待新通知" }
+                val hint = when {
+                    !authorized -> "授权后，还需要选择要记录的应用。"
+                    !connected -> "点击重新连接；连接期间的通知可能无法补录。"
+                    !configured -> "选择应用，并开启记录内容或仅计数。"
+                    recentError -> "过去一天有通知未能读取或保存；请检查可用存储空间。"
+                    else -> "已连接。所选应用产生新的系统通知后会显示在这里。"
+                }
+                Column(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable {
+                    when { !authorized -> owner.notificationAccess(); !connected -> owner.notificationReconnect(); recentError -> owner.notificationStorage(); else -> owner.notificationScope() }
+                }) {
+                    NText(title, 16, true)
+                    Spacer(Modifier.height(3.dp)); NText(hint, 12, color = c.muted, max = 2)
                 }
                 if (!authorized) NLink("先选择应用") { owner.notificationScope() }
             }
@@ -186,8 +197,8 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                 r.records.forEach { RecordRow(owner, it) }
             }
         }
+        if (r.total > 0) NText("通知更新也计入统计，数量不一定等于消息数。", 12, color = c.muted, modifier = Modifier.padding(top = 12.dp))
         if (r.summaries > 0) NText("已排除 ${r.summaries} 条分组摘要。", 12, color = c.muted, modifier = Modifier.padding(top = 12.dp))
-        if (owner.notificationRecentError()) NText("过去一天有通知未能完整读取或保存。", 12, color = c.muted, modifier = Modifier.padding(top = 8.dp))
     }
 }
 @Composable private fun RecordsBody(owner: NotificationsActivity, r: NotificationsActivity.Report,
@@ -199,12 +210,12 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
         }
         if (r.records.isEmpty()) {
             Spacer(Modifier.height(8.dp)); NText(if (query.isEmpty()) "没有可查看的正文" else "没有匹配的通知", 16, true)
-            Spacer(Modifier.height(5.dp)); NText(if (query.isEmpty()) "正文保存时间：$retention。仅计数来源可以在统计中查看。" else "可以更换日期、应用或搜索词。", 14, color = c.muted)
+            Spacer(Modifier.height(5.dp)); NText(if (query.isEmpty()) "请为所选应用开启「记录内容与数量」。仅计数来源只显示统计；正文保存时间：$retention。" else "可以更换日期、应用或搜索词。", 14, color = c.muted)
             Row { NLink("清除筛选") { owner.notificationClearFilters() }; NLink("设置记录范围") { owner.notificationScope() } }
         } else {
             var last = ""; val bands = arrayOf("凌晨", "上午", "下午", "晚间")
             r.records.take(take).forEach { item ->
-                val t = Instant.ofEpochMilli(item.at).atZone(ZoneId.systemDefault()); val seg = t.hour / 6
+                val t = Instant.ofEpochMilli(item.last.at).atZone(ZoneId.systemDefault()); val seg = t.hour / 6
                 val period = NDATE.format(t) + " · " + bands[seg]
                 if (period != last) {
                     Row(Modifier.fillMaxWidth().padding(top = 15.dp), horizontalArrangement = Arrangement.SpaceBetween) {

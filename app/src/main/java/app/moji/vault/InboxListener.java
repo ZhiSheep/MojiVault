@@ -27,7 +27,9 @@ public final class InboxListener extends NotificationListenerService {
     private static final ExecutorService WRITER=Executors.newSingleThreadExecutor();
     private final Set<String> observed=new HashSet<>();
     private final Set<String> pendingDismissals=new HashSet<>();
+    private final NotificationEventTracker events=new NotificationEventTracker();
     private final SelectiveReminder selectiveReminder=new SelectiveReminder();
+    private static long lastRebind;
     private static final Pattern PRIVATE=Pattern.compile("(?i)验证码|校验码|动态码|安全码|認證碼|驗證碼|一次性.{0,5}(码|密码)|one[ -]?time|verification[ -]?code|security[ -]?code|authentication[ -]?code|\\b(otp|passcode|2fa)\\b");
     private static final Pattern ESSENTIAL=Pattern.compile("(?i)支付|收款|扣款|退款|交易|银行|银行卡|订单|物流|快递|取件|配送|安全|登录|登[錄入]|验证码|校验|验证|密码|账单|账户|转账|转帐|报警|紧急|预警|payment|deposit|withdrawal|transaction|order|shipping|delivery|security|login|password|account|verification|emergency|fraud");
     private static final Set<String> PROMO_CHANNELS=new HashSet<>(java.util.Arrays.asList("promotions","marketing","promo","offers","member_offers","subscriptions_promotions","营销推广","促销活动","促销通知","优惠活动","会员优惠","促销订阅"));
@@ -36,12 +38,20 @@ public final class InboxListener extends NotificationListenerService {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         return manager!=null&&manager.isNotificationListenerAccessGranted(new ComponentName(c,InboxListener.class));
     }
+    static synchronized boolean reconnect(Context c){
+        if(!authorized(c))return false;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(lastRebind>0&&now-lastRebind<10_000)return false;
+        lastRebind=now;
+        try{requestRebind(new ComponentName(c,InboxListener.class));return true;}
+        catch(RuntimeException unavailable){return false;}
+    }
 
     private void submit(Runnable job){
         WRITER.execute(()->{try{job.run();}catch(RuntimeException e){NotificationStore.get(this).failure();}});
     }
     @Override public void onListenerConnected(){
-        super.onListenerConnected();connected=true;pendingDismissals.clear();observed.clear();
+        super.onListenerConnected();connected=true;pendingDismissals.clear();observed.clear();events.clear();
         RuleLink.setListenerConnected(true);
         try{
             StatusBarNotification[] active=getActiveNotifications();
@@ -51,7 +61,7 @@ public final class InboxListener extends NotificationListenerService {
                     if(s==null || s.getPackageName().equals(getPackageName()))continue;
                     selectiveReminder.baseline(this,s);
                     if(!NotificationRules.OFF.equals(NotificationRules.options(this,s.getPackageName()).mode)){
-                        String key=NotificationStore.identity(s.getKey());baseline.put(key,s.getPackageName());observed.add(key);
+                        String key=NotificationStore.identity(s.getKey());baseline.put(key,s.getPackageName());observed.add(key);events.baseline(key,s.getPostTime());
                     }
                 }
                 submit(()->NotificationStore.get(this).reconcile(baseline));
@@ -60,7 +70,7 @@ public final class InboxListener extends NotificationListenerService {
         NotificationStore.changed();
     }
     @Override public void onListenerDisconnected(){
-        connected=false;RuleLink.setListenerConnected(false);pendingDismissals.clear();NotificationStore.changed();super.onListenerDisconnected();
+        connected=false;RuleLink.setListenerConnected(false);pendingDismissals.clear();events.clear();NotificationStore.changed();super.onListenerDisconnected();reconnect(this);
     }
     @Override public void onDestroy(){connected=false;RuleLink.setListenerConnected(false);NotificationStore.changed();super.onDestroy();}
 
@@ -147,9 +157,12 @@ public final class InboxListener extends NotificationListenerService {
             if(!NotificationRules.OFF.equals(rule.mode)){
                 boolean saveContent=NotificationRules.FULL.equals(rule.mode);
                 String identity=NotificationStore.identity(systemKey);observed.add(identity);
-                NotificationStore.Sample sample=new NotificationStore.Sample(identity,pkg,rule.mode,
-                        saveContent?title:"",saveContent?body:"",now,summary,requested);
-                submit(()->NotificationStore.get(this).posted(sample));
+                NotificationEventTracker.Event event=events.posted(identity,sbn.getPostTime());
+                if(event!=NotificationEventTracker.Event.BASELINE){
+                    NotificationStore.Sample sample=new NotificationStore.Sample(identity,pkg,rule.mode,
+                            saveContent?title:"",saveContent?body:"",now,summary,requested,event==NotificationEventTracker.Event.NEW);
+                    submit(()->NotificationStore.get(this).posted(sample));
+                }
             }
         }catch(RuntimeException e){NotificationStore.get(this).failure();}
     }
@@ -157,6 +170,7 @@ public final class InboxListener extends NotificationListenerService {
         if(sbn==null)return;
         pendingDismissals.remove(sbn.getKey());
         long now=System.currentTimeMillis();String key=NotificationStore.identity(sbn.getKey());
+        events.removed(key);
         if(!observed.remove(key))return;
         submit(()->NotificationStore.get(this).ended(key,now,reason==REASON_LISTENER_CANCEL));
     }

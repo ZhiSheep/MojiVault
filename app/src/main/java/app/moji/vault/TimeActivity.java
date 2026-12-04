@@ -6,7 +6,6 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
-import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -43,7 +42,6 @@ public final class TimeActivity extends MojiActivity {
     private static final int LIST=0, DETAIL=1, EDIT=2;
     private static final DateTimeFormatter DATE=DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日");
     private final ExecutorService io=Executors.newSingleThreadExecutor();
-    private final ExecutorService photoIO=Executors.newFixedThreadPool(2);
     private static final ExecutorService SAVE_IO=Executors.newSingleThreadExecutor();
     private static final java.util.concurrent.ConcurrentHashMap<String,PendingSave> SAVES=new java.util.concurrent.ConcurrentHashMap<>();
     private static final class PendingSave {volatile boolean done;volatile long id;volatile String error="保存失败";}
@@ -77,8 +75,7 @@ public final class TimeActivity extends MojiActivity {
     private int page=LIST,historyLimit=40;
     private volatile int generation;
     private int openSerial;
-    private boolean history,busy,animateList=true,randomLoading;
-    private volatile int photoSerial;
+    private boolean history,busy,animateList=true;
     private long editingId;
     private String editingRevision="",creationToken="";
     private LocalDate editingDate,originalDate;
@@ -93,8 +90,8 @@ public final class TimeActivity extends MojiActivity {
     private DateRecords.Row detail;
     private Occurrence detailOccurrence;
     private Dialog detailSheet;
+    private View detailPanel;
     private TimeSheetMotion sheetMotion;
-    private TimeSheetMotion.Origin detailOrigin;
     private boolean detailIsPast;
 
     private static final class Occurrence {
@@ -138,12 +135,12 @@ public final class TimeActivity extends MojiActivity {
             out.putString("originalName",originalName);out.putString("originalNote",originalNote);out.putString("originalDate",originalDate.toString());out.putInt("originalTime",originalTime);out.putInt("originalCycle",originalCycle);
         }else if(page==DETAIL&&detail!=null){out.putLong("id",detail.id);if(detailIsPast&&detailOccurrence!=null)out.putString("occurrence",detailOccurrence.date.toString());}
     }
-    @Override protected void onResume(){super.onResume();resumed=true;stateSaved=false;if(savePoll!=null){clock.removeCallbacks(savePoll);clock.post(savePoll);}if(page==EDIT&&composeEditor!=null&&!busy)paintVisuals();if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null){
+    @Override protected void onResume(){super.onResume();resumed=true;stateSaved=false;if(savePoll!=null){clock.removeCallbacks(savePoll);clock.post(savePoll);}if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null){
         if(detailSheet!=null&&detailSheet.isShowing())updateClock();else loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}scheduleClock();}
     @Override protected void onPause(){resumed=false;openSerial++;if(openPending){openPending=false;generation++;}GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;super.onPause();}
-    @Override protected void onDestroy(){generation++;photoSerial++;clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}if(detailSheet!=null){android.app.Dialog old=detailSheet;detailSheet=null;old.dismiss();}
+    @Override protected void onDestroy(){generation++;clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailPanel=null;if(detailSheet!=null){android.app.Dialog old=detailSheet;detailSheet=null;old.dismiss();}
         if(page==EDIT&&!isChangingConfigurations()&&!busy&&(editingId==0||!editingImage.equals(originalImage)))TimeVisuals.releaseAsync(getApplicationContext(),editingImage);
-        io.shutdownNow();photoIO.shutdownNow();super.onDestroy();}
+        io.shutdownNow();super.onDestroy();}
     private void scheduleClock(){
         clock.removeCallbacks(tick);if(!resumed||page==EDIT)return;
         boolean showSeconds=page==DETAIL&&detailOccurrence!=null&&!detailIsPast&&detailOccurrence.row.timeMinute>=0;
@@ -169,9 +166,9 @@ public final class TimeActivity extends MojiActivity {
         if(next==LIST)scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(resumed&&!visibleSyncQueued){visibleSyncQueued=true;v.postDelayed(syncVisible,80);}});
         scheduleClock();
     }
-    private void showList(){if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailOrigin=null;if(detailSheet!=null){Dialog old=detailSheet;detailSheet=null;old.dismiss();}detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);
+    private void showList(){if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailPanel=null;if(detailSheet!=null){Dialog old=detailSheet;detailSheet=null;old.dismiss();}detail=null;detailOccurrence=null;begin(LIST,"时间记录",this::finish);
         floatingAdd=FloatingAdd.attach(this,screenRoot,scrollLayer,"添加时间记录",v->add());loadList();}
-    private void add(){creationToken=java.util.UUID.randomUUID().toString();showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life",TimeRandomPhoto.offline(Long.toString(System.nanoTime())),DateRecords.COUNTDOWN,DateRecords.DISPLAY_SIMPLE);randomPhoto(true);}
+    private void add(){creationToken=java.util.UUID.randomUUID().toString();showEdit(0,"",LocalDate.now().plusDays(30),-1,DateMath.ONCE,"","","art-life",TimeImageChoice.NONE,DateRecords.COUNTDOWN,DateRecords.DISPLAY_SIMPLE);}
 
     private static ListData prepare(List<DateRecords.Row> rows,Instant now,ZoneId zone,int limit){
         ListData result=new ListData();
@@ -265,50 +262,23 @@ public final class TimeActivity extends MojiActivity {
         return days>0?String.format(Locale.ROOT,"%d 天 %02d:%02d:%02d",days,hours,minutes,secs):String.format(Locale.ROOT,"%02d:%02d:%02d",hours,minutes,secs);
     }
     private void openFromList(TimeListEntry entry){
-        if(page!=LIST||isFinishing()||isDestroyed())return;
-        int ticket=++openSerial;openPending=true;
-        long id=entry.getRow().id;LocalDate historic=entry.getPast()?entry.getDate():null;
-        android.graphics.Rect bounds=entry.getSourceBounds();
-        if(!Motion.enabled()||bounds==null||bounds.width()<=0||bounds.height()<=0||
-                (getWindow().getAttributes().flags&WindowManager.LayoutParams.FLAG_SECURE)!=0){loadDetail(id,historic);return;}
-        View decor=getWindow().getDecorView();
-        if(bounds.left<0||bounds.top<0||bounds.right>decor.getWidth()||bounds.bottom>decor.getHeight()){loadDetail(id,historic);return;}
-        if(floatingAdd!=null&&floatingAdd.isShown()){
-            int[] pos=new int[2];floatingAdd.getLocationInWindow(pos);
-            android.graphics.Rect button=new android.graphics.Rect(pos[0],pos[1],pos[0]+floatingAdd.getWidth(),pos[1]+floatingAdd.getHeight());
-            if(android.graphics.Rect.intersects(bounds,button)){loadDetail(id,historic);return;}
-        }
-        float scale=Math.min(1f,(float)Math.sqrt(2000000d/((double)bounds.width()*bounds.height())));
-        android.graphics.Bitmap image;
-        try{image=android.graphics.Bitmap.createBitmap(Math.max(1,Math.round(bounds.width()*scale)),Math.max(1,Math.round(bounds.height()*scale)),android.graphics.Bitmap.Config.ARGB_8888);}
-        catch(IllegalArgumentException|OutOfMemoryError unavailable){loadDetail(id,historic);return;}
-        java.util.concurrent.atomic.AtomicBoolean handled=new java.util.concurrent.atomic.AtomicBoolean();
-        Runnable timeout=()->{if(handled.compareAndSet(false,true)&&ticket==openSerial&&page==LIST&&resumed&&!isFinishing()&&!isDestroyed())loadDetail(id,historic);};
-        clock.postDelayed(timeout,500);
-        try{android.view.PixelCopy.request(getWindow(),bounds,image,result->{
-            if(!handled.compareAndSet(false,true))return;clock.removeCallbacks(timeout);
-            if(ticket!=openSerial||page!=LIST||!resumed||isFinishing()||isDestroyed())return;
-            TimeSheetMotion.Origin origin=null;
-            if(result==android.view.PixelCopy.SUCCESS){int[] offset=new int[2];decor.getLocationOnScreen(offset);android.graphics.Rect screen=new android.graphics.Rect(bounds);screen.offset(offset[0],offset[1]);
-                origin=new TimeSheetMotion.Origin(screen,image,entry.getRow().revision,id,entry.getDate(),entry.getPast());}
-            loadDetail(id,historic,origin);
-        },clock);}catch(IllegalArgumentException|IllegalStateException failure){clock.removeCallbacks(timeout);if(handled.compareAndSet(false,true)&&ticket==openSerial)loadDetail(id,historic);}
+        if(page!=LIST||openPending||isFinishing()||isDestroyed())return;
+        openSerial++;openPending=true;
+        loadDetail(entry.getRow().id,entry.getPast()?entry.getDate():null);
     }
-    private void loadDetail(long id,LocalDate historicDate){loadDetail(id,historicDate,null);}
-    private void loadDetail(long id,LocalDate historicDate,TimeSheetMotion.Origin origin){
+    private void loadDetail(long id,LocalDate historicDate){
         int ticket=++generation,request=openSerial;io.execute(()->{try{DateRecords.Row row=DateRecords.get(this).find(id);runOnUiThread(()->{
             if(request==openSerial)openPending=false;
             if(ticket!=generation||isFinishing()||isDestroyed())return;
-            if(row==null){Toast.makeText(this,"记录已不存在",Toast.LENGTH_SHORT).show();showList();}else showDetail(row,historicDate,origin);
+            if(row==null){Toast.makeText(this,"记录已不存在",Toast.LENGTH_SHORT).show();showList();}else showDetail(row,historicDate);
         });}catch(RuntimeException e){runOnUiThread(()->{if(request==openSerial)openPending=false;if(ticket==generation)Toast.makeText(this,"无法读取记录",Toast.LENGTH_SHORT).show();});}});
     }
-    private void showDetail(DateRecords.Row row,LocalDate historicDate,TimeSheetMotion.Origin origin){
+    private void showDetail(DateRecords.Row row,LocalDate historicDate){
         // The list remains underneath the dialog, including when arriving from the editor or a restored state.
         boolean fromList=page==LIST&&screenRoot!=null;
         if(!fromList)showList();
         if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}
         if(detailSheet!=null){Dialog old=detailSheet;detailSheet=null;old.dismiss();}
-        detailOrigin=fromList&&origin!=null&&row.revision.equals(origin.revision)?origin:null;
         composeDetail=null;detail=row;Instant now=Instant.now();boolean anniversary=row.kind==DateRecords.ANNIVERSARY;
         LocalDate due=anniversary?row.anchor:historicDate!=null?historicDate:DateMath.upcoming(row.anchor,row.cycle,row.timeMinute,now,ZoneId.systemDefault());
         detailOccurrence=new Occurrence(row,due);detailIsPast=!anniversary&&DateMath.completed(due,row.timeMinute,now,ZoneId.systemDefault());page=DETAIL;
@@ -318,25 +288,22 @@ public final class TimeActivity extends MojiActivity {
         Dialog sheet=new ComponentDialog(this);detailSheet=sheet;sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         FrameLayout layer=new FrameLayout(this);View scrim=new View(this);scrim.setBackgroundColor(0x70000000);scrim.setClickable(true);scrim.setContentDescription("关闭时间详情");
         layer.addView(scrim,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout panel=Ui.column(this);Ui.pad(panel,18,4,18,12);panel.setBackground(Glass.opaqueSurface(this,Ui.surface(this),29));panel.setClipToOutline(true);
+        LinearLayout panel=Ui.column(this);detailPanel=panel;Ui.pad(panel,18,4,18,12);panel.setBackground(Glass.opaqueSurface(this,Ui.surface(this),29));panel.setClipToOutline(true);
         panel.setClickable(true);panel.setAccessibilityPaneTitle("时间详情");scrim.setOnClickListener(v->closeDetailSheet(sheet,panel));
         panel.setOnApplyWindowInsetsListener((v,in)->{Insets safe=in.getInsets(WindowInsets.Type.navigationBars()|WindowInsets.Type.displayCutout());
             v.setPadding(d(18)+safe.left,d(4),d(18)+safe.right,d(12)+safe.bottom);return in;});
         panel.addView(TimeChromeCompose.detailHeader(this,()->closeDetailSheet(sheet,panel),
                 amount->{if(sheetMotion!=null&&detailSheet==sheet)sheetMotion.drag(amount);},()->settleSheet(panel)),
                 new LinearLayout.LayoutParams(-1,-2));
-        TimeRandomPhoto.Credit attribution=TimeImageChoice.isNone(row.imageUri)?null:TimeRandomPhoto.credit(this,row.imageUri,photoSeed(row.id,row.icon));
         composeDetail=new TimeDetailCompose(this,row.name,
                 distance(detailOccurrence,now,detailIsPast),format(due,row.timeMinute),
                 anniversary?"":DateMath.cycleLabel(row.cycle),row.note,
-                !anniversary&&row.displayMode!=DateRecords.DISPLAY_SIMPLE&&row.createdAt==0&&!detailIsPast,attribution==null?"":attribution.label,row.displayMode,
-                photoSeed(row.id,row.icon),row.imageUri,bounds->{if(sheetMotion!=null&&detailSheet==sheet)sheetMotion.target(bounds);},
+                !anniversary&&row.displayMode!=DateRecords.DISPLAY_SIMPLE&&row.createdAt==0&&!detailIsPast,row.displayMode,
                 ()->{if(busy)return;DateRecords.Row current=detail;if(current!=null){edit(current);closeDetailSheet(sheet,panel);}},
                 ()->{DateRecords.Row current=detail;if(current!=null)calendar(current,detailOccurrence!=null?detailOccurrence.date:due);},
                 ()->{if(busy)return;DateRecords.Row current=detail;if(current!=null)confirmDelete(current);},
                 ()->{DateRecords.Row current=detail;Occurrence occurrence=detailOccurrence;TimeDetailCompose target=composeDetail;
                     if(current!=null&&occurrence!=null&&target!=null)startProgress(current,occurrence.date,sheet,target);},
-                ()->{if(attribution!=null)WebOpener.open(this,attribution.url);},
                 mode->{DateRecords.Row current=detail;TimeDetailCompose target=composeDetail;
                     if(current!=null&&target!=null)changeDisplay(current,mode,sheet,target);});
         panel.addView(composeDetail.getView(),new LinearLayout.LayoutParams(-1,0,1));
@@ -344,14 +311,14 @@ public final class TimeActivity extends MojiActivity {
         int panelWidth=Math.min(bounds.width(),d(680)),panelHeight=Math.min(d(710),Math.round(bounds.height()*(landscape?.88f:.73f)));
         layer.addView(panel,new FrameLayout.LayoutParams(panelWidth,panelHeight,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         sheet.setContentView(layer);sheet.setCanceledOnTouchOutside(false);sheet.setOnDismissListener(ignored->{
-            if(detailSheet!=sheet)return;if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailOrigin=null;detailSheet=null;composeDetail=null;
+            if(detailSheet!=sheet)return;if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailSheet=null;detailPanel=null;composeDetail=null;
             if(page==DETAIL&&!isFinishing()&&!isDestroyed()){page=LIST;detail=null;detailOccurrence=null;loadList();scheduleClock();}
         });
         sheet.setOnKeyListener((dialog,key,event)->{if(key==android.view.KeyEvent.KEYCODE_BACK){if(event.getAction()==android.view.KeyEvent.ACTION_UP)closeDetailSheet(sheet,panel);return true;}return false;});
-        Window w=sheet.getWindow();if(w==null){detailSheet=null;page=LIST;return;}
-        w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setBackgroundDrawable(Ui.shape(this,Color.TRANSPARENT,0));w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        Window w=sheet.getWindow();if(w==null){detailSheet=null;detailPanel=null;page=LIST;return;}
+        w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setBackgroundDrawable(Ui.shape(this,Color.TRANSPARENT,0));w.setGravity(Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);w.setWindowAnimations(0);
         w.setDecorFitsSystemWindows(false);w.setStatusBarColor(Color.TRANSPARENT);w.setNavigationBarColor(Color.TRANSPARENT);w.setNavigationBarContrastEnforced(false);
-        sheetMotion=new TimeSheetMotion(w,layer,panel,scrim,composeDetail,detailOrigin);
+        sheetMotion=new TimeSheetMotion(panel,scrim);sheetMotion.prepare();
         sheet.show();w.setLayout(-1,-1);
         WindowInsetsController bars=w.getDecorView().getWindowInsetsController();int light=WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         if(bars!=null)bars.setSystemBarsAppearance(Color.luminance(Ui.surface(this))>.5f?light:0,light);
@@ -363,9 +330,7 @@ public final class TimeActivity extends MojiActivity {
     private void closeDetailSheet(Dialog sheet,View panel){
         if(!sheet.isShowing())return;
         if(sheetMotion!=null&&detailSheet==sheet){
-            android.graphics.Rect source=null;boolean unchanged=page==DETAIL&&detailOrigin!=null&&detail!=null&&detail.revision.equals(detailOrigin.revision);
-            if(unchanged&&composeList!=null){source=composeList.boundsFor(detailOrigin.id,detailOrigin.date,detailOrigin.past);if(source!=null){int[] offset=new int[2];getWindow().getDecorView().getLocationOnScreen(offset);source.offset(offset[0],offset[1]);}}
-            sheetMotion.close(source,unchanged,()->{if(sheet.isShowing())sheet.dismiss();});return;
+            sheetMotion.close(()->{if(sheet.isShowing())sheet.dismiss();});return;
         }
         panel.animate().cancel();
         if(!Motion.enabled()){sheet.dismiss();return;}
@@ -421,59 +386,31 @@ public final class TimeActivity extends MojiActivity {
     }
     private void edit(DateRecords.Row row){creationToken="";showEdit(row.id,row.revision,row.anchor,row.timeMinute,row.cycle,row.name,row.note,row.icon,row.imageUri,row.kind,row.displayMode);}
     private void showEdit(long id,String revision,LocalDate date,int minute,int cycle,String name,String note,String icon,String image,int kind,int display){
-        photoSerial++;randomLoading=false;
         if(id==0&&creationToken.isEmpty())creationToken=java.util.UUID.randomUUID().toString();
         editingId=id;editingRevision=revision;editingDate=date;editingCycle=cycle;editingKind=kind;originalKind=kind;editingDisplay=DateRecords.validDisplay(display)?display:DateRecords.DISPLAY_SIMPLE;originalDisplay=editingDisplay;originalDate=date;originalTime=minute;originalCycle=cycle;originalName=name;originalNote=note;
         editingIcon=TimeVisuals.validIcon(icon)?icon:"clock";originalIcon=editingIcon;editingImage=image==null?"":image;originalImage=editingImage;
         begin(EDIT,id==0?"添加时间记录":"编辑时间记录",this::leaveEditor);
         composeEditor=new TimeEditorCompose(this,name,note,DATE.format(editingDate),minute,editingKind,editingCycle,editingDisplay,
-                editingImage,photoSeed(editingId,editingIcon),
                 value->editingKind=value,value->editingCycle=value,value->editingDisplay=value,
-                this::pickDate,()->randomPhoto(false),this::chooseImage,this::clearImage,this::save);
+                this::pickDate,this::save);
         Ui.add(body,composeEditor.getView(),0);
         String key=saveKey(id,revision,creationToken);PendingSave pending=SAVES.get(key);if(pending!=null)watchSave(key,pending);
     }
-    private void paintVisuals(){
-        if(composeEditor!=null)composeEditor.updateImage(editingImage,photoSeed(editingId,editingIcon),randomLoading);
-    }
-    private static String photoSeed(long id,String icon){return id>0?"time-record-"+id:icon;}
     private void releaseDraft(String value){if(value!=null&&!value.isEmpty()&&(editingId==0||!value.equals(originalImage)))TimeVisuals.releaseAsync(getApplicationContext(),value);}
-    private void randomPhoto(boolean automatic){
-        if(busy||page!=EDIT||photoIO.isShutdown())return;
-        String before=editingImage,fallback=TimeRandomPhoto.offline(java.util.UUID.randomUUID().toString());
-        editingImage=fallback;if(automatic&&editingId==0&&originalImage.equals(before))originalImage=fallback;
-        if(!before.equals(fallback))releaseDraft(before);
-        randomLoading=true;int ticket=++photoSerial;paintVisuals();android.content.Context app=getApplicationContext();
-        photoIO.execute(()->{if(ticket!=photoSerial||Thread.currentThread().isInterrupted())return;String result=TimeRandomPhoto.fetch(app);clock.post(()->{
-            boolean active=ticket==photoSerial&&page==EDIT&&!busy&&!stateSaved&&!isFinishing()&&!isDestroyed()&&editingImage.equals(fallback);
-            if(result!=null){if(active){editingImage=result;if(automatic&&editingId==0&&originalImage.equals(fallback))originalImage=result;releaseDraft(fallback);}
-                else TimeVisuals.releaseAsync(app,result);}
-            if(ticket==photoSerial&&page==EDIT&&!isDestroyed()){randomLoading=false;if(!stateSaved&&!busy)paintVisuals();}
-        });});
-    }
-    private void chooseImage(){
-        if(busy)return;
-        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try{startActivityForResult(intent,302);}catch(ActivityNotFoundException missing){Toast.makeText(this,"未找到图片选择器",Toast.LENGTH_SHORT).show();}
-    }
-    private void clearImage(){
-        if(busy||page!=EDIT||TimeImageChoice.isNone(editingImage))return;
-        String previous=editingImage;photoSerial++;randomLoading=false;editingImage=TimeImageChoice.NONE;
-        releaseDraft(previous);paintVisuals();
-    }
-    @Override protected void onActivityResult(int request,int result,Intent data){
-        super.onActivityResult(request,result,data);
-        if(request==302&&result==RESULT_OK&&page==EDIT&&!busy&&data!=null){Uri uri=data.getData();
-            if(uri!=null&&"content".equals(uri.getScheme())){String old=editingImage;photoSerial++;randomLoading=false;editingImage=uri.toString();if(!old.equals(editingImage))releaseDraft(old);paintVisuals();}}
-    }
     private int readTime(){return composeEditor==null?-1:composeEditor.getTime();}
     private void pickDate(){GlassCalendar.show(this,body,editingDate,LocalDate.of(1900,1,1),LocalDate.of(2100,12,31),value->{
         editingDate=value;if(composeEditor!=null)composeEditor.updateDate(DATE.format(value));
     });}
     private void save(){
         if(busy||composeEditor==null)return;String name=composeEditor.getName().trim(),note=composeEditor.getNote();
-        if(name.isEmpty()){composeEditor.showNameError();return;}int minute=readTime();
+        if(name.isEmpty()){
+            composeEditor.showNameError();
+            if(scrollLayer instanceof android.widget.ScrollView){
+                android.widget.ScrollView scroll=(android.widget.ScrollView)scrollLayer;
+                if(Motion.enabled())scroll.smoothScrollTo(0,0);else scroll.scrollTo(0,0);
+            }
+            composeEditor.getView().announceForAccessibility("请填写名称");return;
+        }int minute=readTime();
         if(minute==-2){Toast.makeText(this,"请输入有效时间：小时 0–23，分钟 0–59",Toast.LENGTH_LONG).show();return;}
         long id=editingId;String revision=editingRevision,token=creationToken;LocalDate date=editingDate;int kind=editingKind,cycle=kind==DateRecords.ANNIVERSARY?DateMath.ONCE:editingCycle,display=editingDisplay;String icon=editingIcon,image=editingImage,oldImage=originalImage;
         try{if(!image.isEmpty()&&!image.equals(oldImage))TimeVisuals.persist(this,image);}catch(SecurityException denied){Toast.makeText(this,"无法长期访问该图片，请从文件中重新选择",Toast.LENGTH_LONG).show();return;}
@@ -511,6 +448,6 @@ public final class TimeActivity extends MojiActivity {
                 ||!editingDate.equals(originalDate)||readTime()!=originalTime||editingCycle!=originalCycle||editingKind!=originalKind||editingDisplay!=originalDisplay||!editingIcon.equals(originalIcon)||!editingImage.equals(originalImage);
         if(changed){GlassDialogs.show(GlassDialogs.builder(this).setTitle("放弃未保存的修改？").setNegativeButton("继续编辑",null).setPositiveButton("放弃",(dialog,which)->exitEditor()));}else exitEditor();
     }
-    private void exitEditor(){photoSerial++;randomLoading=false;releaseDraft(editingImage);hideKeyboard();if(editingId==0)showList();else loadDetail(editingId,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}
-    @Override public void onBackPressed(){if(GlassCalendar.dismiss(this)||GlassMenu.dismiss(this))return;if(page==LIST&&openPending){openPending=false;openSerial++;generation++;return;}if(page==EDIT)leaveEditor();else if(page==DETAIL)showList();else super.onBackPressed();}
+    private void exitEditor(){releaseDraft(editingImage);hideKeyboard();if(editingId==0)showList();else loadDetail(editingId,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}
+    @Override public void onBackPressed(){if(GlassCalendar.dismiss(this)||GlassMenu.dismiss(this))return;if(page==LIST&&openPending){openPending=false;openSerial++;generation++;return;}if(page==EDIT)leaveEditor();else if(page==DETAIL){if(detailSheet!=null&&detailPanel!=null)closeDetailSheet(detailSheet,detailPanel);else showList();}else super.onBackPressed();}
 }

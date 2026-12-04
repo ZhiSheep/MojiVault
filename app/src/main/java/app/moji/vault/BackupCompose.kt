@@ -70,6 +70,7 @@ internal object BackupCompose {
     @JvmStatic fun home(activity: Activity,state: BackupUiState,connected: Boolean,hasVault: Boolean,auto: Boolean,
                         location: String,primary: Runnable,versions: Runnable,setup: Runnable,export: Runnable,restore: Runnable): ComposeView = view(activity) {
         BackupPage("备份与恢复") {
+            Muted("仅备份密码库；知识库、时间记录和通知记录不包含在内。",0)
             Card {
                 Muted(if(connected)"WebDAV · 已配置" else "WebDAV · 未连接",0)
                 Heading(if(connected)"个人备份空间" else "连接你的网盘",24,6)

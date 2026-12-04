@@ -1,6 +1,6 @@
 package app.moji.vault;
 
-/** Retention is measured from the first notification timestamp in 24-hour days. */
+/** Retention is measured from each saved notification update in 24-hour days. */
 final class NotificationRetention {
     static final int FOREVER=0,DEFAULT_DAYS=7;
     private static final long DAY_MS=24L*60*60*1000;

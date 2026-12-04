@@ -43,7 +43,7 @@ internal class NotificationDetailCompose(private val owner: NotificationsActivit
     initial: NotificationStore.HistoryPage, private val dismiss: Runnable, private val expand: Runnable) {
     private var slice by mutableStateOf(initial)
     private var loading by mutableStateOf(false)
-    private val latest = initial.lines.last()
+    private val latest = item.last
     val view: View = ComposeView(owner).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { val a=rememberMojiAppearance(); MojiTheme(a.style,a.theme) {
@@ -87,7 +87,7 @@ private fun dt(t: Long, fmt: DateTimeFormatter)=fmt.format(Instant.ofEpochMilli(
         Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
             NAppIcon(item.pkg); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) {
                 NText(latest.title.ifEmpty { "通知" },21,true,max=2)
-                NText("${owner.notificationName(item.pkg)} · ${dt(item.at,detailClock)}",12,color=c.muted,modifier=Modifier.padding(top=1.dp))
+                NText("${owner.notificationName(item.pkg)} · ${dt(latest.at,detailClock)}",12,color=c.muted,modifier=Modifier.padding(top=1.dp))
             }
         }
         Spacer(Modifier.height(13.dp)); Segments(arrayOf("内容","时间线"),selected,IntConsumer { selected=it })
@@ -98,16 +98,17 @@ private fun dt(t: Long, fmt: DateTimeFormatter)=fmt.format(Instant.ofEpochMilli(
                     SelectionContainer { NText(latest.body.ifEmpty { "应用没有提供正文。" },16,modifier=Modifier.padding(top=6.dp)) }
                 }
                 DetailFact("首次收到",dt(item.at,detailStamp))
-                if(latest.at!=item.at)DetailFact("最后更新",dt(latest.at,detailStamp))
+                if(latest.at!=item.at)DetailFact("所选更新",dt(latest.at,detailStamp))
                 if(item.removed!=0L)DetailFact("离开通知栏",dt(item.removed,detailStamp))
                 if(item.ad>0)DetailFact("推广筛选",if(item.ad==2) "已从通知栏移除" else "已请求系统移除")
             } else {
+                NText("全部已保留更新",12,color=c.muted,modifier=Modifier.padding(top=12.dp))
                 if(slice.hasOlder)NLink(if(loading) "正在读取…" else "查看更早的更新") { if(!loading)history(slice.offset+40) }
                 var lastDate=""
                 slice.lines.forEachIndexed { index,v ->
                     val stamp=dt(v.at,detailDate)
                     if(stamp!=lastDate){ NText("$stamp · 本地时间",12,color=c.muted,modifier=Modifier.padding(top=13.dp));lastDate=stamp }
-                    val label=if(index==0&&!slice.hasOlder)"首次收到" else "内容更新"
+                    val label=if(index==0&&!slice.hasOlder&&v.at==item.at)"首次收到" else "通知更新"
                     val message=if(v.title.isEmpty())v.body else if(v.body.isEmpty())v.title else v.title+"\n"+v.body
                     DetailEvent(label,dt(v.at,detailTime),message,false)
                 }

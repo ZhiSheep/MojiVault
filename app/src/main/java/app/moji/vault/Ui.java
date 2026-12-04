@@ -31,7 +31,7 @@ public final class Ui {
     };
     private static final int[][] MINIMAL_PALETTES={
         {0xff191919,0xff202020,0xff2b2b2b,0xfff1f1f1,0xffaaaaaa,0xffeeeeee,0xffeeeeee,0xff191919},
-        {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff707070,0xff222222,0xff252525,0xffffffff}
+        {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff6c6c6c,0xff222222,0xff252525,0xffffffff}
     };
     // Grouped surfaces and a restrained system-blue action, adapted for Android.
     // The darker action color preserves white-label contrast in both appearances.
