@@ -19,7 +19,7 @@ final class TimeSheetMotion {
         panel.animate().cancel();scrim.animate().cancel();
         boolean animate=Motion.enabled();
         panel.setTranslationY(animate?distance:0f);panel.setAlpha(animate?0f:1f);
-        panel.setScaleX(animate?.985f:1f);panel.setScaleY(animate?.985f:1f);
+        panel.setScaleX(1f);panel.setScaleY(1f);
         scrim.setAlpha(animate?0f:1f);
     }
     void start(){
@@ -27,7 +27,7 @@ final class TimeSheetMotion {
         if(!Motion.enabled()){
             panel.setTranslationY(0f);panel.setAlpha(1f);panel.setScaleX(1f);panel.setScaleY(1f);scrim.setAlpha(1f);return;
         }
-        panel.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(210).setInterpolator(Motion.EASE_OUT).start();
+        panel.animate().alpha(1f).translationY(0f).setDuration(210).setInterpolator(Motion.EASE_OUT).start();
         scrim.animate().alpha(1f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
     }
     void drag(float amount){
@@ -35,21 +35,25 @@ final class TimeSheetMotion {
         if(!dragging){
             panel.animate().cancel();scrim.animate().cancel();
             dragOrigin=Math.max(0f,panel.getTranslationY());dragging=true;
-            panel.setAlpha(1f);panel.setScaleX(1f);panel.setScaleY(1f);scrim.setAlpha(1f);
+            if(Motion.enabled()){
+                panel.animate().alpha(1f).setDuration(110).setInterpolator(Motion.EASE_OUT).start();
+                scrim.animate().alpha(1f).setDuration(110).setInterpolator(Motion.EASE_OUT).start();
+            }else{panel.setAlpha(1f);scrim.setAlpha(1f);}
         }
         panel.setTranslationY(dragOrigin+Math.max(0f,amount));
     }
     void settle(){
-        if(disposed||closing)return;dragging=false;panel.animate().cancel();
-        if(!Motion.enabled()){panel.setTranslationY(0f);return;}
-        panel.animate().translationY(0f).setDuration(170).setInterpolator(Motion.EASE_OUT).start();
+        if(disposed||closing)return;dragging=false;panel.animate().cancel();scrim.animate().cancel();
+        if(!Motion.enabled()){panel.setTranslationY(0f);panel.setAlpha(1f);scrim.setAlpha(1f);return;}
+        panel.animate().translationY(0f).alpha(1f).setDuration(170).setInterpolator(Motion.EASE_OUT).start();
+        scrim.animate().alpha(1f).setDuration(170).setInterpolator(Motion.EASE_OUT).start();
     }
     void close(Runnable done){
         if(disposed||closing)return;closing=true;dragging=false;
         panel.animate().cancel();scrim.animate().cancel();
         if(!Motion.enabled()){done.run();return;}
-        float end=Math.max(0f,panel.getTranslationY())+distance;
-        panel.animate().translationY(end).scaleX(.992f).scaleY(.992f).alpha(0f).setDuration(180).setInterpolator(Motion.EASE_OUT).withEndAction(done).start();
+        float end=Math.max(0f,panel.getTranslationY())+Ui.dp(panel.getContext(),24);
+        panel.animate().translationY(end).alpha(0f).setDuration(180).setInterpolator(Motion.EASE_OUT).withEndAction(done).start();
         scrim.animate().alpha(0f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
     }
     void dispose(){

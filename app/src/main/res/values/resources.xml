@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">墨记</string>
+    <item name="moji_page_transition" type="id" />
     <style name="VaultTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowBackground">#101113</item>

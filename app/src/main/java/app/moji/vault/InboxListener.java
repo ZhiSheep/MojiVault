@@ -63,6 +63,14 @@ public final class InboxListener extends NotificationListenerService {
         catch(RuntimeException unavailable){return false;}
     }
 
+    /** Automatic resets are bounded and never disturb a connected listener. */
+    static synchronized boolean reconnectAutomatically(Context c){
+        if(connected||!authorized(c))return false;
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(lastRebind>0&&now-lastRebind<10_000)return false;
+        return reconnectManually(c);
+    }
+
     private static synchronized void connected(InboxListener service){
         connectedService=service;connected=true;
     }
@@ -92,14 +100,14 @@ public final class InboxListener extends NotificationListenerService {
                 submit(()->NotificationStore.get(this).reconcile(baseline));
             }
         }catch(RuntimeException unavailable){NotificationStore.get(this).failure();}
-        NotificationStore.changed();
+        NotificationStore.changed();ListenerRecovery.connected(this);
     }
     @Override public void onListenerDisconnected(){
         boolean current=disconnected(this);pendingDismissals.clear();events.clear();
         if(current){RuleLink.setListenerConnected(false);NotificationStore.changed();}
-        super.onListenerDisconnected();if(current)reconnect(this);
+        super.onListenerDisconnected();if(current)ListenerRecovery.kick(this);
     }
-    @Override public void onDestroy(){if(disconnected(this)){RuleLink.setListenerConnected(false);NotificationStore.changed();}super.onDestroy();}
+    @Override public void onDestroy(){if(disconnected(this)){RuleLink.setListenerConnected(false);NotificationStore.changed();ListenerRecovery.kick(this);}super.onDestroy();}
 
     private static String text(CharSequence value,int limit){
         if(value==null)return "";

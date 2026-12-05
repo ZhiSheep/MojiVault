@@ -85,6 +85,7 @@ public final class KnowledgeActivity extends MojiActivity {
     }
     private int dp(int value){return Ui.dp(this,value);}
     private void begin(int mode,String heading,Runnable back){
+        boolean transition=root!=null&&page!=mode;
         main.removeCallbacks(search);main.removeCallbacks(scanIcons);cancelVisibleIcons();pendingIcons.clear();generation++;page=mode;results=null;folderControls=null;
         if(mode!=EDIT)editor=null;
         renderedTheme=Ui.theme(this);renderedStyle=Ui.style(this);
@@ -94,7 +95,7 @@ public final class KnowledgeActivity extends MojiActivity {
                 .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
                 .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
                 .item(filter==2?"check":"globe","仅网页",()->setFilter(2)).show(),this::showAddMenu);
-        screen.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root);content.requestFocus();
+        screen.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root,transition);content.requestFocus();
     }
     private void list(){
         creationToken="";hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);

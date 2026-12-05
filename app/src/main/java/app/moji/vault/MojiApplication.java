@@ -5,11 +5,14 @@ import android.webkit.WebView;
 
 public final class MojiApplication extends Application {
     private static boolean readerPrepared;
-    private static boolean musicLoginPrepared;
 
     @Override public void onCreate(){
         super.onCreate();
-        if(getPackageName().equals(Application.getProcessName()))RuleLink.install(this);
+        if(getPackageName().equals(Application.getProcessName())){
+            RuleLink.install(this);
+            LegacyMusicCleanup.schedule(this);
+            ListenerRecovery.kick(this);
+        }
     }
 
     /** Called before constructing the first WebView, exclusively in the reader process. */
@@ -22,11 +25,4 @@ public final class MojiApplication extends Application {
         readerPrepared = true;
     }
 
-    /** Keep the sign-in WebView's cookies separate from the reader and system browser. */
-    static synchronized void prepareMusicLogin() {
-        if(musicLoginPrepared)return;
-        if(!Application.getProcessName().endsWith(":netease_auth"))throw new IllegalStateException("Music login requires its own process");
-        WebView.setDataDirectorySuffix("netease_auth");
-        musicLoginPrepared=true;
-    }
 }

@@ -15,6 +15,15 @@ abstract class MojiActivity extends ComponentActivity {
     protected void updateBackPreview(float progress){}
     protected void finishBackPreview(boolean commit){}
 
+    @Override protected void onResume(){super.onResume();ListenerRecovery.kick(this);}
+
+    @Override protected void onPause(){
+        if(customPreview)finishBackPreview(false);
+        customPreview=false;tracking=false;consumed=false;canCommit=false;
+        Motion.reset(movingContent);movingContent=null;Ui.finishPageTransition(this);
+        super.onPause();
+    }
+
     private float distance(MotionEvent event){float dx=event.getX()-startX;return fromRight?-dx:dx;}
     private void preview(float distance){
         if(movingContent==null||!Motion.enabled())return;
@@ -32,6 +41,7 @@ abstract class MojiActivity extends ComponentActivity {
             if(action==MotionEvent.ACTION_POINTER_DOWN){
                 canCommit=false;
                 if(customPreview){finishBackPreview(false);customPreview=false;}else Motion.settle(movingContent);
+                movingContent=null;
             }
             else if(action==MotionEvent.ACTION_MOVE&&canCommit){
                 if(customPreview)updateBackPreview(Math.min(1f,Math.max(0f,distance(event))/Math.max(1,getWindow().getDecorView().getWidth())));
@@ -42,7 +52,16 @@ abstract class MojiActivity extends ComponentActivity {
                         &&distance(event)>Math.abs(event.getY()-startY)*2;
                 View content=movingContent;consumed=false;movingContent=null;
                 if(customPreview){customPreview=false;finishBackPreview(back);}
-                else{if(back)onBackPressed();Motion.settle(content);}
+                else if(back){
+                    onBackPressed();
+                    if(isFinishing()){
+                        // Continue in the direction of the finger when leaving an activity.
+                        if(fromRight&&Motion.enabled())overridePendingTransition(R.anim.moji_close_enter_right,R.anim.moji_close_exit_left);
+                    }else if(content==Ui.pageRoot(this)){
+                        // A replacement inside the same root must not inherit the drag offset.
+                        Motion.reset(content);
+                    }
+                }else Motion.settle(content);
             }
             return true;
         }
@@ -52,7 +71,9 @@ abstract class MojiActivity extends ComponentActivity {
             if(Math.abs(dy)>Ui.dp(this,48)||travel< -Ui.dp(this,12))tracking=false;
             else if(travel>Ui.dp(this,32)&&travel>Math.abs(dy)*2){
                 tracking=false;consumed=true;MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(cancel);cancel.recycle();movingContent=findViewById(android.R.id.content);
+                super.dispatchTouchEvent(cancel);cancel.recycle();
+                Ui.finishPageTransition(this);
+                movingContent=GlassMenu.showing(this)||GlassCalendar.showing(this)?null:Ui.pageRoot(this);
                 customPreview=Motion.enabled()&&startBackPreview(fromRight);
                 if(customPreview)updateBackPreview(Math.min(1f,travel/Math.max(1,getWindow().getDecorView().getWidth())));
                 else{if(movingContent!=null)movingContent.animate().cancel();preview(travel);}

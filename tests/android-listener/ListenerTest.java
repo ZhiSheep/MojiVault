@@ -15,6 +15,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 /** Exercises the system binding and recording path on a disposable Android emulator. */
 public final class ListenerTest extends Instrumentation {
@@ -88,6 +89,21 @@ public final class ListenerTest extends Instrumentation {
             Thread.sleep(1400);
             require(DatabaseUtils.longForQuery(testDb,"SELECT COALESCE(sum(added),0) FROM buckets WHERE pkg=?",new String[]{TEST_PKG})==initial,"reconnecting counted an active notification twice");
 
+            if(android.os.Build.VERSION.SDK_INT>=34){
+                // Exercise the same automatic stale-binding reset without pressing the retry button.
+                Class<?> recovery=loader.loadClass("app.moji.vault.ListenerRecovery");
+                Method job=method(recovery,"jobNow",Context.class,int.class,BooleanSupplier.class);
+                int retryId=field(recovery,"RETRY_FIRST").getInt(null);
+                ExecutorService recoveryIo=(ExecutorService)field(recovery,"IO").get(null);
+                recoveryIo.submit(()->{
+                    try{connected.setBoolean(null,false);lastRebind.setLong(null,0);job.invoke(null,ctx,retryId,(BooleanSupplier)()->true);}
+                    catch(Exception e){throw new RuntimeException(e);}
+                }).get(10,TimeUnit.SECONDS);
+                require(waitFor(()->connected.getBoolean(null),20_000),"automatic stale-binding recovery did not reconnect");
+                Thread.sleep(1400);
+                require(DatabaseUtils.longForQuery(testDb,"SELECT COALESCE(sum(added),0) FROM buckets WHERE pkg=?",new String[]{TEST_PKG})==initial,"automatic recovery counted an active notification twice");
+            }
+
             Thread.sleep(1100);publish(ctx,"POST","second message");
             require(waitFor(()->{
                 List<?> rows=(List<?>)items.invoke(store,from,System.currentTimeMillis()+1000,TEST_PKG,"",10);
@@ -95,7 +111,7 @@ public final class ListenerTest extends Instrumentation {
                 return "second message".equals(field(last.getClass(),"body").get(last));
             },20_000),"notification updates were not recorded after reconnecting");
             require((Boolean)authorized.invoke(null,ctx),"access did not survive reconnecting");
-            out.putString("result","PASS: stale binding, manual recovery, permission preservation, real notifications and updates");
+            out.putString("result","PASS: stale binding, automatic and manual recovery, permission preservation, real notifications and updates");
         }catch(Throwable e){
             result=1;Throwable cause=e instanceof InvocationTargetException&&e.getCause()!=null?e.getCause():e;
             out.putString("error",cause.toString());

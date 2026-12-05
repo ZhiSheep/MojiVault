@@ -110,6 +110,7 @@ public final class WebActivity extends MojiActivity {
     }
 
     private void begin(int mode,String title,Runnable back) {
+        boolean transition=screenRoot!=null&&page!=mode;
         handler.removeCallbacks(search);
         queryGeneration++;
         page=mode;
@@ -118,7 +119,7 @@ public final class WebActivity extends MojiActivity {
         if(mode!=EDIT)editor=null;
         screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
         KnowledgeHeaderCompose header=new KnowledgeHeaderCompose(this,title,false,0,value->{},value->{});
-        root.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);if(mode==LIBRARY)Ui.pad(body,18,14,18,104);Ui.window(this,screenRoot);
+        root.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);if(mode==LIBRARY)Ui.pad(body,18,14,18,104);Ui.window(this,screenRoot,transition);
         body.setFocusableInTouchMode(true);body.requestFocus();
     }
 

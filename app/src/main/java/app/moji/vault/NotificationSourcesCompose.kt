@@ -62,13 +62,14 @@ internal class NotificationSourcesCompose(private val owner: NotificationsActivi
             Column(Modifier.fillMaxWidth().heightIn(min = 62.dp).clickable {
                 if (authorized && !connected) owner.notificationReconnect() else owner.notificationAccess()
             }, verticalArrangement = Arrangement.Center) {
-                NText("通知访问",16,true); NText(when { !authorized -> "在 Android 中授权墨记读取通知 · 前往授权"; connected -> "已授权 · 服务已连接"; retrying -> "已授权 · 正在重新连接"; else -> "已授权 · 服务未连接，点击重试" },12,color=c.muted)
+                NText("通知访问",16,true); NText(when { !authorized -> "在 Android 中授权墨记读取通知 · 前往授权"; connected -> "已授权 · 服务已连接"; retrying -> "已授权 · 正在重新连接"; else -> "已授权 · 服务未连接，等待自动恢复" },12,color=c.muted)
             }
         }
         if (!authorized) {
             NText("如果系统提示受限，可在应用信息中允许受限设置。",12,color=c.muted,modifier=Modifier.padding(top=8.dp))
             NLink("打开应用信息") { owner.notificationAppInfo() }
         } else if (!connected && !retrying) {
+            NLink("立即重试") { owner.notificationReconnect() }
             NLink("打开系统通知访问设置") { owner.notificationAccess() }
             if (NotificationAccess.xiaomi()) {
                 NText("若仍断开，请在应用信息中检查自启动和省电策略。",12,color=c.muted,modifier=Modifier.padding(top=4.dp))

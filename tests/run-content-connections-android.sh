@@ -21,6 +21,6 @@ jar cf "$tmp/classes.jar" -C "$tmp/classes" .
 "$MOJI_TEST_BUILD_TOOLS/zipalign" -f 4 "$tmp/unsigned.apk" "$tmp/aligned.apk"
 "$MOJI_TEST_BUILD_TOOLS/apksigner" sign --ks "$MOJI_TEST_KEYSTORE" --ks-key-alias "$alias_name" --ks-pass "file:$MOJI_TEST_KEYPASS_FILE" --out "$tmp/test.apk" "$tmp/aligned.apk"
 "$MOJI_ADB" install --no-incremental "$tmp/test.apk" >/dev/null;installed=1
-result=$("$MOJI_ADB" shell am instrument -w -r -e live "${MOJI_CONTENT_LIVE:-0}" test.moji.content/.ContentConnectionsTest)
+result=$("$MOJI_ADB" shell am instrument -w -r test.moji.content/.ContentConnectionsTest)
 printf '%s\n' "$result"
 case "$result" in *'INSTRUMENTATION_RESULT: result=PASS:'*'INSTRUMENTATION_CODE: 0'*) ;; *) exit 1 ;; esac

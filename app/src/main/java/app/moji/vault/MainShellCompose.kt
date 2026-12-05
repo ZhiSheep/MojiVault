@@ -102,7 +102,6 @@ internal class MainShellCompose(
     private var lastPage by mutableStateOf(previousPage)
     private var backPreview by mutableStateOf<MainBackPreview?>(null)
     private var backAnimator: ValueAnimator? = null
-    private var previewCleanup: Runnable? = null
     // Retain visited page compositions, including their scroll state, until the shell is rebuilt.
     private val visitedPages = mutableStateListOf(page)
 
@@ -111,7 +110,9 @@ internal class MainShellCompose(
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         setContent {
             MojiTheme(style, theme) {
-                PageStack(currentPage, visitedPages, backPreview) { screen ->
+                PageStack(currentPage, visitedPages, backPreview, onPreviewSettled = { source, target ->
+                    if (backPreview?.source == source && backPreview?.target == target) backPreview = null
+                }) { screen ->
                     ScreenBody(screen, home, searchState, rows, focusSerial, dismissSerial,
                         onText = { onQuery.accept(it) },
                         onSubmit = { dismissKeyboard() }, onCommand = { command.accept(it) },
@@ -162,10 +163,8 @@ internal class MainShellCompose(
                     backAnimator = null
                     if (!commit) { backPreview = null; return }
                     done.run()
-                    // Leave the completed preview in place until the normal transition settles.
-                    val cleanup = Runnable { backPreview = null; previewCleanup = null }
-                    previewCleanup = cleanup
-                    content.postDelayed(cleanup, 240L)
+                    // PageStack clears the preview when the actual Compose transition finishes.
+                    if (currentPage != preview.target) backPreview = null
                 }
             })
         }
@@ -173,8 +172,6 @@ internal class MainShellCompose(
         animator.start()
     }
     fun cancelBackPreview() {
-        previewCleanup?.let { content.removeCallbacks(it) }
-        previewCleanup = null
         backAnimator?.cancel()
         backAnimator = null
         backPreview = null
@@ -189,9 +186,14 @@ internal class MainShellCompose(
 
 /** Keep visited screens alive without placing, drawing or exposing inactive screens. */
 @Composable
-private fun PageStack(page: String, visited: List<String>, preview: MainBackPreview?, content: @Composable (String) -> Unit) {
+private fun PageStack(page: String, visited: List<String>, preview: MainBackPreview?,
+                      onPreviewSettled: (String, String) -> Unit, content: @Composable (String) -> Unit) {
     val order = listOf("home", "tools", "settings", "appearance")
     val transition = updateTransition(page, label = "main pages")
+    LaunchedEffect(transition.currentState, transition.targetState, preview, page) {
+        if (preview != null && preview.progress >= .999f && preview.target == page &&
+            transition.currentState == transition.targetState) onPreviewSettled(preview.source, preview.target)
+    }
     Box(Modifier.fillMaxSize()) {
         // The entering screen is drawn last. Keys keep each page's composition and scroll position.
         val pages = if (preview == null) visited.filter { it != page } + page
@@ -241,7 +243,6 @@ private fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
         "scan" -> if (apple) R.drawable.phosphor_scan else R.drawable.koboyo_scan_line
         "history" -> if (apple) R.drawable.phosphor_clock_counter_clockwise else R.drawable.lucide_history
         "receipt" -> R.drawable.moji_receipt
-        "music" -> if (apple) R.drawable.phosphor_music_note else R.drawable.koboyo_music_2
         "search" -> if (apple) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search
         "close" -> if (apple) R.drawable.phosphor_x else R.drawable.koboyo_x
         "plus" -> if (apple) R.drawable.phosphor_plus else R.drawable.koboyo_plus
@@ -399,7 +400,7 @@ private data class ToolItem(val icon: String, val title: String, val subtitle: S
 private val tools = listOf(ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
     ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("config","配置中心","规则文件与 AI 规范","config"),ToolItem("clock","时间记录","日期与倒计时","time"),
     ToolItem("calendar","视觉样例","日历与票据界面","showcase"),ToolItem("receipt","小票机","把一天装进小票","receipt"),
-    ToolItem("music","阅读与音乐","书架与歌单","content"))
+    ToolItem("book-open-text","微信读书","书架与阅读记录","content"))
 @Composable
 private fun Tools(onCommand: (String)->Unit) {
     val c = MojiTheme.colors

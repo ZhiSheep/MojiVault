@@ -160,12 +160,12 @@ public final class TimeActivity extends MojiActivity {
     }
     private int d(int value){return Ui.dp(this,value);}
     private void begin(int next,String title,Runnable back){
+        boolean transition=screenRoot!=null&&page!=next;
         if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;
         generation++;openSerial++;openPending=false;page=next;nextTransition=null;composeList=null;composeEditor=null;composeDetail=null;floatingAdd=null;
         screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
         root.addView(TimeChromeCompose.header(this,title,next==LIST?this::add:null));
-        body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);Ui.pad(body,18,14,18,next==LIST?104:32);Ui.window(this,screenRoot);
-        if(next==EDIT)Motion.enter(root);
+        body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);Ui.pad(body,18,14,18,next==LIST?104:32);Ui.window(this,screenRoot,transition);
         if(next==LIST)scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{if(resumed&&!visibleSyncQueued){visibleSyncQueued=true;v.postDelayed(syncVisible,80);}});
         scheduleClock();
     }

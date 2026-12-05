@@ -25,6 +25,7 @@ public final class NotificationsActivity extends MojiActivity {
     private static final java.util.concurrent.atomic.AtomicBoolean EXPORT_BUSY=new java.util.concurrent.atomic.AtomicBoolean();
     private static final java.util.concurrent.atomic.AtomicBoolean RETENTION_BUSY=new java.util.concurrent.atomic.AtomicBoolean();
     private Page page=Page.STATS, settingsOrigin=Page.STATS, scopeOrigin=Page.SETTINGS;
+    private Page renderedPage;private boolean transitionScreen;
     private LocalDate day=LocalDate.now(),priorDay=day;
     private boolean priorWeek;
     private String priorSource="";
@@ -73,7 +74,6 @@ public final class NotificationsActivity extends MojiActivity {
     }
     @Override protected void onResume(){
         super.onResume();SecurityWindow.apply(this,getWindow());NotificationStore.watch(live);
-        if(InboxListener.authorized(this)&&!InboxListener.connected)InboxListener.reconnect(this);
         if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS||page==Page.STORAGE){if(resumedBefore)show();}else load();resumedBefore=true;
     }
     @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);NotificationStore.unwatch(live);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);main.removeCallbacks(reconnectFinished);reconnecting=false;reconnectTicket++;cancelScopeSearch();generation++;if(request!=null){request.cancel(true);request=null;}super.onPause();}
@@ -112,6 +112,7 @@ public final class NotificationsActivity extends MojiActivity {
         page=Page.LOG;show();
     }
     private void show(){
+        transitionScreen=renderedPage!=null&&renderedPage!=page;renderedPage=page;
         generation++;if(request!=null)request.cancel(true);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);cancelScopeSearch();results=null;sourceScreen=null;
         if(page==Page.STATS)animateChart=true;
         if(page==Page.APP){content=notificationScreen("来源设置",false);appSettings();return;}
@@ -127,7 +128,7 @@ public final class NotificationsActivity extends MojiActivity {
     }
     private LinearLayout notificationScreen(String title,boolean settings){
         LinearLayout frame=ui.col();frame.addView(NotificationHeaderCompose.header(this,title,settings),new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout body=Ui.contentScroll(this,frame);Ui.window(this,frame);return body;
+        LinearLayout body=Ui.contentScroll(this,frame);Ui.window(this,frame,transitionScreen);return body;
     }
     private void settingsBody(){
         add(content,NotificationSettingsCompose.settings(this,week,date(day),source.isEmpty()?"全部应用":name(source),retentionLabel(NotificationStore.retentionDays(this))),0);

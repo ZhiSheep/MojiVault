@@ -76,6 +76,7 @@ final class GlassMenu {
             super(activity);this.activity=activity;this.anchor=anchor;this.host=host;
             this.surface=surface;this.raised=raised;this.foreground=foreground;this.muted=muted;
             setBackgroundColor(Color.luminance(background)>.42f?0x12000000:0x30000000);
+            if(Motion.enabled())setAlpha(0f);
             setClickable(true);setFocusableInTouchMode(true);setContentDescription("关闭菜单");
             setOnClickListener(v->closeAnimated(null));setAccessibilityPaneTitle("操作菜单");
         }
@@ -109,6 +110,7 @@ final class GlassMenu {
             panel.post(()->placeAndReveal());
         }
         private void placeAndReveal(){
+            if(closing)return;
             if(closed||!anchor.isAttachedToWindow()||getWidth()==0||getHeight()==0){close();return;}
             int[] a=new int[2],h=new int[2];anchor.getLocationOnScreen(a);host.getLocationOnScreen(h);
             Rect visible=new Rect();host.getWindowVisibleDisplayFrame(visible);
@@ -130,11 +132,14 @@ final class GlassMenu {
             panel.setPivotX(Math.max(0,Math.min(panel.getWidth(),anchorCenterX-x)));
             panel.setPivotY(useAbove?panel.getHeight():0);
             if(ValueAnimator.areAnimatorsEnabled()){
-                panel.setScaleX(.82f);panel.setScaleY(.82f);
+                panel.setAlpha(1f);
+                animate().alpha(1f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
+                panel.setScaleX(.97f);panel.setScaleY(.97f);
                 float restingY=panel.getTranslationY();
-                panel.setTranslationY(restingY+(anchorCenterY-(useAbove?y+panel.getHeight():y))*.18f);
-                panel.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(restingY).setDuration(220).setInterpolator(Motion.EASE_OUT).start();
-            }else panel.setAlpha(1f);
+                float shift=(anchorCenterY-(useAbove?y+panel.getHeight():y))*.18f;
+                panel.setTranslationY(restingY+Math.max(-d(6),Math.min(d(6),shift)));
+                panel.animate().scaleX(1f).scaleY(1f).translationY(restingY).setDuration(220).setInterpolator(Motion.EASE_OUT).start();
+            }else{setAlpha(1f);panel.setAlpha(1f);}
         }
         @Override public boolean dispatchKeyEvent(KeyEvent event){
             if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){if(event.getAction()==KeyEvent.ACTION_UP)closeAnimated(null);return true;}
@@ -148,9 +153,9 @@ final class GlassMenu {
                 if(next!=null&&!activity.isFinishing()&&!activity.isDestroyed())next.run();
             };
             if(panel==null||!isAttachedToWindow()||!Motion.enabled()){finish.run();return;}
-            panel.animate().cancel();
-            panel.animate().alpha(0f).scaleX(.86f).scaleY(.86f).setDuration(150).setInterpolator(Motion.EASE_OUT).withEndAction(finish).start();
-            animate().alpha(0f).setDuration(150).setInterpolator(Motion.EASE_OUT).start();
+            panel.animate().cancel();animate().cancel();
+            panel.animate().scaleX(.97f).scaleY(.97f).setDuration(150).setInterpolator(Motion.EASE_OUT).start();
+            animate().alpha(0f).setDuration(150).setInterpolator(Motion.EASE_OUT).withEndAction(finish).start();
         }
         void close(){
             if(closed)return;closed=true;

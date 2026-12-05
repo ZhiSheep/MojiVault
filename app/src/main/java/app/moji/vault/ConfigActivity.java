@@ -70,7 +70,11 @@ public final class ConfigActivity extends MojiActivity {
         }
     }
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    private void show(View view){android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));Ui.window(this,root);}
+    private String renderedPage;
+    private void show(View view){
+        boolean transition=renderedPage!=null&&!renderedPage.equals(page);renderedPage=page;
+        android.widget.FrameLayout root=new android.widget.FrameLayout(this);root.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));Ui.window(this,root,transition);
+    }
     private void home(){
         generation++;page="main";applying=false;applyBusy=null;pending=null;source=null;
         SharedPreferences p=RuleLink.state(this);boolean bound=p.contains("uri"),enabled=p.getBoolean("enabled",false);

@@ -6,10 +6,12 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -108,14 +110,24 @@ public final class Ui {
         b.setIncludeFontPadding(false);b.setLetterSpacing(0);b.setTypeface(Typeface.create(Typeface.DEFAULT,550,false));b.setMinHeight(dp(c,48));b.setMinimumHeight(dp(c,48));b.setMinWidth(0);b.setMinimumWidth(0);b.setStateListAnimator(null);
         interactive(b,primary?action(c):raised(c),15);pad(b,14,7,14,7);b.setOnClickListener(v->action.run());return b;
     }
-    static void window(Activity a,View root){
+    static void window(Activity a,View root){window(a,root,false);}
+
+    static void finishPageTransition(Activity a){
+        ViewGroup host=a.findViewById(android.R.id.content);if(host!=null)PageTransition.finishPending(host);
+    }
+    static void window(Activity a,View root,boolean animatePageChange){
         Window w=a.getWindow();
+        w.setBackgroundDrawable(new ColorDrawable(bg(a)));
         root.setBackgroundColor(bg(a));
         root.setOnApplyWindowInsetsListener((v,in)->{
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             v.setPadding(i.left,i.top,i.right,i.bottom);return WindowInsets.CONSUMED;
         });
-        a.setContentView(root);
+        ViewGroup host=a.findViewById(android.R.id.content);
+        if(host!=null)PageTransition.finishPending(host);
+        if(animatePageChange&&Motion.enabled()&&host!=null&&host.isAttachedToWindow()&&host.getChildCount()==1){
+            PageTransition.start(host,root);
+        }else a.setContentView(root);
         w.setDecorFitsSystemWindows(false);
         w.setNavigationBarColor(bg(a));w.setStatusBarColor(bg(a));w.setNavigationBarContrastEnforced(false);
         systemBarAppearance(root,bg(a));
@@ -151,8 +163,12 @@ public final class Ui {
         return content;
     }
     static FrameLayout screenRoot(Activity a){
-        android.view.ViewGroup content=a.findViewById(android.R.id.content);View child=content!=null&&content.getChildCount()>0?content.getChildAt(0):null;
+        View child=pageRoot(a);
         return child instanceof FrameLayout?(FrameLayout)child:null;
+    }
+    static View pageRoot(Activity a){
+        ViewGroup content=a.findViewById(android.R.id.content);if(content==null)return null;
+        return PageTransition.currentPage(content);
     }
     static View scrollLayer(View content){View node=content;while(node!=null&&!(node instanceof ScrollView))node=node.getParent() instanceof View?(View)node.getParent():null;return node;}
     public static LinearLayout screen(Activity a,String title,Runnable back){

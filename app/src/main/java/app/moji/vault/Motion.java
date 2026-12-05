@@ -27,6 +27,11 @@ final class Motion {
         view.animate().translationX(0).alpha(1f).setDuration(160).setInterpolator(EASE_OUT).start();
     }
 
+    static void reset(View view){
+        if(view==null)return;
+        view.animate().cancel();view.setTranslationX(0f);view.setAlpha(1f);
+    }
+
     // The listener never consumes touch events; View retains normal click and accessibility handling.
     @SuppressLint("ClickableViewAccessibility")
     static void pressFeedback(View view){

@@ -106,8 +106,11 @@ internal class ContentHttpTransport:ContentTransport {
 internal data class ReadingBook(val id:String,val title:String,val author:String,val cover:String,val link:String,
                                 val finished:Boolean,val audio:Boolean=false,val lastRead:Long=0)
 internal data class ReadingShelf(val books:List<ReadingBook>,val articles:Boolean,val truncated:Boolean)
-internal data class ReadingExcerpt(val text:String,val chapter:String,val timestamp:Long,val thought:Boolean,val original:String="")
-internal data class ReadingDetails(val progress:Int?,val excerpts:List<ReadingExcerpt>,val incomplete:Boolean)
+internal data class ReadingExcerpt(val text:String,val chapter:String,val timestamp:Long,val thought:Boolean,val original:String="",
+                                   val chapterId:String="",val range:String="")
+internal data class ReadingDetails(val progress:Int?,val excerpts:List<ReadingExcerpt>,val incomplete:Boolean,val readSeconds:Long?=null)
+internal data class ReadingNotebook(val book:ReadingBook,val highlights:Int,val thoughts:Int,val bookmarks:Int,val progress:Int?)
+internal data class ReadingNotebookPage(val books:List<ReadingNotebook>,val totalBooks:Int?,val nextCursor:Long?,val incomplete:Boolean)
 
 /** Implements only documented, read-only calls to Tencent's official gateway. */
 internal class WeReadClient(private val transport:ContentTransport=ContentHttpTransport()) {
@@ -143,6 +146,29 @@ internal class WeReadClient(private val transport:ContentTransport=ContentHttpTr
         val mp=result.opt("mp");val articles=when(mp){is JSONObject->mp.length()>0;is JSONArray->mp.length()>0;is String->mp.isNotBlank();else->false}
         return ReadingShelf(list.distinctBy { (if(it.audio)"audio:" else "book:")+it.id },articles,truncated)
     }
+    /** A page of books with personal notes. The cursor is the last entry's sort value. */
+    fun notebooks(key:String,lastSort:Long=0):ReadingNotebookPage {
+        val parameters=JSONObject().put("count",20)
+        if(lastSort>0)parameters.put("lastSort",lastSort)
+        val result=call(key,"/user/notebooks",parameters)
+        val rows=result.optJSONArray("books") ?: throw ContentFailure("笔记本暂时无法读取，请稍后重试")
+        val books=ArrayList<ReadingNotebook>(rows.length())
+        for(i in 0 until rows.length()) {
+            val row=rows.optJSONObject(i) ?: continue
+            val info=row.optJSONObject("book") ?: continue
+            val id=row.text("bookId").ifBlank { info.text("bookId") };if(id.isBlank())continue
+            val book=ReadingBook(id,info.text("title").ifBlank { "未命名书籍" },info.text("author"),info.text("cover"),
+                info.text("readerLink").ifBlank { info.text("deepLink") },row.optInt("markedStatus")==1)
+            val progress=if(row.has("readingProgress")&&!row.isNull("readingProgress"))row.optInt("readingProgress").coerceIn(0,100) else null
+            books.add(ReadingNotebook(book,row.optInt("noteCount").coerceAtLeast(0),row.optInt("reviewCount").coerceAtLeast(0),
+                row.optInt("bookmarkCount").coerceAtLeast(0),progress))
+        }
+        val more=result.optInt("hasMore")==1
+        val cursor=if(rows.length()>0)rows.optJSONObject(rows.length()-1)?.optLong("sort") ?: 0L else 0L
+        val validCursor=cursor>0 && cursor!=lastSort
+        val total=if(result.has("totalBookCount")&&!result.isNull("totalBookCount"))result.optInt("totalBookCount").coerceAtLeast(0) else null
+        return ReadingNotebookPage(books.distinctBy { it.book.id },total,if(more&&validCursor)cursor else null,more&&!validCursor)
+    }
     fun detail(key:String,id:String):ReadingDetails {
         val highlightResult=runCatching { call(key,"/book/bookmarklist",JSONObject().put("bookId",id)) }
         val highlights=highlightResult.getOrNull() ?: JSONObject()
@@ -153,7 +179,8 @@ internal class WeReadClient(private val transport:ContentTransport=ContentHttpTr
         for(i in 0 until marks.length()){
             if(out.size>=500){incomplete=true;break}
             val o=marks.optJSONObject(i) ?: continue;val text=o.text("markText");if(text.isBlank())continue
-            out.add(ReadingExcerpt(text,chapters[o.optString("chapterUid")].orEmpty(),o.optLong("createTime"),false))
+            out.add(ReadingExcerpt(text,chapters[o.optString("chapterUid")].orEmpty(),o.optLong("createTime"),false,
+                chapterId=o.text("chapterUid"),range=o.text("range")))
         }
         var cursor=0L;var pages=0
         do {
@@ -163,7 +190,9 @@ internal class WeReadClient(private val transport:ContentTransport=ContentHttpTr
             for(i in 0 until reviews.length()){
                 if(out.size>=500){incomplete=true;break}
                 val r=reviews.optJSONObject(i)?.optJSONObject("review") ?: continue;val text=r.text("content");if(text.isBlank())continue
-                out.add(ReadingExcerpt(text,r.text("chapterName"),r.optLong("createTime"),true,r.text("abstract")))
+                val chapterId=r.text("chapterUid")
+                out.add(ReadingExcerpt(text,r.text("chapterName").ifBlank { chapters[chapterId].orEmpty() },
+                    r.optLong("createTime"),true,r.text("abstract"),chapterId,r.text("range")))
             }
             pages++;val next=response.optLong("synckey",0)
             val more=response.optInt("hasMore",0)==1
@@ -172,15 +201,14 @@ internal class WeReadClient(private val transport:ContentTransport=ContentHttpTr
             cursor=next
         } while(true)
         if(highlightResult.isFailure&&!reviewSucceeded)throw ContentFailure("划线与想法暂时无法读取，请稍后重试")
-        val progress=runCatching { call(key,"/book/getprogress",JSONObject().put("bookId",id)).optJSONObject("book") }
-            .getOrNull()?.let { if(it.has("progress"))it.optInt("progress").coerceIn(0,100) else null }
-        return ReadingDetails(progress,out.sortedByDescending { it.timestamp },incomplete)
+        val reading=runCatching { call(key,"/book/getprogress",JSONObject().put("bookId",id)).optJSONObject("book") }.getOrNull()
+        val progress=reading?.let { if(it.has("progress")&&!it.isNull("progress"))it.optInt("progress").coerceIn(0,100) else null }
+        val seconds=reading?.let { if(it.has("recordReadingTime")&&!it.isNull("recordReadingTime"))it.optLong("recordReadingTime").coerceAtLeast(0) else null }
+        return ReadingDetails(progress,out.sortedByDescending { it.timestamp },incomplete,seconds)
     }
 }
 
-internal data class MusicEntry(val id:String,val title:String,val subtitle:String,val cover:String,val url:String)
-internal data class MusicPage(val entries:List<MusicEntry>,val hasMore:Boolean)
-/** Reusable Streamable HTTP transport; provider-specific schemas live in adapters below. */
+/** Reusable Streamable HTTP transport for provider-specific adapters. */
 internal class McpHttpClient(private val url:String,private val token:String,private val transport:ContentTransport=ContentHttpTransport()) {
     private var session:String?=null;private var version="2025-11-25";private var nextId=0
     val tools=linkedSetOf<String>()
@@ -224,33 +252,5 @@ internal class McpHttpClient(private val url:String,private val token:String,pri
     fun call(name:String,args:JSONObject):JSONObject {
         if(name !in tools)throw ContentFailure("该 MCP 服务没有提供所需功能")
         return send("tools/call",JSONObject().put("name",name).put("arguments",args))
-    }
-}
-
-internal class McpMusicClient(url:String,token:String,transport:ContentTransport=ContentHttpTransport()) {
-    private val mcp=McpHttpClient(url,token,transport)
-    val tools:Set<String> get()=mcp.tools
-    fun connect():Set<String> = mcp.connect()
-    private fun call(name:String,args:JSONObject):JSONObject {
-        val response=mcp.call(name,args)
-        if(response.optBoolean("isError"))throw ContentFailure("音乐服务未能完成请求，请检查服务登录状态")
-        val structured=response.optJSONObject("structuredContent") ?: throw ContentFailure("音乐服务未返回支持的结构化数据")
-        if(structured.has("error_code"))throw ContentFailure("音乐服务未能完成请求，请检查服务登录状态")
-        return structured.optJSONObject("result") ?: structured
-    }
-    fun search(query:String,page:Int):MusicPage = entries(call("music_search",JSONObject().put("query",query).put("category","song").put("page",page)))
-    fun library(page:Int):MusicPage = entries(call("get_user_library",JSONObject().put("section","playlists").put("page",page)))
-    private fun entries(result:JSONObject):MusicPage {
-        val items=result.optJSONArray("items") ?: JSONArray();val out=ArrayList<MusicEntry>()
-        for(i in 0 until minOf(items.length(),100)){
-            val item=items.optJSONObject(i) ?: continue;val id=item.text("id");val title=item.text("title").ifBlank { item.text("name") }
-            if(id.isBlank()||title.isBlank())continue
-            val artists=item.optJSONArray("artists");val names=ArrayList<String>()
-            if(artists!=null)for(j in 0 until artists.length())artists.optJSONObject(j)?.text("name")?.takeIf { it.isNotBlank() }?.let { names.add(it) }
-            val sub=names.joinToString(" / ").ifBlank { item.text("creator") }
-            val cover=item.text("cover_url").ifBlank { item.optJSONObject("album")?.text("cover_url").orEmpty() }
-            out.add(MusicEntry(id,title,sub,cover,item.text("canonical_url")))
-        }
-        return MusicPage(out.distinctBy { it.id },result.optBoolean("has_more",false)||result.optJSONObject("page")?.optBoolean("has_more",false)==true)
     }
 }

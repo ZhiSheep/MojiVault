@@ -52,6 +52,7 @@ final class GlassCalendar {
         View view=activity.getWindow().getDecorView().findViewWithTag(OVERLAY_TAG);
         if(view instanceof Modal){((Modal)view).close();return true;}return false;
     }
+    static boolean showing(Activity activity){return activity.getWindow().getDecorView().findViewWithTag(OVERLAY_TAG) instanceof Modal;}
     private static final class Modal extends FrameLayout {
         private final FrameLayout host;
         private final View previousFocus;
