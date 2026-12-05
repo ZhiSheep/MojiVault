@@ -1,0 +1,22 @@
+name: Attach 1.7.1 APK
+on:
+  push:
+    branches: [attach-release-171]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: false
+      - name: Retrieve this release package
+        run: git lfs pull --include='builds/MojiVault-1.7.1.apk' --exclude=''
+      - name: Verify package
+        run: echo '7022ad99a6ae9bb287179e8ea3163da90c8c402b2588561d6a777ca290975ab8  builds/MojiVault-1.7.1.apk' | sha256sum --check
+      - name: Attach package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload v1.7.1 builds/MojiVault-1.7.1.apk
