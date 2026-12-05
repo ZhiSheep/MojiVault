@@ -1,0 +1,24 @@
+name: Publish 1.7.2 APK
+on:
+  push:
+    branches: [attach-release-172]
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: false
+      - name: Retrieve release package
+        run: git lfs pull --include='builds/MojiVault-1.7.2.apk' --exclude=''
+      - name: Verify package
+        run: echo '942f680f550d049a54192c1e5367d6852fd7a469e1963173b8afe5e0135e2ca3  builds/MojiVault-1.7.2.apk' | sha256sum --check
+      - name: Upload package and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload v1.7.2 builds/MojiVault-1.7.2.apk
+          gh release edit v1.7.2 --draft=false --latest
