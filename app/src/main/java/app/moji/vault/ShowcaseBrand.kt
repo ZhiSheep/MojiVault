@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
 
-/** A locally drawn sample tile; no remote favicon requests or user data. */
+/** Locally drawn brand tiles do not require remote favicon requests. */
 @Composable
 internal fun ShowcaseBrand(brand: String, size: Dp, modifier: Modifier = Modifier) {
     val outer = RoundedCornerShape(size * .25f)

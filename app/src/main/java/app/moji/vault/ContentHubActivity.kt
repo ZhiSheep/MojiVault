@@ -20,6 +20,8 @@ import java.util.UUID
 internal class ContentHubActivity:MojiActivity() {
     private val io=Executors.newSingleThreadExecutor()
     @Volatile private var revision=0
+    @Volatile private var modelTransport:ContentHttpTransport?=null
+    private var modelInProgress=false
     private var active:Future<*>?=null
     internal var page by mutableStateOf("reading");private set
     internal var readLinked by mutableStateOf(false);private set
@@ -35,11 +37,22 @@ internal class ContentHubActivity:MojiActivity() {
     internal var chosen by mutableStateOf<ReadingBook?>(null);private set
     internal var details by mutableStateOf<ReadingDetails?>(null);private set
     internal var showReadSettings by mutableStateOf(false)
+    internal var yearbook by mutableStateOf<ReadingYearbook?>(null);private set
+    internal var year by mutableStateOf(java.time.LocalDate.now().year);private set
+    internal var insights by mutableStateOf<ReadingInsights?>(null);private set
+    internal var showModelSettings by mutableStateOf(false)
+    internal var modelConfigured by mutableStateOf(false);private set
+    internal var modelKeyAvailable by mutableStateOf(false);private set
+    internal var modelBase by mutableStateOf("");private set
+    internal var modelName by mutableStateOf("");private set
+    internal var modelHost by mutableStateOf("");private set
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState);SecurityWindow.apply(this,window)
         val prefs=getSharedPreferences("content-connections",0)
         readLinked=prefs.contains("weread")
+        modelConfigured=prefs.contains("reading-model")
+        modelHost=prefs.getString("reading-model-host","").orEmpty()
         val root=FrameLayout(this)
         root.addView(ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -49,15 +62,19 @@ internal class ContentHubActivity:MojiActivity() {
         if(readLinked)refreshReading()
     }
     override fun onStart(){SecurityWindow.apply(this,window);super.onStart()}
-    override fun onDestroy(){revision++;active?.cancel(true);io.shutdownNow();super.onDestroy()}
-    @Deprecated("Deprecated in Java") override fun onBackPressed(){if(page=="detail")back() else super.onBackPressed()}
+    override fun onStop(){
+        if(modelInProgress){cancelPending();error="生成已暂停，返回后可重试"}
+        super.onStop()
+    }
+    override fun onDestroy(){cancelPending();io.shutdownNow();super.onDestroy()}
+    @Deprecated("Deprecated in Java") override fun onBackPressed(){if(page!="reading")back() else super.onBackPressed()}
     internal fun back(){
         cancelPending()
         page="reading"
     }
-    private fun cancelPending(){revision++;active?.cancel(true);loading=false;error=""}
+    private fun cancelPending(){revision++;active?.cancel(true);modelTransport?.cancel();modelTransport=null;modelInProgress=false;loading=false;error=""}
     private fun <T> run(work:()->T,done:(Result<T>)->Unit){
-        val ticket=++revision;active?.cancel(true);loading=true;error=""
+        val ticket=++revision;active?.cancel(true);modelTransport?.cancel();modelTransport=null;modelInProgress=false;loading=true;error=""
         active=io.submit {
             val result=runCatching(work)
             runOnUiThread { if(ticket==revision&&!isFinishing&&!isDestroyed){loading=false;done(result)} }
@@ -107,13 +124,75 @@ internal class ContentHubActivity:MojiActivity() {
             }.onFailure { error=message(it) } }
     }
     internal fun selectBook(book:ReadingBook){
-        chosen=book;details=null;page="detail";error=""
+        chosen=book;details=null;insights=null;page="detail";error=""
         if(book.audio){cancelPending();return}
         run({ val key=ContentSecrets.read(applicationContext,"weread")?.optString("key").orEmpty()
             if(key.isEmpty())throw ContentFailure("请先连接微信读书")
             WeReadClient().detail(key,book.id) }) { result -> result.onSuccess { details=it }.onFailure { error=message(it) } }
     }
     internal fun retryBook(){chosen?.let { selectBook(it) }}
+    internal fun openYearbook(){
+        cancelPending();page="yearbook";year=java.time.LocalDate.now().year;loadYearbook()
+    }
+    internal fun changeYear(delta:Int){
+        val next=(year+delta).coerceIn(1970,java.time.LocalDate.now().year)
+        if(next!=year){year=next;loadYearbook()}
+    }
+    internal fun loadYearbook(){
+        val requested=year;yearbook=null
+        run({ val key=ContentSecrets.read(applicationContext,"weread")?.optString("key").orEmpty()
+            if(key.isEmpty())throw ContentFailure("请先连接微信读书")
+            WeReadClient().yearbook(key,requested) }) { result -> result.onSuccess { yearbook=it }.onFailure { error=message(it) } }
+    }
+    internal fun openMosaic(){cancelPending();page="mosaic"}
+    internal fun openModelSettings(){
+        run({ try { ContentSecrets.read(applicationContext,"reading-model") } catch(_:Exception){ null } }) { result ->
+            result.onSuccess { config ->
+                modelBase=config?.optString("base").orEmpty();modelName=config?.optString("model").orEmpty()
+                modelKeyAvailable=!config?.optString("key").isNullOrBlank()
+                if(modelConfigured&&!modelKeyAvailable)error="保存的模型配置不可用，请重新填写密钥或移除配置"
+                showModelSettings=true
+            }.onFailure { error=message(it) }
+        }
+    }
+    internal fun saveModel(base:String,model:String,key:String){
+        run({ val old=try { ContentSecrets.read(applicationContext,"reading-model") } catch(_:Exception){ null }
+            val actual=resolveReadingModelKey(base,key,old)
+            val config=ReadingModelSettings(base.trim(),model.trim(),actual);config.endpoint()
+            ContentSecrets.write(applicationContext,"reading-model",JSONObject().put("base",config.base).put("model",config.model).put("key",config.key))
+            applicationContext.getSharedPreferences("content-connections",0).edit().putString("reading-model-host",config.host()).apply()
+            config.host() }) { result -> result.onSuccess { modelHost=it;modelConfigured=true;showModelSettings=false }
+            .onFailure { error=message(it) } }
+    }
+    internal fun removeModel(){
+        run({ ContentSecrets.clear(applicationContext,"reading-model")
+            applicationContext.getSharedPreferences("content-connections",0).edit().remove("reading-model-host").apply() }) { result ->
+            result.onSuccess { modelConfigured=false;modelKeyAvailable=false;modelHost="";modelBase="";modelName="";showModelSettings=false }
+                .onFailure { error=message(it) }
+        }
+    }
+    internal fun generateInsights(){
+        val book=chosen ?: return;val snapshot=details ?: return
+        run({ val config=ContentSecrets.read(applicationContext,"reading-model") ?: throw ContentFailure("请先配置模型服务")
+            val transport=ContentHttpTransport();modelTransport=transport
+            try {
+                if(Thread.currentThread().isInterrupted){transport.cancel();throw java.io.InterruptedIOException()}
+                ReadingInsightsClient(transport).generate(ReadingModelSettings(config.optString("base"),config.optString("model"),config.optString("key")),
+                    book,snapshot.excerpts,snapshot.incomplete)
+            } finally { if(modelTransport===transport)modelTransport=null }
+        }) { result -> modelInProgress=false;result.onSuccess { insights=it }.onFailure { error=message(it) } }
+        modelInProgress=true
+    }
+    internal fun saveReadingAction(action:ReadingAction){
+        val book=chosen ?: return
+        val body=buildString {
+            append(action.detail).append("\n\n来自《").append(book.title).append("》的阅读建议\n")
+            action.evidence.forEach { append("\n").append(if(it.thought)"想法：" else "划线：").append(it.text).append('\n') }
+        }
+        run({ NotesStore.get(applicationContext).save(0,"",action.title.take(150),body.take(49_900),"阅读行动","阅读",UUID.randomUUID().toString()) }) { result ->
+            result.onSuccess { Toast.makeText(this,"已保存到知识库",Toast.LENGTH_SHORT).show() }.onFailure { error="保存失败，请重试" }
+        }
+    }
     internal fun saveReadingNote(){
         val book=chosen ?: return;val entries=details?.excerpts ?: return;if(entries.isEmpty())return
         val content=buildString {

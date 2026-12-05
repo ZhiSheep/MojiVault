@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.moji.subscription">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35" />
+    <application android:label="Moji subscription test" android:usesCleartextTraffic="false" />
+    <instrumentation android:name="test.moji.subscription.SubscriptionScreenTest" android:targetPackage="app.moji.vault" />
+</manifest>

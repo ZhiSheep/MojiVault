@@ -84,10 +84,15 @@ internal object ContentSse {
 internal class ContentHttpTransport:ContentTransport {
     private val http=OkHttpClient.Builder().connectTimeout(7,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS)
         .callTimeout(30,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
+    private val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile private var active:okhttp3.Call?=null
+    fun cancel(){cancelled.set(true);active?.cancel()}
     override fun post(url:String,body:JSONObject,headers:Map<String,String>):ContentResponse {
+        if(cancelled.get())throw java.io.InterruptedIOException("Cancelled")
         val builder=Request.Builder().url(url).post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
         headers.forEach { (key,value)->builder.header(key,value) }
-        http.newCall(builder.build()).execute().use { response ->
+        val call=http.newCall(builder.build());active=call;if(cancelled.get())call.cancel()
+        try { call.execute().use { response ->
             val stream=response.body?.source()
             val type=response.header("Content-Type").orEmpty()
             val text=if(stream==null)"" else if(type.startsWith("text/event-stream",true)) {
@@ -98,7 +103,7 @@ internal class ContentHttpTransport:ContentTransport {
                 buffer.readUtf8()
             }
             return ContentResponse(response.code,text,response.header("Mcp-Session-Id"))
-        }
+        } } finally { if(active===call)active=null }
     }
     companion object { private const val MAX_BYTES=4*1024*1024 }
 }
@@ -108,7 +113,8 @@ internal data class ReadingBook(val id:String,val title:String,val author:String
 internal data class ReadingShelf(val books:List<ReadingBook>,val articles:Boolean,val truncated:Boolean)
 internal data class ReadingExcerpt(val text:String,val chapter:String,val timestamp:Long,val thought:Boolean,val original:String="",
                                    val chapterId:String="",val range:String="")
-internal data class ReadingDetails(val progress:Int?,val excerpts:List<ReadingExcerpt>,val incomplete:Boolean,val readSeconds:Long?=null)
+internal data class ReadingDetails(val progress:Int?,val excerpts:List<ReadingExcerpt>,val incomplete:Boolean,val readSeconds:Long?=null,
+                                   val intro:String="",val category:String="")
 internal data class ReadingNotebook(val book:ReadingBook,val highlights:Int,val thoughts:Int,val bookmarks:Int,val progress:Int?)
 internal data class ReadingNotebookPage(val books:List<ReadingNotebook>,val totalBooks:Int?,val nextCursor:Long?,val incomplete:Boolean)
 
@@ -122,7 +128,15 @@ internal class WeReadClient(private val transport:ContentTransport=ContentHttpTr
         if(response.status !in 200..299)throw ContentFailure("微信读书暂时无法连接（${response.status}）")
         val json=try { JSONObject(response.body) } catch(_:Exception){throw ContentFailure("微信读书返回的数据无法读取")}
         if(json.optInt("errcode",0)!=0)throw ContentFailure("微信读书未能完成请求，请检查 Key 或稍后重试")
-        return json.optJSONObject("data")?.takeIf { it.has("books")||it.has("albums")||it.has("mp")||it.has("updated")||it.has("reviews")||it.has("book") } ?: json
+        return json.optJSONObject("data")?.takeIf { data ->
+            listOf("books","albums","mp","updated","reviews","book","intro","title",
+                "readStat","readDays","totalReadTime","dailyReadTimes","readLongest").any(data::has)
+        } ?: json
+    }
+    fun yearbook(key:String,year:Int):ReadingYearbook {
+        if(year !in 1970..java.time.LocalDate.now().year)throw ContentFailure("无法查看该年份")
+        val base=java.time.LocalDate.of(year,7,1).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+        return parseReadingYearbook(year,call(key,"/readdata/detail",JSONObject().put("mode","annually").put("baseTime",base)))
     }
     fun shelf(key:String):ReadingShelf {
         val result=call(key,"/shelf/sync");val list=ArrayList<ReadingBook>();var truncated=false
@@ -204,7 +218,10 @@ internal class WeReadClient(private val transport:ContentTransport=ContentHttpTr
         val reading=runCatching { call(key,"/book/getprogress",JSONObject().put("bookId",id)).optJSONObject("book") }.getOrNull()
         val progress=reading?.let { if(it.has("progress")&&!it.isNull("progress"))it.optInt("progress").coerceIn(0,100) else null }
         val seconds=reading?.let { if(it.has("recordReadingTime")&&!it.isNull("recordReadingTime"))it.optLong("recordReadingTime").coerceAtLeast(0) else null }
-        return ReadingDetails(progress,out.sortedByDescending { it.timestamp },incomplete,seconds)
+        val info=runCatching { call(key,"/book/info",JSONObject().put("bookId",id)) }.getOrNull()
+        val bookInfo=info?.optJSONObject("book") ?: info
+        return ReadingDetails(progress,out.sortedByDescending { it.timestamp },incomplete,seconds,
+            bookInfo?.text("intro").orEmpty(),bookInfo?.text("category").orEmpty())
     }
 }
 

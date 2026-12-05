@@ -31,6 +31,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
 internal fun ShowcaseChrome(activity: ShowcaseActivity, safeSource: View, state: ShowcaseState) {
+    if(state.dialog!=null)return
     val labels=listOf("概览","日历","报告","钱包")
     val icons=listOf(R.drawable.phosphor_list,R.drawable.phosphor_calendar_blank,R.drawable.phosphor_chart_line_up,R.drawable.phosphor_credit_card)
     val indicator by animateFloatAsState(state.page.toFloat(),
@@ -61,7 +62,7 @@ internal fun ShowcaseChrome(activity: ShowcaseActivity, safeSource: View, state:
                 }
             }
             Box(Modifier.size(62.dp).clip(RoundedCornerShape(50)).clickable(role=Role.Button){state.dialog=ShowcaseDialog.Search}
-                .semantics { contentDescription="搜索示例项目" },contentAlignment=Alignment.Center) {
+                .semantics { contentDescription="搜索订阅" },contentAlignment=Alignment.Center) {
                 AndroidView(factory={ context -> FrameLayout(context).apply {
                     importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     Glass.showcaseDock(this,safeSource,android.graphics.Color.rgb(244,244,244),32)

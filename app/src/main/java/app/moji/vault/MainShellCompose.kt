@@ -399,7 +399,7 @@ private fun SearchRows(rows: List<MainSearchRow>) {
 private data class ToolItem(val icon: String, val title: String, val subtitle: String, val key: String)
 private val tools = listOf(ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
     ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("config","配置中心","规则文件与 AI 规范","config"),ToolItem("clock","时间记录","日期与倒计时","time"),
-    ToolItem("calendar","视觉样例","日历与票据界面","showcase"),ToolItem("receipt","小票机","把一天装进小票","receipt"),
+    ToolItem("calendar","订阅日历","订阅、日历和账单","showcase"),ToolItem("receipt","小票机","把一天装进小票","receipt"),
     ToolItem("book-open-text","微信读书","书架与阅读记录","content"))
 @Composable
 private fun Tools(onCommand: (String)->Unit) {

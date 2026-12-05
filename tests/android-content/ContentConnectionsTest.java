@@ -25,7 +25,7 @@ public final class ContentConnectionsTest extends Instrumentation {
             ClassLoader cl=ctx.getClassLoader();Class<?> transport=cl.loadClass("app.moji.vault.ContentTransport");
             Class<?> response=cl.loadClass("app.moji.vault.ContentResponse");
             Constructor<?> resp=response.getConstructor(int.class,String.class,String.class);
-            final boolean[] failReview={false};
+            final boolean[] failReview={false},annualDaily={true};
             Object readerMock=Proxy.newProxyInstance(cl,new Class[]{transport},(proxy,method,args)->{
                 if(!method.getName().equals("post"))return null;
                 String url=(String)args[0];JSONObject body=(JSONObject)args[1];Map<?,?> headers=(Map<?,?>)args[2];
@@ -66,6 +66,14 @@ public final class ContentConnectionsTest extends Instrumentation {
                         else {expect(body.optLong("synckey")==42,"review cursor");result.put("reviews",new JSONArray()).put("hasMore",0);}
                         break;
                     case "/book/getprogress":result.put("book",new JSONObject().put("progress",1).put("recordReadingTime",3661));break;
+                    case "/book/info":result.put("intro","一本书的真实简介").put("category","文学");break;
+                    case "/readdata/detail":
+                        expect("annually".equals(body.getString("mode")),"annual report must use the annual mode");
+                        result.put("totalReadTime",3661).put("readDays",5)
+                            .put("readStat",new JSONArray().put(new JSONObject().put("stat","读过").put("counts","18本")))
+                            .put("readLongest",new JSONArray().put(new JSONObject().put("book",new JSONObject().put("bookId","b1").put("title","书一").put("cover","https://x.qq.com/a"))));
+                        if(annualDaily[0])result.put("dailyReadTimes",new JSONObject().put("1767312000",3600).put("1767398400",0));
+                        return resp.newInstance(200,new JSONObject().put("data",result).toString(),null);
                     default:throw new AssertionError("unexpected WeRead API: "+api);
                 }
                 return resp.newInstance(200,result.toString(),null);
@@ -90,6 +98,13 @@ public final class ContentConnectionsTest extends Instrumentation {
             Object details=reader.getMethod("detail",String.class,String.class).invoke(client,"wrk-test-value","b1");
             expect(((Integer)details.getClass().getMethod("getProgress").invoke(details))==1,"progress 1 must mean 1 percent");
             expect(((Long)details.getClass().getMethod("getReadSeconds").invoke(details))==3661L,"reading time must remain in seconds");
+            expect("一本书的真实简介".equals(details.getClass().getMethod("getIntro").invoke(details)),"book overview should use the official intro");
+            Object annual=reader.getMethod("yearbook",String.class,int.class).invoke(client,"wrk-test-value",2026);
+            expect(((Long)annual.getClass().getMethod("getTotalSeconds").invoke(annual))==3661L,"annual total must use seconds and not sum daily data");
+            expect(((Map<?,?>)annual.getClass().getMethod("getDays").invoke(annual)).size()==2,"annual daily data and zero values must remain distinguishable");
+            expect("18本".equals(((Map<?,?>)annual.getClass().getMethod("getStatistics").invoke(annual)).get("读过")),"annual counts");
+            annualDaily[0]=false;Object noDaily=reader.getMethod("yearbook",String.class,int.class).invoke(client,"wrk-test-value",2026);
+            expect(noDaily.getClass().getMethod("getDays").invoke(noDaily)==null,"missing daily detail must not become zero reading");
             expect(((List<?>)details.getClass().getMethod("getExcerpts").invoke(details)).size()==2,"highlights and personal thoughts missing");
             List<?> excerpts=(List<?>)details.getClass().getMethod("getExcerpts").invoke(details);
             Method cards=cl.loadClass("app.moji.vault.ReadingPresentationKt").getMethod("readingCards",List.class,String.class);
@@ -104,6 +119,39 @@ public final class ContentConnectionsTest extends Instrumentation {
             expect(((List<?>)cards.invoke(null,mixed,"全部")).size()==2,"different chapters must not be merged");
             failReview[0]=true;Object partial=reader.getMethod("detail",String.class,String.class).invoke(client,"wrk-test-value","b1");
             expect(((List<?>)partial.getClass().getMethod("getExcerpts").invoke(partial)).size()==1&&(Boolean)partial.getClass().getMethod("getIncomplete").invoke(partial),"partial failure should preserve highlights");
+            Object thoughts1=excerpt.getConstructor(String.class,String.class,long.class,boolean.class,String.class,String.class,String.class)
+                .newInstance("过去的想法","一",1767312000L,true,"","","");
+            Object thoughts2=excerpt.getConstructor(String.class,String.class,long.class,boolean.class,String.class,String.class,String.class)
+                .newInstance("现在的想法","二",1767398400L,true,"","","");
+            Object highlight=excerpt.getConstructor(String.class,String.class,long.class,boolean.class,String.class,String.class,String.class)
+                .newInstance("书中原文","二",1767398400L,false,"","","");
+            JSONObject analysis=new JSONObject()
+                .put("shifts",new JSONArray().put(new JSONObject().put("title","变化").put("before","过去").put("after","现在")
+                    .put("evidence_ids",new JSONArray().put("E1").put("E2")))
+                    .put(new JSONObject().put("title","无依据").put("before","旧").put("after","新").put("evidence_ids",new JSONArray().put("E3").put("E99"))))
+                .put("actions",new JSONArray().put(new JSONObject().put("title","试一次").put("detail","写下一个想法").put("evidence_ids",new JSONArray().put("E3")))
+                    .put(new JSONObject().put("title","虚构").put("detail","不应显示").put("evidence_ids",new JSONArray().put("E99"))));
+            Object modelMock=Proxy.newProxyInstance(cl,new Class[]{transport},(proxy,method,args)->{
+                if(!method.getName().equals("post"))return null;
+                expect("https://model.example/v1/chat/completions".equals(args[0]),"AI endpoint");
+                expect("Bearer model-test".equals(((Map<?,?>)args[2]).get("Authorization")),"AI credential should only go to the selected model");
+                JSONObject body=(JSONObject)args[1];expect("test-model".equals(body.getString("model")),"AI model name");
+                JSONObject envelope=new JSONObject().put("choices",new JSONArray().put(new JSONObject().put("message",new JSONObject().put("content",analysis.toString()))));
+                return resp.newInstance(200,envelope.toString(),null);
+            });
+            Class<?> settingsType=cl.loadClass("app.moji.vault.ReadingModelSettings"),aiType=cl.loadClass("app.moji.vault.ReadingInsightsClient");
+            Object settings=settingsType.getConstructor(String.class,String.class,String.class).newInstance("https://model.example/v1","test-model","model-test");
+            Object modelClient=aiType.getConstructor(transport).newInstance(modelMock);
+            Object book=((List<?>)shelf.getClass().getMethod("getBooks").invoke(shelf)).get(0);
+            Object analyzed=aiType.getMethod("generate",settingsType,book.getClass(),List.class,boolean.class)
+                .invoke(modelClient,settings,book,java.util.Arrays.asList(thoughts1,thoughts2,highlight),false);
+            expect(((List<?>)analyzed.getClass().getMethod("getShifts").invoke(analyzed)).size()==1,"cognition must cite two dated thoughts");
+            expect(((List<?>)analyzed.getClass().getMethod("getActions").invoke(analyzed)).size()==1,"actions without real evidence must be rejected");
+            boolean insecureModel=false;try{
+                Object invalid=settingsType.getConstructor(String.class,String.class,String.class).newInstance("http://model.example/v1","test-model","model-test");
+                settingsType.getMethod("endpoint").invoke(invalid);
+            }catch(InvocationTargetException expected){insecureModel=true;}
+            expect(insecureModel,"model keys must never be sent over cleartext HTTP");
             final int[] initialized={0};
             Object mcpMock=Proxy.newProxyInstance(cl,new Class[]{transport},(proxy,method,args)->{
                 if(!method.getName().equals("post"))return null;

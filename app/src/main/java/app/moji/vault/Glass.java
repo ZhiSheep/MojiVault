@@ -90,7 +90,7 @@ class Glass extends Drawable {
         } else pill.setBackground(surface(pill.getContext(),tint,radiusDp));
     }
 
-    /** The isolated visual sample keeps its reference material regardless of the app theme. */
+    /** The subscription calendar keeps its reference material regardless of the app theme. */
     static void showcaseDock(View pill,View safeScrollLayer,int tint,int radiusDp) {
         if(Build.VERSION.SDK_INT>=31 && safeScrollLayer!=null && eligible(pill,safeScrollLayer)) {
             LiveDock material=new LiveDock(pill,safeScrollLayer,tint,radiusDp,false,false);

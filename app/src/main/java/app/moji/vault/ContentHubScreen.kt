@@ -81,21 +81,27 @@ import kotlin.coroutines.resume
 
 @Composable
 internal fun ContentHubScreen(owner:ContentHubActivity) {
-    BackHandler(enabled=owner.page=="detail") { owner.back() }
+    BackHandler(enabled=owner.page!="reading") { owner.back() }
     val saved=rememberSaveableStateHolder()
     AnimatedContent(targetState=owner.page,transitionSpec={
         if(Motion.enabled()) fadeIn(tween(180)) togetherWith fadeOut(tween(120))
         else fadeIn(snap()) togetherWith fadeOut(snap())
     },label="reading navigation") { page ->
         saved.SaveableStateProvider(page) {
-            if(page=="detail") ReadingDetailScreen(owner) else ReadingScreen(owner)
+            when(page) {
+                "detail" -> ReadingDetailScreen(owner)
+                "yearbook" -> ReadingYearbookScreen(owner)
+                "mosaic" -> ReadingMosaicScreen(owner)
+                else -> ReadingScreen(owner)
+            }
         }
     }
     if(owner.showReadSettings)ReadingConnectDialog(owner)
+    if(owner.showModelSettings)ReadingModelDialog(owner)
 }
 
 @Composable
-private fun ContentHeader(title:String,action:String?=null,onAction:()->Unit={}) {
+internal fun ContentHeader(title:String,action:String?=null,onAction:()->Unit={}) {
     val c=MojiTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min=64.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(title,Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=25.sp,fontWeight=FontWeight.Bold)
@@ -104,7 +110,7 @@ private fun ContentHeader(title:String,action:String?=null,onAction:()->Unit={})
 }
 
 @Composable
-private fun StatusLine(owner:ContentHubActivity,retry:()->Unit) {
+internal fun StatusLine(owner:ContentHubActivity,retry:()->Unit) {
     val c=MojiTheme.colors
     if(owner.loading)Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp,color=c.muted)
@@ -122,7 +128,7 @@ private fun ReadingScreen(owner:ContentHubActivity) {
     var filter by rememberSaveable { mutableStateOf("全部") }
     var query by rememberSaveable { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=20.dp)) {
-        ContentHeader("微信读书",if(owner.readLinked)"管理" else null) { owner.showReadSettings=true }
+        ReadingHubHeader(owner)
         if(!owner.readLinked) {
             ReadingWelcome { owner.showReadSettings=true }
             StatusLine(owner) { owner.showReadSettings=true }
@@ -204,6 +210,22 @@ private fun ReadingScreen(owner:ContentHubActivity) {
 }
 
 @Composable
+private fun ReadingHubHeader(owner:ContentHubActivity) {
+    val c=MojiTheme.colors
+    Row(Modifier.fillMaxWidth().heightIn(min=64.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text("微信读书",Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=25.sp,fontWeight=FontWeight.Bold,
+            maxLines=1,overflow=TextOverflow.Ellipsis)
+        if(owner.readLinked) {
+            TextButton(onClick={owner.openYearbook()},contentPadding=PaddingValues(horizontal=8.dp)) { Text("年鉴",color=c.foreground,fontSize=13.sp) }
+            TextButton(onClick={owner.openMosaic()},contentPadding=PaddingValues(horizontal=8.dp)) { Text("拼图",color=c.foreground,fontSize=13.sp) }
+            IconButton(onClick={owner.showReadSettings=true},modifier=Modifier.size(40.dp)) {
+                Icon(painterResource(R.drawable.lucide_settings_2),"连接设置",Modifier.size(20.dp),tint=c.foreground)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ReadingWelcome(connect:()->Unit) {
     val c=MojiTheme.colors
     Column(Modifier.fillMaxWidth().padding(top=18.dp).clip(RoundedCornerShape(MojiTheme.corner(20))).background(c.surface).padding(22.dp)) {
@@ -215,7 +237,7 @@ private fun ReadingWelcome(connect:()->Unit) {
 }
 
 @Composable
-private fun ReadingTabs(labels:List<String>,selected:Int,onSelect:(Int)->Unit) {
+internal fun ReadingTabs(labels:List<String>,selected:Int,onSelect:(Int)->Unit) {
     val c=MojiTheme.colors
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(28.dp)) {
         labels.forEachIndexed { index,label ->
@@ -247,7 +269,7 @@ private fun ReadingSearch(value:String,onValueChange:(String)->Unit,hint:String)
 }
 
 @Composable
-private fun FilterPill(label:String,selected:Boolean,action:()->Unit) {
+internal fun FilterPill(label:String,selected:Boolean,action:()->Unit) {
     val c=MojiTheme.colors
     Box(Modifier.heightIn(min=38.dp).semantics { this.selected=selected }.clip(RoundedCornerShape(50)).background(if(selected)MojiTheme.subtleSelection else Color.Transparent)
         .clickable(onClick=action).padding(horizontal=12.dp),contentAlignment=Alignment.Center) {
@@ -295,6 +317,7 @@ private fun NotebookRow(notebook:ReadingNotebook,onClick:()->Unit) {
 private fun ReadingDetailScreen(owner:ContentHubActivity) {
     val c=MojiTheme.colors;val book=owner.chosen ?: return;val details=owner.details
     var filter by rememberSaveable(book.id) { mutableStateOf("全部") }
+    var section by rememberSaveable(book.id) { mutableIntStateOf(0) }
     val notebook=owner.notebooks?.firstOrNull { it.book.id==book.id }
     val progress=details?.progress ?: notebook?.progress
     val cards=remember(details,filter) { readingCards(details?.excerpts.orEmpty(),filter) }
@@ -320,43 +343,52 @@ private fun ReadingDetailScreen(owner:ContentHubActivity) {
                 }
             }
         }
-        item {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("阅读笔记",Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
-                if(details!=null&&details.excerpts.isNotEmpty())TextButton(onClick={owner.saveReadingNote()},enabled=!owner.loading) {
-                    Text("保存到知识库",color=c.foreground,fontSize=13.sp)
-                }
-            }
-        }
-        item { StatusLine(owner) { owner.retryBook() } }
+        item { ReadingTabs(listOf("总览","卡片","认知","下一步"),section) { section=it } }
+        item { StatusLine(owner) {
+            if(section>=2) { if(owner.modelConfigured)owner.generateInsights() else owner.openModelSettings() }
+            else owner.retryBook()
+        } }
         if(book.audio)item { Text("有声书暂无划线内容",Modifier.padding(vertical=28.dp),color=c.muted,fontSize=14.sp) }
         else if(details!=null) {
-            item {
-                val highlights=details.excerpts.count { !it.thought };val thoughts=details.excerpts.count { it.thought }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top=3.dp,bottom=14.dp),
-                    horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                    listOf("全部","划线","想法").forEach { value ->
-                        val label=when(value){"划线"->"划线 $highlights";"想法"->"想法 $thoughts";else->"全部"}
-                        FilterPill(label,filter==value) { filter=value }
+            when(section) {
+                0 -> item { ReadingOverview(details,{section=1},{section=3}) }
+                1 -> {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(top=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("阅读笔记",Modifier.weight(1f),color=c.foreground,fontSize=18.sp,fontWeight=FontWeight.SemiBold)
+                            if(details.excerpts.isNotEmpty())TextButton(onClick={owner.saveReadingNote()},enabled=!owner.loading) {
+                                Text("保存到知识库",color=c.foreground,fontSize=13.sp)
+                            }
+                        }
+                        val highlights=details.excerpts.count { !it.thought };val thoughts=details.excerpts.count { it.thought }
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top=3.dp,bottom=14.dp),
+                            horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                            listOf("全部","划线","想法").forEach { value ->
+                                val label=when(value){"划线"->"划线 $highlights";"想法"->"想法 $thoughts";else->"全部"}
+                                FilterPill(label,filter==value) { filter=value }
+                            }
+                        }
                     }
+                    if(cards.isEmpty())item {
+                        Text(if(details.excerpts.isEmpty())"还没有划线或想法" else "这里还没有内容",
+                            Modifier.fillMaxWidth().padding(vertical=30.dp),color=c.muted,fontSize=14.sp,textAlign=TextAlign.Center)
+                    }
+                    itemsIndexed(cards,key={index,card -> "$index:${card.chapter.hashCode()}:${card.quote.hashCode()}:${card.timestamp}" }) { _,card ->
+                        ReadingRecordCard(card)
+                    }
+                    if(notebook!=null&&notebook.bookmarks>0)item {
+                        Text("${notebook.bookmarks} 个书签可在微信读书中查看",Modifier.padding(top=8.dp),color=c.muted,fontSize=12.sp)
+                    }
+                    if(details.incomplete)item { Text("部分内容暂时不可用或未显示",Modifier.padding(top=12.dp),color=c.muted,fontSize=12.sp) }
                 }
+                2 -> item { ReadingInsightsPanel(owner,true) }
+                else -> item { ReadingInsightsPanel(owner,false) }
             }
-            if(cards.isEmpty())item {
-                Text(if(details.excerpts.isEmpty())"还没有划线或想法" else "这里还没有内容",
-                    Modifier.fillMaxWidth().padding(vertical=30.dp),color=c.muted,fontSize=14.sp,textAlign=TextAlign.Center)
-            }
-            itemsIndexed(cards,key={index,card -> "$index:${card.chapter.hashCode()}:${card.quote.hashCode()}:${card.timestamp}" }) { _,card ->
-                ReadingRecordCard(card)
-            }
-            if(notebook!=null&&notebook.bookmarks>0)item {
-                Text("${notebook.bookmarks} 个书签可在微信读书中查看",Modifier.padding(top=8.dp),color=c.muted,fontSize=12.sp)
-            }
-            if(details.incomplete)item { Text("部分内容暂时不可用或未显示",Modifier.padding(top=12.dp),color=c.muted,fontSize=12.sp) }
         }
     }
 }
 
-private fun formatReadingTime(seconds:Long):String {
+internal fun formatReadingTime(seconds:Long):String {
     val hours=seconds/3600;val minutes=(seconds%3600)/60
     return when {
         hours>0&&minutes>0->"阅读 $hours 小时 $minutes 分钟"
@@ -367,7 +399,7 @@ private fun formatReadingTime(seconds:Long):String {
 }
 
 @Composable
-private fun ReadingRecordCard(card:ReadingCard) {
+internal fun ReadingRecordCard(card:ReadingCard) {
     val c=MojiTheme.colors
     val date=if(card.timestamp>0)runCatching { DateTimeFormatter.ofPattern("yyyy.MM.dd").format(Instant.ofEpochSecond(card.timestamp).atZone(ZoneId.systemDefault())) }.getOrDefault("") else ""
     Column(Modifier.fillMaxWidth().padding(bottom=12.dp).clip(RoundedCornerShape(MojiTheme.corner(16))).background(c.surface).padding(17.dp)) {
@@ -390,7 +422,7 @@ private fun ReadingRecordCard(card:ReadingCard) {
 }
 
 @Composable
-private fun ReadingLongText(value:String,modifier:Modifier=Modifier,serif:Boolean) {
+internal fun ReadingLongText(value:String,modifier:Modifier=Modifier,serif:Boolean) {
     val c=MojiTheme.colors
     var expanded by rememberSaveable(value) { mutableStateOf(false) }
     var overflow by remember(value) { mutableStateOf(false) }
@@ -420,7 +452,7 @@ private fun ReadingConnectDialog(owner:ContentHubActivity) {
 }
 
 /** Covers are bounded, loaded only while visible, and never contain account credentials. */
-private object ContentCovers {
+internal object ContentCovers {
     private val http=OkHttpClient.Builder().connectTimeout(5,TimeUnit.SECONDS).readTimeout(8,TimeUnit.SECONDS)
         .callTimeout(12,TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
     private val cache=object:LruCache<String,Bitmap>(8*1024*1024) { override fun sizeOf(key:String,value:Bitmap)=value.byteCount }
@@ -462,7 +494,7 @@ private object ContentCovers {
 }
 
 @Composable
-private fun RemoteCover(url:String,label:String,modifier:Modifier=Modifier) {
+internal fun RemoteCover(url:String,label:String,modifier:Modifier=Modifier) {
     val c=MojiTheme.colors
     val image by produceState<Bitmap?>(null,url) { value=null;if(url.isNotBlank())value=ContentCovers.load(url) }
     Box(modifier.clip(RoundedCornerShape(6.dp)).background(c.raised).border(.5.dp,c.line,RoundedCornerShape(6.dp)),contentAlignment=Alignment.Center) {
