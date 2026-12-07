@@ -21,6 +21,7 @@ public final class MainActivity extends MojiActivity {
     private static final String[][] COMMANDS={
         {"vault","密码库","账号与历史版本","账号 账户 主密码 vault"},
         {"inbox","通知助手","统计与通知记录","消息 统计 广告 推广 通知"},
+        {"remotePush","远程推送","Google 推送测试与设备注册","Firebase FCM 谷歌 远程 推送"},
         {"web","知识库","笔记与网页记录","网页 浏览 网站 网址 收藏 知识 笔记"},
         {"config","配置中心","规则文件与 AI 规范","AI JSON 规则 配置 导入 导出"},
         {"time","时间记录","日期与倒计时","日期 到期 会员 纪念日 倒计时 时间"},
@@ -35,7 +36,7 @@ public final class MainActivity extends MojiActivity {
     };
     private String page="home";
     private int lastTheme,lastStyle;
-    private boolean previewVault,foreground;
+    private boolean previewVault,foreground,resumedBefore;
     private String previousPage="";
     // Keep the in-flight indicator position when a rapid tab tap rebuilds the shell.
     private float navIndicator=Float.NaN;
@@ -71,7 +72,10 @@ public final class MainActivity extends MojiActivity {
     private LocalDate noticeDay;
     private final Runnable lookup=this::updateSearch;
     private final Runnable notificationChanged=this::refreshNotifications;
-    private final Runnable refreshHome=()->{if(foreground&&"home".equals(page))refresh();};
+    private final Runnable refreshHome=()->{
+        if(!foreground||!"home".equals(page))return;
+        refresh();if(shell!=null&&!shell.currentQuery().isEmpty())updateSearch();
+    };
     private final Runnable dateChanged=()->{if(!LocalDate.now().equals(noticeDay))refreshNotifications();refreshTime();scheduleDateRefresh();};
 
     @Override protected void onCreate(Bundle saved){
@@ -92,9 +96,16 @@ public final class MainActivity extends MojiActivity {
         to.addFlags(incoming.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION));startActivity(to);
     }
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("page",page);}
-    @Override protected void onResume(){super.onResume();foreground=true;NotificationStore.watch(notificationChanged);if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();refresh();scheduleDateRefresh();if(shell!=null&&!shell.currentQuery().isEmpty())updateSearch();}
+    @Override protected void onResume(){
+        super.onResume();foreground=true;NotificationStore.watch(notificationChanged);
+        if(lastTheme!=Ui.theme(this)||lastStyle!=Ui.style(this))draw();
+        main.removeCallbacks(refreshHome);
+        if(!resumedBefore||!Motion.enabled())refreshHome.run();
+        else if("home".equals(page))main.postDelayed(refreshHome,230);
+        resumedBefore=true;scheduleDateRefresh();
+    }
     @Override protected void onPause(){foreground=false;platformBackPreview=false;if(shell!=null)shell.cancelBackPreview();GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;NotificationStore.unwatch(notificationChanged);super.onPause();}
-    @Override protected void onDestroy(){if(shell!=null)shell.cancelBackPreview();searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);io.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){if(shell!=null){shell.dispose();shell=null;}searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
         main.removeCallbacks(dateChanged);if(!foreground||!"home".equals(page)||homeCompose==null)return;long now=System.currentTimeMillis();
         main.postDelayed(dateChanged,60_000-now%60_000+250);
@@ -114,6 +125,7 @@ public final class MainActivity extends MojiActivity {
             case "bookmarks":start(KnowledgeActivity.class,null);break;
             case "inbox":start(NotificationsActivity.class,null);break;
             case "sources":start(NotificationsActivity.class,"settings");break;
+            case "remotePush":start(RemotePushActivity.class,null);break;
             case "backup":start(BackupActivity.class,null);break;
             case "config":start(ConfigActivity.class,null);break;
             case "time":start(TimeActivity.class,null);break;
@@ -138,7 +150,7 @@ public final class MainActivity extends MojiActivity {
     }
     private void draw(){
         main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;
-        if(shell!=null)shell.cancelBackPreview();shell=null;
+        MainShellCompose previous=shell;if(previous!=null)previous.cancelBackPreview();shell=null;
         noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
         if(homeCompose==null)homeCompose=new HomeCardsCompose(
                 ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination));
@@ -157,6 +169,7 @@ public final class MainActivity extends MojiActivity {
             if(current==shell)current.setNavigationVisible(!keyboard);
         });
         Ui.window(this,root);
+        if(previous!=null)previous.dispose();
     }
     private void searchChanged(String term){
         searchRevision++;main.removeCallbacks(lookup);main.postDelayed(lookup,100);
@@ -294,6 +307,7 @@ public final class MainActivity extends MojiActivity {
         if(ime!=null)ime.hideSoftInputFromWindow(shell.getContent().getWindowToken(),0);
         shell.dismissKeyboard();
     }
+    @Override protected boolean previewRootOnBack(){return !"home".equals(page)||shell==null||shell.currentQuery().isEmpty();}
     @Override protected boolean startBackPreview(boolean fromRight){
         if(!Motion.enabled()||shell==null||"home".equals(page)||GlassMenu.showing(this))return false;
         backPreviewSource=page;backPreviewTarget="appearance".equals(page)?"settings":"home";

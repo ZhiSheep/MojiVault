@@ -45,15 +45,16 @@ public final class KnowledgeActivity extends MojiActivity {
     private final Runnable scanIcons=this::loadVisibleIcons;
     private final List<PendingIcon> pendingIcons=new ArrayList<>();
     private final List<PendingIcon> activeIcons=new ArrayList<>();
+    private List<String> cachedFolders=Collections.emptyList();
     private int page=LIST,filter=0,limit=BATCH;
     private int renderedTheme=-1,renderedStyle=-1;
     private volatile int generation;
     private String query="",folder="",kind="note",revision="",creationToken="";
     private long id;
-    private boolean busy,external,readerLaunched;
+    private boolean busy,external,readerLaunched,resumedBefore;
     private String[] initial;
     private KnowledgeEditorCompose editor;
-    private KnowledgeFoldersCompose folderControls;
+    private KnowledgeFilterCompose filterControls;
     private KnowledgeHeaderCompose header;
     private FrameLayout root;
     private LinearLayout content,results;
@@ -86,22 +87,19 @@ public final class KnowledgeActivity extends MojiActivity {
     private int dp(int value){return Ui.dp(this,value);}
     private void begin(int mode,String heading,Runnable back){
         boolean transition=root!=null&&page!=mode;
-        main.removeCallbacks(search);main.removeCallbacks(scanIcons);cancelVisibleIcons();pendingIcons.clear();generation++;page=mode;results=null;folderControls=null;
+        main.removeCallbacks(search);main.removeCallbacks(scanIcons);cancelVisibleIcons();pendingIcons.clear();generation++;page=mode;results=null;filterControls=null;
         if(mode!=EDIT)editor=null;
         renderedTheme=Ui.theme(this);renderedStyle=Ui.style(this);
         root=new FrameLayout(this);LinearLayout screen=Ui.column(this);root.addView(screen,new FrameLayout.LayoutParams(-1,-1));
-        header=new KnowledgeHeaderCompose(this,heading,mode==LIST,filter,anchor->
-            new GlassMenu(this,anchor,scrollLayer).title("内容范围")
-                .item(filter==0?"check":"book-open","全部记录",()->setFilter(0))
-                .item(filter==1?"check":"book-open-text","仅笔记",()->setFilter(1))
-                .item(filter==2?"check":"globe","仅网页",()->setFilter(2)).show(),this::showAddMenu);
+        header=new KnowledgeHeaderCompose(this,heading,mode==LIST,this::showAddMenu);
         screen.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root,transition);content.requestFocus();
     }
     private void list(){
         creationToken="";hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
         KnowledgeSearchCompose searchControl=new KnowledgeSearchCompose(this,query,value->{query=value;limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);},()->{hideKeyboard();refresh();});
         Ui.add(content,searchControl.getView(),2);
-        folderControls=new KnowledgeFoldersCompose(this,value->{folder=value;limit=BATCH;refresh();});Ui.add(content,folderControls.getView(),13);
+        filterControls=new KnowledgeFilterCompose(this,filter,this::setFilter,this::setFolder);
+        filterControls.updateFolders(cachedFolders,folder);Ui.add(content,filterControls.getView(),8);
         results=Ui.column(this);Ui.add(content,results,8);
         scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{main.removeCallbacks(scanIcons);main.postDelayed(scanIcons,100);});
         scrollLayer.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
@@ -110,7 +108,14 @@ public final class KnowledgeActivity extends MojiActivity {
         TextView local=Ui.muted(this,"仅本机保存 · 不含在密码库备份中");local.setTextSize(12);Ui.add(content,local,24);
         if(!Ui.apple(this))floatingAdd();refresh();
     }
-    private void setFilter(int next){if(filter==next)return;filter=next;limit=BATCH;list();}
+    private void setFilter(int next){
+        if(next<0||next>2||filter==next)return;filter=next;limit=BATCH;
+        if(filterControls!=null)filterControls.setType(next);main.removeCallbacks(search);refresh();
+    }
+    private void setFolder(String next){
+        if(next.equals(folder))return;folder=next;limit=BATCH;
+        if(filterControls!=null)filterControls.setFolder(next);main.removeCallbacks(search);refresh();
+    }
     private void floatingAdd(){
         FloatingAdd.attach(this,root,scrollLayer,"新建记录",this::showAddMenu);
     }
@@ -141,13 +146,14 @@ public final class KnowledgeActivity extends MojiActivity {
         });
     }
     private void renderFolders(List<String> names){
-        if(folderControls!=null)folderControls.update(names,folder);
+        cachedFolders=new ArrayList<>(names);
+        if(filterControls!=null)filterControls.updateFolders(names,folder);
     }
     private void renderItems(List<Item> items,boolean more){
         main.removeCallbacks(scanIcons);cancelVisibleIcons();pendingIcons.clear();results.removeAllViews();
         if(items.isEmpty()){
             boolean filtered=!query.trim().isEmpty()||!folder.isEmpty()||filter!=0;
-            Ui.add(results,KnowledgeMessagesCompose.create(this,filtered?"没有找到记录":"还没有记录",filtered?"试试其他关键词或文件夹。":Ui.apple(this)?"点击右上角，写笔记或保存网页。":"点击右下角的新建按钮，写笔记或保存网页。","",null),32);return;
+            Ui.add(results,KnowledgeMessagesCompose.create(this,filtered?"没有找到记录":"还没有记录",filtered?"试试其他类型、文件夹或关键词。":Ui.apple(this)?"点击右上角，写笔记或保存网页。":"点击右下角的新建按钮，写笔记或保存网页。","",null),32);return;
         }
         final List<Item> shown=new ArrayList<>(items);
         List<KnowledgeEntry> rows=new ArrayList<>();
@@ -269,6 +275,7 @@ public final class KnowledgeActivity extends MojiActivity {
     private void hideKeyboard(){View focus=getCurrentFocus();if(focus!=null){InputMethodManager ime=getSystemService(InputMethodManager.class);if(ime!=null)ime.hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}}
     @Override protected void onResume(){
         super.onResume();boolean returned=readerLaunched;readerLaunched=false;
+        boolean firstResume=!resumedBefore;resumedBefore=true;
         if(renderedTheme!=Ui.theme(this)||renderedStyle!=Ui.style(this)){
             if(page==EDIT&&editor!=null&&!busy){
                 String[] draft=form(),original=initial;
@@ -277,7 +284,7 @@ public final class KnowledgeActivity extends MojiActivity {
             else if(page==LIST)list();
             return;
         }
-        if(page==LIST&&results!=null)refresh();else if(returned&&page==DETAIL&&id!=0)detail(kind,id);
+        if(page==LIST&&results!=null&&!firstResume)refresh();else if(returned&&page==DETAIL&&id!=0)detail(kind,id);
     }
     @Override protected void onPause(){GlassMenu.dismiss(this);main.removeCallbacks(search);main.removeCallbacks(scanIcons);cancelVisibleIcons();if(page==LIST)generation++;super.onPause();}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString("query",query);out.putString("folder",folder);out.putInt("filter",filter);out.putInt("limit",limit);out.putInt("page",page);out.putBoolean("external",external);out.putString("kind",kind);out.putLong("id",id);out.putString("revision",revision);if(page==EDIT&&editor!=null){out.putString("creationToken",creationToken);out.putStringArray("form",form());out.putStringArray("initial",initial);}}

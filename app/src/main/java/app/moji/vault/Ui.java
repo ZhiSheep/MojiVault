@@ -25,7 +25,7 @@ import android.widget.TextView;
 /** View primitives shared by all native tools. Colors follow functional roles. */
 public final class Ui {
     static final String[] THEMES={"深色","浅色"};
-    static final String[] STYLES={"系统玻璃","黑白极简","苹果灵感"};
+    static final String[] STYLES={"系统玻璃","黑白极简","苹果灵感","炭黑工作台"};
     // background, card, raised, primary text, secondary text, accent, selected, on selected
     private static final int[][] PALETTES={
         {0xff101010,0xff202020,0xff303030,0xfff5f5f5,0xffb6b6b6,0xffededed,0xfff0f0f0,0xff161616},
@@ -40,6 +40,11 @@ public final class Ui {
         {0xff000000,0xff1c1c1e,0xff2c2c2e,0xfff5f5f7,0xffb5b5bb,0xff0a84ff,0xff0a84ff,0xff001b36},
         {0xfff2f2f7,0xffffffff,0xffe8e8ed,0xff1c1c1e,0xff626269,0xff007aff,0xff007aff,0xff0c1218}
     };
+    // Opaque workspace surfaces avoid backdrop sampling in protected windows.
+    private static final int[][] WORKBENCH_PALETTES={
+        {0xff19191b,0xff222224,0xff28282c,0xffceced0,0xffa1a1a5,0xff52c889,0xffdbdbd9,0xff19191b},
+        {0xfff3f5f3,0xffffffff,0xffe8ece9,0xff202522,0xff606c65,0xff237449,0xff202522,0xffffffff}
+    };
     private static int runtimeStyle=-1;
     private Ui() {}
     static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i==1||i==3?1:0;}
@@ -51,13 +56,17 @@ public final class Ui {
     static int sample(int i){return PALETTES[i][5];}
     static final String[] DESCRIPTIONS={"黑色底面 · 浅色文字","白色底面 · 深色文字"};
     static int palette(int theme,int role){return PALETTES[theme][role];}
-    static int palette(int style,int theme,int role){return (style==1?MINIMAL_PALETTES:style==2?APPLE_PALETTES:PALETTES)[theme][role];}
+    static int palette(int style,int theme,int role){return (style==1?MINIMAL_PALETTES:style==2?APPLE_PALETTES:style==3?WORKBENCH_PALETTES:PALETTES)[theme][role];}
     static boolean apple(Context c){return style(c)==2;}
+    static boolean flat(Context c){return style(c)==1||style(c)==3;}
     static int mix(int a,int b,float amount){return android.graphics.Color.rgb(
             Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*amount),
             Math.round(Color.green(a)+(Color.green(b)-Color.green(a))*amount),
             Math.round(Color.blue(a)+(Color.blue(b)-Color.blue(a))*amount));}
-    static int line(Context c){return mix(surface(c),fg(c),.115f);}
+    static int lineFor(int style,int theme){return style==3?(theme==0?0xff303033:0xffd9dfda):mix(palette(style,theme,1),palette(style,theme,3),.115f);}
+    static int titleFor(int style,int theme){return style==3&&theme==0?0xffd9d9db:palette(style,theme,3);}
+    static int numberFor(int style,int theme){return style==3&&theme==0?0xffdedee0:palette(style,theme,3);}
+    static int line(Context c){return lineFor(style(c),theme(c));}
     static int tint(Context c){return mix(surface(c),action(c),.23f);}
     static GradientDrawable outline(Context c,int color,int radius,int border){
         GradientDrawable d=shape(c,color,radius);d.setStroke(dp(c,1),border);return d;
@@ -74,7 +83,7 @@ public final class Ui {
     public static int dp(Context c,int d){return Math.round(d*c.getResources().getDisplayMetrics().density);}
     static void pad(View v,int l,int t,int r,int b){Context c=v.getContext();v.setPadding(dp(c,l),dp(c,t),dp(c,r),dp(c,b));}
     // Keep the same softly rounded scale in View and Compose components.
-    static int cornerRadius(int style,int radius){return style==1&&radius>0?Math.max(4,Math.round(radius*.64f)):radius;}
+    static int cornerRadius(int style,int radius){return style==3?Math.min(radius,12):style==1&&radius>0?Math.max(4,Math.round(radius*.64f)):radius;}
     static GradientDrawable shape(Context c,int color,int radius){
         int corner=cornerRadius(style(c),radius);
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,corner));return d;
@@ -177,7 +186,9 @@ public final class Ui {
     static LinearLayout screen(Activity a,String title,Runnable back,java.util.function.Consumer<LinearLayout> actions){
         FrameLayout root=new FrameLayout(a);LinearLayout frame=column(a);root.addView(frame,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout bar=row(a);pad(bar,18,4,18,4);bar.setMinimumHeight(dp(a,56));
+        if(style(a)==3){View mark=new View(a);mark.setBackground(shape(a,titleFor(style(a),theme(a)),2));LinearLayout.LayoutParams m=new LinearLayout.LayoutParams(dp(a,3),dp(a,18));m.rightMargin=dp(a,10);bar.addView(mark,m);}
         TextView heading=label(a,title,21,true);heading.setAccessibilityHeading(true);bar.addView(heading,new LinearLayout.LayoutParams(0,-2,1));
+        if(style(a)==3&&theme(a)==0){heading.setTextColor(titleFor(3,0));heading.setTypeface(Typeface.create(Typeface.create("sans-serif",Typeface.NORMAL),600,false));}
         if(actions!=null)actions.accept(bar);frame.addView(bar);
         LinearLayout content=contentScroll(a,frame);window(a,root);return content;
     }

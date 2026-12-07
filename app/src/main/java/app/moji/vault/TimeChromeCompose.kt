@@ -49,7 +49,8 @@ internal object TimeChromeCompose {
     val c = MojiTheme.colors
     val apple = MojiTheme.style == 2
     Row(Modifier.fillMaxWidth().heightIn(min = if (apple && add != null) 66.dp else 60.dp).padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = if (apple && add != null) 28.sp else 21.sp, fontWeight = FontWeight.Bold)
+        WorkspaceHeadingMark()
+        Text(title, Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = if (apple && add != null) 28.sp else 21.sp, fontWeight = MojiTheme.titleWeight)
         if (apple && add != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { add.run() }
             .semantics { contentDescription = "添加时间记录" }, contentAlignment = Alignment.Center) {
             Image(painterResource(R.drawable.phosphor_plus), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(c.accent))

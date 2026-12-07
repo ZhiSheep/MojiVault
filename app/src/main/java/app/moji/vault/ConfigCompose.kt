@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.ComposeView
@@ -147,13 +148,19 @@ internal object ConfigCompose {
 @Composable private fun Screen(title: String,content: @Composable () -> Unit) {
     val c=MojiTheme.colors
     Column(Modifier.fillMaxSize().background(c.background)) {
-        Text(title,Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=18.dp,end=18.dp,top=15.dp).semantics{heading()},color=c.foreground,fontSize=21.sp,fontWeight=FontWeight.Bold)
+        if(MojiTheme.style==3) Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
+            WorkspaceHeadingMark();Text(title,Modifier.semantics{heading()},color=MojiTheme.titleColor,fontSize=21.sp,fontWeight=MojiTheme.titleWeight)
+        } else Text(title,Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=18.dp,end=18.dp,top=15.dp).semantics{heading()},color=c.foreground,fontSize=21.sp,fontWeight=FontWeight.Bold)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=18.dp,end=18.dp,top=14.dp,bottom=30.dp)) { content() }
     }
 }
 @Composable private fun Heading(s: String,size: Int){Text(s,Modifier.semantics{heading()},color=MojiTheme.colors.foreground,fontSize=size.sp,fontWeight=FontWeight.Bold)}
 @Composable private fun Muted(s: String,top: Int){Text(s,Modifier.padding(top=top.dp),color=MojiTheme.colors.muted,fontSize=14.sp,lineHeight=20.sp)}
-@Composable private fun Section(s: String,detail: String){Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=8.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(s,Modifier.semantics{heading()},color=MojiTheme.colors.foreground,fontSize=17.sp,fontWeight=FontWeight.SemiBold);Text(detail,color=MojiTheme.colors.muted,fontSize=12.sp)}}
+@Composable private fun Section(s: String,detail: String){
+    if(MojiTheme.style==3) Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
+        WorkspaceHeadingMark();Text(s,Modifier.weight(1f).semantics{heading()},color=MojiTheme.titleColor,fontSize=17.sp,fontWeight=MojiTheme.sectionWeight);Text(detail,color=MojiTheme.colors.muted,fontSize=12.sp)
+    } else Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=8.dp),horizontalArrangement=Arrangement.SpaceBetween){Text(s,Modifier.semantics{heading()},color=MojiTheme.colors.foreground,fontSize=17.sp,fontWeight=FontWeight.SemiBold);Text(detail,color=MojiTheme.colors.muted,fontSize=12.sp)}
+}
 @Composable private fun Card(top: Int,content: @Composable () -> Unit){Column(Modifier.fillMaxWidth().padding(top=top.dp).background(MojiTheme.colors.surface,RoundedCornerShape(MojiTheme.corner(23))).padding(17.dp),content={content()})}
 @Composable private fun Group(content: @Composable () -> Unit){Column(Modifier.fillMaxWidth().background(MojiTheme.colors.surface,RoundedCornerShape(MojiTheme.corner(23))).padding(horizontal=12.dp,vertical=3.dp),content={content()})}
 @Composable private fun Divider(){Spacer(Modifier.fillMaxWidth().height(1.dp).background(MojiTheme.colors.line))}

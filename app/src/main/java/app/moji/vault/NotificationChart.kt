@@ -78,6 +78,8 @@ internal fun Histogram(values: IntArray, labels: Array<String>, descriptions: Ar
                 val barHeight = if (count == 0) 3 else (64L * count / maximum).toInt().coerceAtLeast(5)
                 val color = when {
                     count == 0 -> colors.raised
+                    MojiTheme.style == 3 && count == maximum -> colors.success
+                    MojiTheme.style == 3 -> lerp(colors.surface, colors.success, .50f)
                     apple && count == maximum -> colors.accent
                     apple -> lerp(colors.surface, colors.accent, .68f)
                     count == maximum -> colors.foreground

@@ -94,13 +94,17 @@ internal class ReceiptMachineActivity : MojiActivity() {
         val root=FrameLayout(this)
         root.addView(ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { MojiTheme(1,1) { ReceiptMachineScreen(this@ReceiptMachineActivity) } }
+            setContent {
+                val workspace = Ui.style(this@ReceiptMachineActivity) == 3
+                MojiTheme(if(workspace)3 else 1, if(workspace)Ui.theme(this@ReceiptMachineActivity) else 1) { ReceiptMachineScreen(this@ReceiptMachineActivity) }
+            }
         },FrameLayout.LayoutParams(-1,-1))
         Ui.window(this,root)
         // Edge-to-edge system bars are transparent on recent Android releases.
-        root.setBackgroundColor(Color.rgb(250,250,250))
-        window.statusBarColor=Color.rgb(250,250,250);window.navigationBarColor=Color.rgb(250,250,250)
-        Ui.systemBarAppearance(root,Color.rgb(250,250,250))
+        val chrome = if(Ui.style(this)==3) Ui.bg(this) else Color.rgb(250,250,250)
+        root.setBackgroundColor(chrome)
+        window.statusBarColor=chrome;window.navigationBarColor=chrome
+        Ui.systemBarAppearance(root,chrome)
         usageGranted=ReceiptSources.usageGranted(this);lastUsagePermission=usageGranted
         load(reset=savedInstanceState==null,restore=savedInstanceState!=null)
         loadBox()
@@ -122,9 +126,11 @@ internal class ReceiptMachineActivity : MojiActivity() {
     @Deprecated("Deprecated in Java") override fun onBackPressed(){if(!GlassCalendar.dismiss(this))super.onBackPressed()}
 
     internal fun chooseDate(){
-        GlassCalendar.showLight(this,day,LocalDate.of(1900,1,1),LocalDate.of(2100,12,31)) { value ->
+        val onSelected: (LocalDate) -> Unit = { value ->
             if(value!=day){day=value;photos=emptyList();selected.clear();document=null;load(true)}
         }
+        if(Ui.style(this)==3) GlassCalendar.show(this,null,day,LocalDate.of(1900,1,1),LocalDate.of(2100,12,31),onSelected)
+        else GlassCalendar.showLight(this,day,LocalDate.of(1900,1,1),LocalDate.of(2100,12,31),onSelected)
     }
     internal fun setPaper(value:Int){paper=value.coerceIn(0,1)}
     internal fun toggleNotices(){includeNotices=!includeNotices;load(false)}

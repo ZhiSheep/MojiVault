@@ -53,8 +53,12 @@ public final class MotionRegressionTest {
     }
     private static void backGestures(){
         Screen same=new Screen();View root=Ui.pageRoot(same);gesture(same,false,true);
-        expect(same.backs==1,"committed swipe should navigate once");near(root.getTranslationX(),0,"same-root destination must not bounce back");
-        ViewPropertyAnimator.finishAll();near(root.getTranslationX(),0,"no later animation should move the destination");
+        expect(same.backs==1,"committed swipe should navigate once");expect(root.getTranslationX()>0,"same-root content must not jump to the origin on release");
+        ViewPropertyAnimator.finishAll();near(root.getTranslationX(),0,"same-root content should settle after navigating");
+        Screen threshold=new Screen();View thresholdRoot=Ui.pageRoot(threshold);
+        threshold.touch(MotionEvent.ACTION_DOWN,1,200);threshold.touch(MotionEvent.ACTION_MOVE,34,200);
+        expect(thresholdRoot.getTranslationX()<1f,"recognizing the edge gesture must not move the page abruptly");
+        threshold.touch(MotionEvent.ACTION_CANCEL,34,200);ViewPropertyAnimator.finishAll();
         Screen cancelled=new Screen();View old=Ui.pageRoot(cancelled);gesture(cancelled,false,false);
         expect(cancelled.backs==0,"cancelled swipe should not navigate");ViewPropertyAnimator.finishAll();near(old.getTranslationX(),0,"cancelled swipe should settle");
         Screen replacement=new Screen();replacement.replace=true;View outgoing=Ui.pageRoot(replacement);gesture(replacement,false,true);
@@ -72,6 +76,14 @@ public final class MotionRegressionTest {
         near(under.getTranslationX(),0,"an open menu should not drag the page underneath");
         Screen preview=new Screen();preview.custom=true;gesture(preview,false,true);
         expect(preview.previewFinishes==1&&preview.lastCommit&&preview.backs==0,"custom preview should handle its own commit");
+        Screen release=new Screen();release.custom=true;release.touch(MotionEvent.ACTION_DOWN,1,200);
+        release.touch(MotionEvent.ACTION_MOVE,34,200);expect(release.previewProgress<.005f,"custom preview should start without a jump");
+        release.touch(MotionEvent.ACTION_UP,121,200);
+        near(release.previewProgress,88f/368f,"custom preview should finish at the finger's release position");
+        Screen interrupted=new Screen();interrupted.custom=true;interrupted.touch(MotionEvent.ACTION_DOWN,1,200);
+        interrupted.touch(MotionEvent.ACTION_MOVE,100,200);float lastProgress=interrupted.previewProgress;
+        interrupted.touch(MotionEvent.ACTION_CANCEL,1,200);
+        expect(!interrupted.lastCommit&&interrupted.previewProgress==lastProgress,"cancel must settle from the last visible position");
         Screen paused=new Screen();paused.custom=true;paused.touch(MotionEvent.ACTION_DOWN,1,200);paused.touch(MotionEvent.ACTION_MOVE,60,200);paused.pause();
         expect(paused.previewFinishes==1&&!paused.lastCommit,"backgrounding must cancel an active preview");
         ValueAnimator.enabled=false;Screen disabled=new Screen();View still=Ui.pageRoot(disabled);gesture(disabled,false,true);

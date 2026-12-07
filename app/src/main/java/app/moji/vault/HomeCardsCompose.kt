@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -61,10 +62,11 @@ internal class HomeCardsCompose(
             (index * 3 until index * 3 + 3).sumOf { hours[it].coerceAtLeast(0).toLong() }
                 .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         } else emptyList()
-        data = data.copy(count = count, source = source, notificationDescription = description, notificationBars = bars)
+        data = data.copy(count = count, source = source, notificationDescription = description, notificationBars = bars,
+            notificationHours = if (hours.size >= 24) hours.take(24).map { it.coerceAtLeast(0) } else emptyList())
     }
     fun updateNotificationSource(source: String) {
-        data = data.copy(count = "—", source = source, notificationDescription = "通知概览，$source", notificationBars = emptyList())
+        data = data.copy(count = "—", source = source, notificationDescription = "通知概览，$source", notificationBars = emptyList(), notificationHours = emptyList())
     }
     fun updateKnowledge(count: String, caption: String, description: String) {
         data = data.copy(knowledgeCount = count, knowledgeCaption = caption, knowledgeDescription = description)
@@ -75,7 +77,7 @@ internal class HomeCardsCompose(
 private data class HomeSnapshot(
     val name: String = "记录一个重要的日子", val caption: String = "日期、纪念日与倒计时",
     val number: String = "", val unit: String = "", val count: String = "—", val source: String = "正在读取",
-    val notificationBars: List<Int> = emptyList(),
+    val notificationBars: List<Int> = emptyList(), val notificationHours: List<Int> = emptyList(),
     val knowledgeCount: String = "—", val knowledgeCaption: String = "正在读取",
     val timeDescription: String = "时间记录", val notificationDescription: String = "今日通知",
     val knowledgeDescription: String = "知识库",
@@ -88,6 +90,10 @@ private fun HomeIcon(resource: Int, color: Color, modifier: Modifier = Modifier)
 
 @Composable
 private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
+    if (MojiTheme.style == 3) {
+        WorkspaceHome(data, onTime, onNotification, onKnowledge)
+        return
+    }
     val c = MojiTheme.colors
     val apple = MojiTheme.style == 2
     val minimal = MojiTheme.style == 1
@@ -148,6 +154,105 @@ private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runn
                     HomeWidget("知识库", data.knowledgeCount, "个", data.knowledgeCaption, data.knowledgeDescription, book, onKnowledge, Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+/** One overview of existing local data. No history is synthesized for the chart. */
+@Composable
+private fun WorkspaceHome(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
+    val c = MojiTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        WorkspaceHomeTitle("概览", Modifier.padding(top = 22.dp))
+        Spacer(Modifier.height(10.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(12))).background(c.surface)) {
+            val stacked = maxWidth < 300.dp || LocalConfiguration.current.fontScale >= 1.3f
+            if (stacked) {
+                Column(Modifier.padding(horizontal = 14.dp)) {
+                    WorkspaceMetric("今日通知", data.count, "条", data.notificationDescription, onNotification, Modifier.fillMaxWidth())
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                    WorkspaceMetric("知识库", data.knowledgeCount, "条", data.knowledgeDescription, onKnowledge, Modifier.fillMaxWidth())
+                    Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+                    WorkspaceMetric("最近时间", data.number.ifEmpty { "—" }, data.unit, data.timeDescription, onTime, Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WorkspaceMetric("今日通知", data.count, "条", data.notificationDescription, onNotification, Modifier.weight(1f))
+                    Spacer(Modifier.width(1.dp).height(48.dp).background(c.line))
+                    WorkspaceMetric("知识库", data.knowledgeCount, "条", data.knowledgeDescription, onKnowledge, Modifier.weight(1f))
+                    Spacer(Modifier.width(1.dp).height(48.dp).background(c.line))
+                    WorkspaceMetric("最近时间", data.number.ifEmpty { "—" }, data.unit, data.timeDescription, onTime, Modifier.weight(1f))
+                }
+            }
+        }
+        WorkspaceHomeTitle("时间记录", Modifier.padding(top = 24.dp))
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(12))).background(c.surface)
+            .clickable { onTime.run() }.semantics(mergeDescendants = true) { contentDescription = data.timeDescription }
+            .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(if (MojiTheme.isDark) Color(0xff719dea) else Color(0xff4778c4)))
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(data.name, color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(data.caption, Modifier.padding(top = 5.dp), color = c.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            HomeIcon(R.drawable.koboyo_chevron_right, c.muted, Modifier.size(18.dp))
+        }
+        WorkspaceHomeTitle("通知动态", Modifier.padding(top = 24.dp))
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(12))).background(c.surface)
+            .clickable { onNotification.run() }.semantics(mergeDescendants = true) {
+                contentDescription = data.notificationDescription + if (data.notificationHours.isNotEmpty()) "，包含今日每小时分布" else ""
+            }.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("今日通知", Modifier.weight(1f), color = c.foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(data.count + if (data.count == "—") "" else " 条", color = c.success, fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold, style = TextStyle(fontFeatureSettings = "tnum"))
+            }
+            Text(data.source, Modifier.padding(top = 5.dp), color = c.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (data.notificationHours.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                WorkspaceHourGrid(data.notificationHours, Modifier.fillMaxWidth().height(11.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("00:00", color = c.muted, fontSize = 10.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+                    Text("24:00", color = c.muted, fontSize = 10.sp, style = TextStyle(fontFeatureSettings = "tnum"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceHomeTitle(title: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        WorkspaceHeadingMark()
+        Text(title, Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 15.sp, fontWeight = MojiTheme.sectionWeight)
+    }
+}
+
+@Composable
+private fun WorkspaceMetric(title: String, value: String, unit: String, description: String, action: Runnable, modifier: Modifier) {
+    val c = MojiTheme.colors
+    Column(modifier.clickable { action.run() }.semantics(mergeDescendants = true) { contentDescription = description }
+        .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 7.dp)) {
+        Text(title, color = c.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.Bottom) {
+            Text(value, Modifier.weight(1f, fill = false), color = MojiTheme.numberColor, fontSize = if (value.length > 4) 19.sp else 23.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"))
+            if (unit.isNotEmpty() && value != "—") Text(unit, Modifier.padding(start = 3.dp, bottom = 3.dp), color = c.muted, fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceHourGrid(values: List<Int>, modifier: Modifier) {
+    val c = MojiTheme.colors
+    val maximum = values.maxOrNull()?.coerceAtLeast(1) ?: 1
+    Canvas(modifier) {
+        val gap = 3.dp.toPx()
+        val width = ((size.width - gap * 23) / 24).coerceAtLeast(0f)
+        values.take(24).forEachIndexed { index, count ->
+            val color = if (count == 0) c.line else c.success.copy(alpha = (.25f + .75f * count.toFloat() / maximum).coerceIn(.25f, 1f))
+            drawRoundRect(color, Offset(index * (width + gap), 0f), Size(width, size.height), CornerRadius(2.dp.toPx()))
         }
     }
 }

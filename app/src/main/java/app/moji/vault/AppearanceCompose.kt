@@ -48,9 +48,9 @@ import java.util.function.Consumer
 internal fun AppearancePage(style: Int, theme: Int, onStyle: IntConsumer, onTheme: IntConsumer,
                            previewVault: Boolean, onPreview: Consumer<Boolean>) {
     val c = MojiTheme.colors
-    val descriptions = arrayOf("柔和层次与玻璃浮层", "平面留白、细线与简洁图标", "柔和分组、清晰层次与系统色彩")
+    val descriptions = arrayOf("柔和层次与玻璃浮层", "平面留白、细线与简洁图标", "柔和分组、清晰层次与系统色彩", "炭黑层次、清晰数据与绿色点缀")
     Column(Modifier.fillMaxWidth()) {
-        Text("界面风格", Modifier.semantics { heading() }, color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text("界面风格", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 17.sp, fontWeight = MojiTheme.sectionWeight)
         Ui.STYLES.forEachIndexed { index, name ->
             Spacer(Modifier.height(8.dp))
             AppearanceChoice(name, descriptions[index], index == style, { onStyle.accept(index) }) {
@@ -58,7 +58,7 @@ internal fun AppearancePage(style: Int, theme: Int, onStyle: IntConsumer, onThem
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("颜色模式", Modifier.semantics { heading() }, color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text("颜色模式", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 17.sp, fontWeight = MojiTheme.sectionWeight)
         Ui.THEMES.forEachIndexed { index, name ->
             Spacer(Modifier.height(8.dp))
             AppearanceChoice(name, Ui.DESCRIPTIONS[index], index == theme, { onTheme.accept(index) }) {
@@ -101,7 +101,7 @@ private fun AppearancePreview(initialVault: Boolean, onPreview: Consumer<Boolean
     var vault by remember { mutableStateOf(initialVault) }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("效果预览", Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text("效果预览", Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = 17.sp, fontWeight = MojiTheme.sectionWeight)
             Row(Modifier.clip(RoundedCornerShape(MojiTheme.corner(15))).background(c.surface).padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 for (isVault in listOf(false, true)) {
@@ -166,6 +166,17 @@ private fun StylePreview(style: Int, light: Boolean) {
                 1 -> {
                     previewRect(4f,4f,68f,46f,4f,surface);previewRect(11f,11f,16f,16f,0f,ink);previewRect(21f,12f,57f,14f,0f,ink)
                     for(y in listOf(23f,31f,39f))previewRect(11f,y,57f,y+1f,0f,ink.copy(alpha=.39f))
+                }
+                3 -> {
+                    val bg=Color(Ui.palette(3,if(light)1 else 0,0))
+                    val card=Color(Ui.palette(3,if(light)1 else 0,1))
+                    val text=Color(Ui.palette(3,if(light)1 else 0,3))
+                    val green=Color(Ui.palette(3,if(light)1 else 0,5))
+                    previewRect(0f,0f,72f,50f,7f,bg)
+                    previewRect(5f,5f,67f,45f,5f,card)
+                    previewRect(10f,10f,12f,17f,1f,text);previewRect(16f,12f,37f,14f,1f,text)
+                    for(i in 0..2){previewRect(10f+i*18f,23f,22f+i*18f,26f,1f,text)
+                        for(j in 0..3)previewRect(10f+i*18f+j*3f,32f,12f+i*18f+j*3f,35f,1f,green.copy(alpha=.25f+.18f*j))}
                 }
                 else -> {
                     previewRect(0f,0f,72f,50f,12f,if(light)Color(0xfff2f2f7) else Color.Black)

@@ -152,7 +152,7 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                 if (!issue) NText("新的通知会显示在这里", 13, color = c.muted, modifier = Modifier.padding(top = 6.dp))
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Bottom) {
-                    NText(r.total.toString(), 42, true, tabular = true)
+                    NText(r.total.toString(), 42, true, color = MojiTheme.numberColor, tabular = true)
                     NText("条", 12, color = c.muted, modifier = Modifier.padding(start = 6.dp, bottom = 7.dp))
                     Spacer(Modifier.weight(1f))
                     if (r.total > 0) NText("${r.apps.size} 个应用", 12, color = c.muted, modifier = Modifier.padding(bottom = 7.dp))
@@ -187,7 +187,7 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                             NText(owner.notificationName(e.key), 14, true, max = 1); Spacer(Modifier.height(7.dp))
                             Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(c.raised)) {
                                 Box(Modifier.fillMaxWidth((e.value.toFloat()/r.total.coerceAtLeast(1)).coerceIn(0f,1f)).height(4.dp)
-                                    .background(if (MojiTheme.style == 2) c.accent else c.foreground))
+                                    .background(if (MojiTheme.style == 3) c.success else if (MojiTheme.style == 2) c.accent else c.foreground))
                             }
                         }
                         Spacer(Modifier.width(13.dp)); Column(horizontalAlignment = Alignment.End) {

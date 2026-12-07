@@ -19,6 +19,8 @@
 *.db
 *.sqlite
 *.sqlite3
+/app/google-services.json
+/app/src/**/google-services.json
 .env
 .env.*
 /mobile-preview/

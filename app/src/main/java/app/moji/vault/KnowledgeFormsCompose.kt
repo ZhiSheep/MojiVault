@@ -197,31 +197,16 @@ internal class WebStartCompose(private val activity: Activity, initial:String, p
 }
 
 internal class KnowledgeHeaderCompose(private val activity:Activity, private val heading:String,
-                                      private val list:Boolean, private val selected:Int,
-                                      private val onMenu:Consumer<View>, private val onAdd:Consumer<View>) {
+                                      private val list:Boolean, private val onAdd:Consumer<View>) {
     private var editAction by mutableStateOf<Runnable?>(null)
     val view=ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { MojiTheme(Ui.style(activity),Ui.theme(activity)) {
             val c=MojiTheme.colors
             Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text(heading,Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                WorkspaceHeadingMark()
+                Text(heading,Modifier.weight(1f).semantics { heading() },color=MojiTheme.titleColor,fontSize=if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,fontWeight=MojiTheme.titleWeight,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(list){
-                    val anchor=remember { arrayOfNulls<View>(1) }
-                    Box {
-                        val label=when(selected){1->"笔记";2->"网页";else->if(activity.resources.configuration.fontScale>=1.5f)"全部" else "全部内容"}
-                        Box(Modifier.heightIn(min=48.dp).background(c.surface,RoundedCornerShape(MojiTheme.corner(24)))
-                            .clickable{anchor[0]?.let(onMenu::accept)}.semantics {contentDescription="筛选记录，当前$label"}) {
-                            AndroidView(factory={ context -> View(context).apply {
-                                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                                anchor[0]=this
-                            } },modifier=Modifier.matchParentSize(),onRelease={anchor[0]=null})
-                            Row(Modifier.padding(horizontal=13.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Text(label,color=c.foreground,fontSize=14.sp);Spacer(Modifier.width(6.dp))
-                                Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),null,Modifier.size(14.dp),colorFilter=ColorFilter.tint(c.muted))
-                            }
-                        }
-                    }
                     if (Ui.apple(activity)) {
                         val addAnchor=remember { arrayOfNulls<View>(1) }
                         Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { addAnchor[0]?.let(onAdd::accept) }

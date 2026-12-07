@@ -67,6 +67,7 @@ internal class ContentHubActivity:MojiActivity() {
         super.onStop()
     }
     override fun onDestroy(){cancelPending();io.shutdownNow();super.onDestroy()}
+    override fun previewRootOnBack():Boolean = page=="reading"
     @Deprecated("Deprecated in Java") override fun onBackPressed(){if(page!="reading")back() else super.onBackPressed()}
     internal fun back(){
         cancelPending()

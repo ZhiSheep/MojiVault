@@ -74,7 +74,8 @@ public final class NotificationsActivity extends MojiActivity {
     }
     @Override protected void onResume(){
         super.onResume();SecurityWindow.apply(this,getWindow());NotificationStore.watch(live);
-        if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS||page==Page.STORAGE){if(resumedBefore)show();}else load();resumedBefore=true;
+        if(resumedBefore){if(page==Page.SCOPE||page==Page.APP||page==Page.SETTINGS||page==Page.STORAGE)show();else load();}
+        resumedBefore=true;
     }
     @Override protected void onPause(){GlassCalendar.dismiss(this);GlassMenu.dismiss(this);NotificationStore.unwatch(live);main.removeCallbacks(delayedSearch);main.removeCallbacks(exportPoll);main.removeCallbacks(reconnectFinished);reconnecting=false;reconnectTicket++;cancelScopeSearch();generation++;if(request!=null){request.cancel(true);request=null;}super.onPause();}
     @Override protected void onSaveInstanceState(Bundle b){

@@ -25,6 +25,7 @@ final class GlassMenu {
     private final View anchor,safeSource;
     private final List<Item> items=new ArrayList<>();
     private String title="";
+    private boolean wrapLabels;
     private int background,surface,raised,foreground,muted;
 
     private static final class Item {
@@ -41,6 +42,7 @@ final class GlassMenu {
         raised=Color.luminance(background)>.42f?0xffeaeaea:0xff303030;return this;
     }
     GlassMenu title(String title){this.title=title;return this;}
+    GlassMenu wrapLabels(){wrapLabels=true;return this;}
     GlassMenu item(String icon,String label,Runnable action){items.add(new Item(icon,label,action));return this;}
 
     void show(){
@@ -52,7 +54,7 @@ final class GlassMenu {
         if(previous instanceof Overlay)((Overlay)previous).close();
         Overlay overlay=new Overlay(activity,anchor,host,background,surface,raised,foreground,muted);overlay.setTag(OVERLAY_TAG);
         host.addView(overlay,new FrameLayout.LayoutParams(-1,-1));
-        overlay.populate(safeSource,title,items);
+        overlay.populate(safeSource,title,items,wrapLabels);
     }
     static boolean dismiss(Activity activity){
         View view=activity.getWindow().getDecorView().findViewWithTag(OVERLAY_TAG);
@@ -81,7 +83,7 @@ final class GlassMenu {
             setOnClickListener(v->closeAnimated(null));setAccessibilityPaneTitle("操作菜单");
         }
         private int d(int n){return Ui.dp(activity,n);}
-        void populate(View source,String heading,List<Item> items){
+        void populate(View source,String heading,List<Item> items,boolean wrapLabels){
             for(int i=0;i<host.getChildCount();i++){
                 View sibling=host.getChildAt(i);if(sibling==this)continue;
                 siblings.add(sibling);importance.add(sibling.getImportantForAccessibility());
@@ -100,7 +102,7 @@ final class GlassMenu {
                 desiredWidth=Math.max(desiredWidth,(int)Math.ceil(android.text.Layout.getDesiredWidth(item.label,measure))+d(72));
             }
             if(!heading.isEmpty())desiredWidth=Math.max(desiredWidth,(int)Math.ceil(android.text.Layout.getDesiredWidth(heading,measure))+d(36));
-            View contents=GlassMenuCompose.create(activity,heading,icons,labels,foreground,muted,maxHeight,
+            View contents=GlassMenuCompose.create(activity,heading,icons,labels,foreground,muted,maxHeight,wrapLabels,
                     index->{if(index>=0&&index<items.size())closeAnimated(items.get(index).action);});
             panel.addView(contents,new FrameLayout.LayoutParams(-1,-2));
             int cap=activity.getResources().getConfiguration().fontScale>=1.3f?host.getWidth()-d(24):d(256);

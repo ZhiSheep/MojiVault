@@ -191,7 +191,7 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
 @Composable
 private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode: Int, anniversary: Boolean, past: Boolean,
                             urgent: Boolean, animate: Boolean, ink: Color, secondary: Color) {
-    val minimal = MojiTheme.style == 1
+    val minimal = MojiTheme.style == 1 || MojiTheme.style == 3
     Row(Modifier.fillMaxWidth().heightIn(min = if (minimal) 82.dp else 96.dp)
         .padding(horizontal = if (minimal) 16.dp else 19.dp, vertical = if (minimal) 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -210,7 +210,7 @@ private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode
             Spacer(Modifier.width(8.dp))
         } else Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
-            TimeNumber(count, if (minimal) 27 else 29, ink, secondary, animate)
+            TimeNumber(count, if (minimal) 27 else 29, MojiTheme.numberColor, secondary, animate)
             if (count.seconds.isNotEmpty()) RollingTimeText(count.seconds, 12.sp, secondary, FontWeight.Medium,
                 animate, count.ascending, Modifier.padding(top = 2.dp))
         }

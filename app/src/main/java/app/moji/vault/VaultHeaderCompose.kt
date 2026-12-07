@@ -49,8 +49,9 @@ internal object VaultHeaderCompose {
     val largeTitle = apple && (overview || title == "密码库")
     Row(Modifier.fillMaxWidth().heightIn(min = if (largeTitle) 66.dp else 56.dp).padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = if (largeTitle) 28.sp else 21.sp,
-            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        WorkspaceHeadingMark()
+        Text(title, Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = if (largeTitle) 28.sp else 21.sp,
+            fontWeight = MojiTheme.titleWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (overview) {
             Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(25)))
                 .background(if (apple) androidx.compose.ui.graphics.Color.Transparent else androidx.compose.ui.graphics.lerp(c.surface, c.raised, .20f)).padding(horizontal = 2.dp),

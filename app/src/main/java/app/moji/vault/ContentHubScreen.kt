@@ -213,7 +213,8 @@ private fun ReadingScreen(owner:ContentHubActivity) {
 private fun ReadingHubHeader(owner:ContentHubActivity) {
     val c=MojiTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min=64.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text("微信读书",Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=25.sp,fontWeight=FontWeight.Bold,
+        WorkspaceHeadingMark()
+        Text("微信读书",Modifier.weight(1f).semantics { heading() },color=MojiTheme.titleColor,fontSize=25.sp,fontWeight=MojiTheme.titleWeight,
             maxLines=1,overflow=TextOverflow.Ellipsis)
         if(owner.readLinked) {
             TextButton(onClick={owner.openYearbook()},contentPadding=PaddingValues(horizontal=8.dp)) { Text("年鉴",color=c.foreground,fontSize=13.sp) }

@@ -102,7 +102,10 @@ private data class InspirationState(
 private fun Content(data: InspirationState, openPhoto: Runnable, openQuote: Runnable, next: Runnable, togglePlay: Runnable) {
     val colors = MojiTheme.colors
     Column(Modifier.fillMaxSize().background(colors.background)) {
-        Text("片刻", Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 18.dp, top = 16.dp).semantics { heading() },
+        if (MojiTheme.style == 3) Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceHeadingMark()
+            Text("片刻", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 22.sp, fontWeight = MojiTheme.titleWeight)
+        } else Text("片刻", Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 18.dp, top = 16.dp).semantics { heading() },
             color = colors.foreground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -157,15 +160,17 @@ private object QuotePaperShape : Shape {
 @Composable
 private fun QuotePaper(data: InspirationState, openQuote: Runnable) {
     val dark = MojiTheme.isDark
-    val paper = if (dark) Color(0xFF252525) else Color(0xFFF8F7F3)
-    val ink = if (dark) Color(0xFFF3F2EE) else Color(0xFF282827)
-    val muted = if (dark) Color(0xFFB7B6B2) else Color(0xFF706E68)
+    val workspace = MojiTheme.style == 3
+    val paper = if (workspace) MojiTheme.colors.surface else if (dark) Color(0xFF252525) else Color(0xFFF8F7F3)
+    val ink = if (workspace) MojiTheme.colors.foreground else if (dark) Color(0xFFF3F2EE) else Color(0xFF282827)
+    val muted = if (workspace) MojiTheme.colors.muted else if (dark) Color(0xFFB7B6B2) else Color(0xFF706E68)
     val marker = when {
+        workspace -> androidx.compose.ui.graphics.lerp(paper, MojiTheme.colors.success, .22f)
         dark -> Color(0xFF49535A)
         MojiTheme.style == 1 -> Color(0xFFE1E1DF)
         else -> Color(0xFFDCE6EC)
     }
-    val note = if (dark) Color(0xFF343433) else Color(0xFFEDEBE5)
+    val note = if (workspace) MojiTheme.colors.raised else if (dark) Color(0xFF343433) else Color(0xFFEDEBE5)
     val marked = remember(data.quote, marker) {
         buildAnnotatedString { withStyle(SpanStyle(background = marker)) { append(data.quote) } }
     }

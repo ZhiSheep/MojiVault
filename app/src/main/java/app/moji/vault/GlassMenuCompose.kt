@@ -32,20 +32,20 @@ import java.util.function.IntConsumer
 /** Compose content inside the existing anchored, secure-window-aware menu overlay. */
 internal object GlassMenuCompose {
     @JvmStatic fun create(activity: Activity, heading: String, icons: Array<String>, labels: Array<String>,
-                          foreground: Int, muted: Int, maxHeightPx: Int, selected: IntConsumer): View =
+                          foreground: Int, muted: Int, maxHeightPx: Int, wrapLabels: Boolean, selected: IntConsumer): View =
         ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 MojiTheme(Ui.style(activity), Ui.theme(activity)) {
                     val maxHeight = with(LocalDensity.current) { maxHeightPx.toDp() }
-                    MenuContent(heading, icons, labels, Color(foreground), Color(muted), maxHeight, selected)
+                    MenuContent(heading, icons, labels, Color(foreground), Color(muted), maxHeight, wrapLabels, selected)
                 }
             }
         }
 }
 
 @Composable private fun MenuContent(title: String, icons: Array<String>, labels: Array<String>, foreground: Color,
-                                    muted: Color, maxHeight: androidx.compose.ui.unit.Dp, selected: IntConsumer) {
+                                    muted: Color, maxHeight: androidx.compose.ui.unit.Dp, wrapLabels: Boolean, selected: IntConsumer) {
     val apple=MojiTheme.style==2
     Column(Modifier.fillMaxWidth().heightIn(max=maxHeight).verticalScroll(rememberScrollState()).padding(6.dp)) {
         if(title.isNotEmpty()) Text(title,Modifier.padding(start=12.dp,top=8.dp,end=12.dp,bottom=6.dp)
@@ -59,7 +59,8 @@ internal object GlassMenuCompose {
                 Image(painterResource(menuIcon(icons.getOrElse(index){""},apple)),contentDescription=null,
                     colorFilter=ColorFilter.tint(foreground),modifier=Modifier.size(width=28.dp,height=30.dp).padding(4.dp))
                 Text(label,Modifier.weight(1f).padding(start=9.dp),color=foreground,fontSize=15.sp,
-                    fontWeight=if(apple)FontWeight.Normal else FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                    fontWeight=if(apple)FontWeight.Normal else FontWeight.SemiBold,
+                    maxLines=if(wrapLabels)Int.MAX_VALUE else 2,overflow=if(wrapLabels)TextOverflow.Clip else TextOverflow.Ellipsis)
             }
         }
     }

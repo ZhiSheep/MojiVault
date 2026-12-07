@@ -123,21 +123,21 @@ internal class TimeDetailCompose(
         Row(Modifier.fillMaxWidth().heightIn(min = 154.dp).padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(name, Modifier.semantics { heading() }, color = c.foreground, fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 2)
+                Text(name, Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 17.sp,
+                    fontWeight = MojiTheme.sectionWeight, maxLines = 2)
                 Spacer(Modifier.height(10.dp))
                 if (count.contains(':')) {
                     // Keep the full clock readable when days and an exact time are both present.
                     val clock = count.substringAfterLast(' ')
                     val days = count.substringBeforeLast(' ', "")
                     if (days.isNotEmpty()) {
-                        Text(days, color = c.foreground, fontSize = fontSize, fontWeight = FontWeight.Bold,
+                        Text(days, color = MojiTheme.numberColor, fontSize = fontSize, fontWeight = FontWeight.Bold,
                             maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
                         Spacer(Modifier.height(3.dp))
                     }
                     RollingTimeText(clock, if (fontScale >= 1.5f) 18.sp else 21.sp,
-                        c.foreground, FontWeight.Bold, runMotion, ascending)
-                } else Text(count, color = c.foreground, fontSize = fontSize, fontWeight = FontWeight.Bold,
+                        MojiTheme.numberColor, FontWeight.Bold, runMotion, ascending)
+                } else Text(count, color = MojiTheme.numberColor, fontSize = fontSize, fontWeight = FontWeight.Bold,
                     maxLines = 2, style = TextStyle(fontFeatureSettings = "tnum"))
                 Text(date, Modifier.padding(top = 7.dp), color = c.muted, fontSize = 13.sp, maxLines = 2)
             }

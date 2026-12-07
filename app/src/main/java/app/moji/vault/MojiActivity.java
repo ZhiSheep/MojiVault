@@ -14,6 +14,8 @@ abstract class MojiActivity extends ComponentActivity {
     protected boolean startBackPreview(boolean fromRight){return false;}
     protected void updateBackPreview(float progress){}
     protected void finishBackPreview(boolean commit){}
+    // A screen that changes content in the same root should animate that content itself.
+    protected boolean previewRootOnBack(){return true;}
 
     @Override protected void onResume(){super.onResume();ListenerRecovery.kick(this);}
 
@@ -25,9 +27,15 @@ abstract class MojiActivity extends ComponentActivity {
     }
 
     private float distance(MotionEvent event){float dx=event.getX()-startX;return fromRight?-dx:dx;}
+    private float progress(float distance){
+        float threshold=Ui.dp(this,32),width=getWindow().getDecorView().getWidth();
+        return Math.min(1f,Math.max(0f,distance-threshold)/Math.max(1f,width-threshold));
+    }
     private void preview(float distance){
         if(movingContent==null||!Motion.enabled())return;
-        float shift=Math.min(Ui.dp(this,24),Math.max(0,distance)*.22f);
+        // Start at zero when the gesture is recognized; resistance avoids a hard stop.
+        float travel=Math.max(0,distance-Ui.dp(this,32));
+        float shift=Ui.dp(this,24)*(1f-(float)Math.exp(-travel/Math.max(1,Ui.dp(this,96))));
         movingContent.setTranslationX(fromRight?-shift:shift);
         movingContent.setAlpha(1f-Math.min(.035f,shift/Math.max(1,Ui.dp(this,24))*.035f));
     }
@@ -44,22 +52,22 @@ abstract class MojiActivity extends ComponentActivity {
                 movingContent=null;
             }
             else if(action==MotionEvent.ACTION_MOVE&&canCommit){
-                if(customPreview)updateBackPreview(Math.min(1f,Math.max(0f,distance(event))/Math.max(1,getWindow().getDecorView().getWidth())));
+                if(customPreview)updateBackPreview(progress(distance(event)));
                 else preview(distance(event));
             }
             else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
                 boolean back=action==MotionEvent.ACTION_UP&&canCommit&&distance(event)>Ui.dp(this,88)
                         &&distance(event)>Math.abs(event.getY()-startY)*2;
                 View content=movingContent;consumed=false;movingContent=null;
-                if(customPreview){customPreview=false;finishBackPreview(back);}
+                if(customPreview){if(action==MotionEvent.ACTION_UP)updateBackPreview(progress(distance(event)));customPreview=false;finishBackPreview(back);}
                 else if(back){
                     onBackPressed();
                     if(isFinishing()){
                         // Continue in the direction of the finger when leaving an activity.
                         if(fromRight&&Motion.enabled())overridePendingTransition(R.anim.moji_close_enter_right,R.anim.moji_close_exit_left);
                     }else if(content==Ui.pageRoot(this)){
-                        // A replacement inside the same root must not inherit the drag offset.
-                        Motion.reset(content);
+                        // A same-root change must not jump when the finger is released.
+                        Motion.settle(content);
                     }
                 }else Motion.settle(content);
             }
@@ -73,9 +81,9 @@ abstract class MojiActivity extends ComponentActivity {
                 tracking=false;consumed=true;MotionEvent cancel=MotionEvent.obtain(event);cancel.setAction(MotionEvent.ACTION_CANCEL);
                 super.dispatchTouchEvent(cancel);cancel.recycle();
                 Ui.finishPageTransition(this);
-                movingContent=GlassMenu.showing(this)||GlassCalendar.showing(this)?null:Ui.pageRoot(this);
+                movingContent=GlassMenu.showing(this)||GlassCalendar.showing(this)||!previewRootOnBack()?null:Ui.pageRoot(this);
                 customPreview=Motion.enabled()&&startBackPreview(fromRight);
-                if(customPreview)updateBackPreview(Math.min(1f,travel/Math.max(1,getWindow().getDecorView().getWidth())));
+                if(customPreview)updateBackPreview(progress(travel));
                 else{if(movingContent!=null)movingContent.animate().cancel();preview(travel);}
                 return true;
             }

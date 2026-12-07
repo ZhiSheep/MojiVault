@@ -118,7 +118,7 @@ public final class WebActivity extends MojiActivity {
         if(mode!=START)addressControl=null;
         if(mode!=EDIT)editor=null;
         screenRoot=new FrameLayout(this);LinearLayout root=Ui.column(this);screenRoot.addView(root,new FrameLayout.LayoutParams(-1,-1));
-        KnowledgeHeaderCompose header=new KnowledgeHeaderCompose(this,title,false,0,value->{},value->{});
+        KnowledgeHeaderCompose header=new KnowledgeHeaderCompose(this,title,false,value->{});
         root.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));body=Ui.contentScroll(this,root);scrollLayer=root.getChildAt(root.getChildCount()-1);if(mode==LIBRARY)Ui.pad(body,18,14,18,104);Ui.window(this,screenRoot,transition);
         body.setFocusableInTouchMode(true);body.requestFocus();
     }

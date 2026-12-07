@@ -12,6 +12,7 @@ public final class MojiApplication extends Application {
             RuleLink.install(this);
             LegacyMusicCleanup.schedule(this);
             ListenerRecovery.kick(this);
+            if(RemotePush.enabled(this))RemotePush.ensureChannel(this);
         }
     }
 

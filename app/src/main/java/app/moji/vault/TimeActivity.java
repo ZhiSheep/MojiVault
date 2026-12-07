@@ -47,7 +47,7 @@ public final class TimeActivity extends MojiActivity {
     private static final class PendingSave {volatile boolean done;volatile long id;volatile String error="保存失败";}
     private final Handler clock=new Handler(Looper.getMainLooper());
     private TimeComposeList composeList;
-    private boolean resumed,visibleSyncQueued,stateSaved,openPending;
+    private boolean resumed,resumedBefore,visibleSyncQueued,stateSaved,openPending;
     private Runnable savePoll;
     private final Runnable tick=this::updateClock;
     private final Runnable syncVisible=this::refreshVisible;
@@ -138,8 +138,8 @@ public final class TimeActivity extends MojiActivity {
             out.putString("originalName",originalName);out.putString("originalNote",originalNote);out.putString("originalDate",originalDate.toString());out.putInt("originalTime",originalTime);out.putInt("originalCycle",originalCycle);
         }else if(page==DETAIL&&detail!=null){out.putLong("id",detail.id);if(detailIsPast&&detailOccurrence!=null)out.putString("occurrence",detailOccurrence.date.toString());}
     }
-    @Override protected void onResume(){super.onResume();resumed=true;stateSaved=false;if(savePoll!=null){clock.removeCallbacks(savePoll);clock.post(savePoll);}if(page==LIST&&body!=null)loadList();else if(page==DETAIL&&detail!=null){
-        if(detailSheet!=null&&detailSheet.isShowing())updateClock();else loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}scheduleClock();}
+    @Override protected void onResume(){super.onResume();resumed=true;stateSaved=false;if(savePoll!=null){clock.removeCallbacks(savePoll);clock.post(savePoll);}if(page==LIST&&body!=null&&resumedBefore)loadList();else if(page==DETAIL&&detail!=null){
+        if(detailSheet!=null&&detailSheet.isShowing())updateClock();else loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}resumedBefore=true;scheduleClock();}
     @Override protected void onPause(){resumed=false;openSerial++;if(openPending){openPending=false;generation++;}GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;super.onPause();}
     @Override protected void onDestroy(){generation++;clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailPanel=null;if(detailSheet!=null){android.app.Dialog old=detailSheet;detailSheet=null;old.dismiss();}
         if(page==EDIT&&!isChangingConfigurations()&&!busy&&(editingId==0||!editingImage.equals(originalImage)))TimeVisuals.releaseAsync(getApplicationContext(),editingImage);

@@ -78,7 +78,8 @@ internal fun ReceiptMachineScreen(owner:ReceiptMachineActivity) {
     Column(Modifier.fillMaxSize().background(c.background).verticalScroll(rememberScrollState())
         .padding(start=18.dp,end=18.dp,bottom=28.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min=60.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("小票机",Modifier.weight(1f).semantics { heading() },color=c.foreground,fontSize=21.sp,fontWeight=FontWeight.Bold)
+            WorkspaceHeadingMark()
+            Text("小票机",Modifier.weight(1f).semantics { heading() },color=MojiTheme.titleColor,fontSize=21.sp,fontWeight=MojiTheme.titleWeight)
             SmallAction("小票箱",R.drawable.lucide_history,{owner.openHistory()},enabled=!owner.working)
         }
         Spacer(Modifier.height(10.dp))

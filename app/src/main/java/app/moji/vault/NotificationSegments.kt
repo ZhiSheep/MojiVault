@@ -48,7 +48,7 @@ internal object NotificationSegments {
 internal fun Segments(labels: Array<String>, selected: Int, select: IntConsumer) {
     val colors = MojiTheme.colors
     val apple = MojiTheme.style == 2
-    if (MojiTheme.style == 1) {
+    if (MojiTheme.style == 1 || MojiTheme.style == 3) {
         MotionSegments(labels.toList(), selected, colors.raised, MojiTheme.subtleSelection,
             colors.foreground, colors.muted, 14.dp, 10.dp, Role.Tab, 48.dp) { select.accept(it) }
         return

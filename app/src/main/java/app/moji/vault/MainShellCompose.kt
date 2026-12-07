@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -108,6 +109,7 @@ internal class MainShellCompose(
     val content = ComposeView(activity).apply {
         isSaveEnabled = false
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             MojiTheme(style, theme) {
                 PageStack(currentPage, visitedPages, backPreview, onPreviewSettled = { source, target ->
@@ -124,6 +126,7 @@ internal class MainShellCompose(
         }
     }
     val chrome = ComposeView(activity).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent {
             MojiTheme(style, theme) {
                 if (navVisible && currentPage != "appearance") {
@@ -176,6 +179,11 @@ internal class MainShellCompose(
         backAnimator = null
         backPreview = null
     }
+    fun dispose() {
+        cancelBackPreview()
+        content.disposeComposition()
+        chrome.disposeComposition()
+    }
     fun updateResults(items: List<MainSearchRow>) { rows = items }
     fun currentQuery(): String = searchState.text.toString()
     fun clearSearch() { clearSearchState(searchState); rows = emptyList(); onQuery.accept(""); dismissKeyboard() }
@@ -214,6 +222,7 @@ private fun PageStack(page: String, visited: List<String>, preview: MainBackPrev
                 val placed = if (preview != null) screen == preview.source || screen == preview.target else active || alpha > .001f
                 val semantics = if (active) Modifier else Modifier.clearAndSetSemantics { }
                 Box(Modifier.fillMaxSize().then(semantics).layout { measurable, constraints ->
+                    // Keep the previous page measured so a back gesture can reveal it immediately.
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) { if (placed) placeable.place(0, 0) }
                 }.graphicsLayer {
@@ -284,8 +293,10 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
     }
     Column(Modifier.fillMaxSize().background(c.background)) {
         if (page == "appearance") {
-            Text("主题外观", Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, top = 15.dp, bottom = 14.dp)
-                .semantics { heading() }, color = c.foreground, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, top = 15.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                WorkspaceHeadingMark()
+                Text("主题外观", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 21.sp, fontWeight = MojiTheme.titleWeight)
+            }
         } else Header(page, onCommand)
         Column(Modifier.fillMaxSize()
             .verticalScroll(rememberScrollState()).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 100.dp)) {
@@ -314,6 +325,19 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
 @Composable
 private fun Header(page: String, onCommand: (String) -> Unit) {
     val c = MojiTheme.colors
+    if (MojiTheme.style == 3) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            WorkspaceHeadingMark()
+            Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "墨记",
+                Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = 21.sp, fontWeight = MojiTheme.titleWeight)
+            HeaderIcon("images", "片刻：图片和短句") { onCommand("moment") }
+            if (page == "home") {
+                HeaderIcon("scan", "从截图保存账号") { onCommand("scan") }
+                HeaderIcon("history", "查找历史密码") { onCommand("history") }
+            } else HeaderIcon("search", "搜索工具、账号或笔记") { onCommand("search") }
+        }
+        return
+    }
     if (MojiTheme.style == 2) {
         Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 20.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -404,7 +428,7 @@ private val tools = listOf(ToolItem("vault","密码库","账号与历史版本",
 @Composable
 private fun Tools(onCommand: (String)->Unit) {
     val c = MojiTheme.colors
-    val minimal = MojiTheme.style == 1
+    val minimal = MojiTheme.style == 1 || MojiTheme.style == 3
     tools.chunked(2).forEachIndexed { row, pair ->
         if(pair.size==1) {
             val item=pair.first()
@@ -454,13 +478,16 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
                 Text(if(secure)"密码库、截图识别和通知等页面禁止截图与录屏" else "允许截图和录屏，最近任务可能显示敏感内容",
                     Modifier.padding(top=3.dp),color=c.muted,fontSize=12.sp,maxLines=3)
             }
-            Switch(checked=secure,onCheckedChange=onSecure,colors=SwitchDefaults.colors(
-                checkedThumbColor=if(MojiTheme.style==2)Color.White else c.onAction,
-                checkedTrackColor=if(MojiTheme.style==2)c.success else c.action))
+            Switch(checked=secure,onCheckedChange=onSecure,colors=if(MojiTheme.style==3)
+                SwitchDefaults.colors(checkedThumbColor=c.onAction,checkedTrackColor=c.action,uncheckedThumbColor=c.muted,
+                    uncheckedTrackColor=c.raised,uncheckedBorderColor=c.line)
+                else SwitchDefaults.colors(checkedThumbColor=if(MojiTheme.style==2)Color.White else c.onAction,
+                    checkedTrackColor=if(MojiTheme.style==2)c.success else c.action))
         }
     }
     GroupTitle("通知与知识库"); SettingsGroup {
         SettingsRow("bell","通知记录范围","选择应用、记录内容与推广处理",{onCommand("sources")})
+        Divider(); SettingsRow("bell","远程推送","Google 推送测试与设备注册",{onCommand("remotePush")})
         Divider(); SettingsRow("book-open-text","管理知识库","笔记、网页、文件夹与标签",{onCommand("bookmarks")})
         Divider()
         val activity=LocalActivity.current
@@ -482,8 +509,11 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
 @Composable
 private fun GroupTitle(title: String) {
     val c=MojiTheme.colors;val apple=MojiTheme.style==2;val minimal=MojiTheme.style==1
-    Text(title,Modifier.padding(start=if(apple)4.dp else 0.dp,top=if(apple)22.dp else 20.dp).semantics{heading()},
-        color=if(apple||minimal)c.muted else c.foreground,fontSize=if(apple||minimal)14.sp else 17.sp,fontWeight=if(apple)FontWeight.Normal else FontWeight.SemiBold)
+    Row(Modifier.padding(start=if(apple)4.dp else 0.dp,top=if(apple)22.dp else 20.dp),verticalAlignment=Alignment.CenterVertically) {
+        WorkspaceHeadingMark()
+        Text(title,Modifier.semantics{heading()},color=if(apple||minimal)c.muted else MojiTheme.titleColor,
+            fontSize=if(apple||minimal||MojiTheme.style==3)14.sp else 17.sp,fontWeight=if(apple)FontWeight.Normal else MojiTheme.sectionWeight)
+    }
 }
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.()->Unit) {
@@ -492,12 +522,12 @@ private fun SettingsGroup(content: @Composable ColumnScope.()->Unit) {
         .padding(horizontal=12.dp,vertical=3.dp), content=content)
 }
 @Composable
-private fun Divider() { val c=MojiTheme.colors; Spacer(Modifier.fillMaxWidth().padding(start=if(MojiTheme.style==2||MojiTheme.style==1)46.dp else 0.dp).height(1.dp).background(c.line)) }
+private fun Divider() { val c=MojiTheme.colors; Spacer(Modifier.fillMaxWidth().padding(start=if(MojiTheme.style==2||MojiTheme.style==1||MojiTheme.style==3)46.dp else 0.dp).height(1.dp).background(c.line)) }
 @Composable
 private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit, showArrow:Boolean=true) {
     val c=MojiTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min=61.dp).clickable(onClick=action).padding(start=2.dp,top=9.dp,end=1.dp,bottom=9.dp),verticalAlignment=Alignment.CenterVertically) {
-        val back = if(MojiTheme.style==1 || MojiTheme.style==2) Color.Transparent else c.raised
+        val back = if(MojiTheme.style==1 || MojiTheme.style==2 || MojiTheme.style==3) Color.Transparent else c.raised
         Box(Modifier.size(35.dp).clip(RoundedCornerShape(MojiTheme.corner(12))).background(back),contentAlignment=Alignment.Center) {MainIcon(icon,c.foreground,Modifier.size(if(MojiTheme.style==2)20.dp else 18.dp))}
         Column(Modifier.weight(1f).padding(start=11.dp,end=5.dp)) {
             Text(title,color=c.foreground,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
@@ -509,7 +539,7 @@ private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit
 @Composable
 private fun BottomChrome(activity: MainActivity, safeSource: View, page: String, previousPage: String, onCommand: (String)->Unit) {
     val c=MojiTheme.colors
-    val minimal=MojiTheme.style==1
+    val minimal=MojiTheme.style==1 || MojiTheme.style==3
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val navWidth = (maxWidth - 104.dp).coerceIn(144.dp,420.dp)
         val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
@@ -535,8 +565,9 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
                         Column(Modifier.weight(1f).fillMaxHeight().clip(navShape)
                             .clickable{if(!selected)onCommand(key)}
                             .semantics{this.selected=selected;contentDescription=title},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                            MainIcon(icon,if(selected)c.accent else c.muted,Modifier.size(22.dp))
-                            Text(title,color=if(selected)c.accent else c.muted,fontSize=11.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
+                            val selectedColor=if(MojiTheme.style==3)c.foreground else c.accent
+                            MainIcon(icon,if(selected)selectedColor else c.muted,Modifier.size(22.dp))
+                            Text(title,color=if(selected)selectedColor else c.muted,fontSize=11.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }
@@ -549,7 +580,7 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
 @Composable
 private fun QuickAdd(activity:MainActivity,safeSource:View,onCommand:(String)->Unit){
     val c=MojiTheme.colors
-    val minimal=MojiTheme.style==1
+    val minimal=MojiTheme.style==1 || MojiTheme.style==3
     var anchor by remember{mutableStateOf<View?>(null)}
     Box {
         val shape=RoundedCornerShape(50)

@@ -51,12 +51,12 @@ class Glass extends Drawable {
     private int alpha=255;
 
     static Drawable surface(Context c,int tint,int radiusDp) {
-        if(Ui.style(c)==1)return Ui.outline(c,tint,radiusDp,Ui.line(c));
+        if(Ui.flat(c))return Ui.outline(c,tint,radiusDp,Ui.line(c));
         return new Glass(c,tint,radiusDp);
     }
 
     static Drawable opaqueSurface(Context c,int tint,int radiusDp) {
-        if(Ui.style(c)==1)return Ui.outline(c,tint,radiusDp,Ui.line(c));
+        if(Ui.flat(c))return Ui.outline(c,tint,radiusDp,Ui.line(c));
         return new Glass(c,tint,radiusDp,false,true);
     }
 
@@ -66,7 +66,7 @@ class Glass extends Drawable {
             state.addState(new int[]{android.R.attr.state_pressed},new Glass(c,Ui.mix(tint,Ui.fg(c),.08f),radiusDp));
             state.addState(new int[]{},new Glass(c,tint,radiusDp));return state;
         }
-        if(Ui.style(c)==1){
+        if(Ui.flat(c)){
             GradientDrawable panel=Ui.outline(c,tint,radiusDp,Ui.line(c));
             return new RippleDrawable(ColorStateList.valueOf((Ui.fg(c)&0xffffff)|0x22000000),panel,null);
         }
@@ -82,7 +82,7 @@ class Glass extends Drawable {
      * reader, or a container containing the pill. The fallback needs no window capture permission.
      */
     static void dock(View pill,View safeScrollLayer,int tint,int radiusDp) {
-        if(Ui.style(pill.getContext())==1){pill.setBackground(Ui.outline(pill.getContext(),tint,radiusDp,Ui.line(pill.getContext())));return;}
+        if(Ui.flat(pill.getContext())){pill.setBackground(Ui.outline(pill.getContext(),tint,radiusDp,Ui.line(pill.getContext())));return;}
         if(Build.VERSION.SDK_INT>=31 && safeScrollLayer!=null && eligible(pill,safeScrollLayer)) {
             LiveDock material=new LiveDock(pill,safeScrollLayer,tint,radiusDp,false,false);
             pill.setBackground(material);
@@ -104,7 +104,7 @@ class Glass extends Drawable {
         floating(panel,safeSource,tint,radiusDp,false);
     }
     static void floating(View panel,View safeSource,int tint,int radiusDp,boolean opaqueFallback) {
-        if(Ui.style(panel.getContext())==1){panel.setBackground(Ui.outline(panel.getContext(),tint,radiusDp,Ui.line(panel.getContext())));return;}
+        if(Ui.flat(panel.getContext())){panel.setBackground(Ui.outline(panel.getContext(),tint,radiusDp,Ui.line(panel.getContext())));return;}
         if(Build.VERSION.SDK_INT>=31 && safeSource!=null && eligible(panel,safeSource)) {
             LiveDock material=new LiveDock(panel,safeSource,tint,radiusDp,true,opaqueFallback);
             panel.setBackground(material);
