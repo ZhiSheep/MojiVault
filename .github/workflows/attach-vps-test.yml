@@ -1,0 +1,27 @@
+name: Publish VPS test APK
+on:
+  push:
+    branches: [attach-vps-test]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: false
+      - name: Retrieve and verify package
+        run: |
+          git lfs pull --include='builds/MojiVault-1.7.2-VPS-test.apk' --exclude=''
+          echo 'fbe34cfc9b58444658be5932a0a2faed3f08912fedf181d33f55d0f04a56e859  builds/MojiVault-1.7.2-VPS-test.apk' | sha256sum --check
+      - name: Upload and verify release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload v1.7.2-vps-test builds/MojiVault-1.7.2-VPS-test.apk
+          mkdir verify
+          gh release download v1.7.2-vps-test --pattern 'MojiVault-1.7.2-VPS-test.apk' --dir verify
+          echo 'fbe34cfc9b58444658be5932a0a2faed3f08912fedf181d33f55d0f04a56e859  verify/MojiVault-1.7.2-VPS-test.apk' | sha256sum --check
+          gh release edit v1.7.2-vps-test --draft=false --prerelease --latest=false
