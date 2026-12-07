@@ -25,7 +25,7 @@ internal fun TimeDisplayPicker(selected: Int, onImage: Boolean = false, enabled:
     val track = if (onImage) Color.Black.copy(alpha = .28f) else colors.raised
     val active = when {
         onImage -> Color.White
-        MojiTheme.style == 1 || MojiTheme.style == 3 -> MojiTheme.subtleSelection
+        MojiTheme.style == 1 || MojiTheme.style == 3 || MojiTheme.onyx -> MojiTheme.subtleSelection
         else -> colors.surface
     }
     val activeText = if (onImage) Color(0xFF181818) else colors.foreground
@@ -52,6 +52,6 @@ internal fun TimeDisplayPicker(selected: Int, onImage: Boolean = false, enabled:
             }
         } else MotionSegments(labels, selected, track, active, activeText, inactiveText,
             containerRadius = 15.dp, indicatorRadius = 11.dp, role = Role.RadioButton,
-            minimumHeight = if (MojiTheme.style == 1 || MojiTheme.style == 3) 48.dp else 44.dp, enabled = enabled, onSelect = select)
+            minimumHeight = if (MojiTheme.style == 1 || MojiTheme.style == 3 || MojiTheme.designed) 48.dp else 44.dp, enabled = enabled, onSelect = select)
     }
 }

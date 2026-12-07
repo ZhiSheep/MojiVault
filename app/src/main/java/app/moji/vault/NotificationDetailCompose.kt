@@ -148,8 +148,8 @@ private fun dt(t: Long, fmt: DateTimeFormatter)=fmt.format(Instant.ofEpochMilli(
 }
 @Composable private fun DetailControl(type:String,description:String,action:()->Unit) {
     val c=MojiTheme.colors
-    val icon=if(type=="more") { if(MojiTheme.style==2)R.drawable.phosphor_dots_three else R.drawable.lucide_ellipsis }
-             else { if(MojiTheme.style==2)R.drawable.phosphor_x else R.drawable.koboyo_x }
+    val icon=if(type=="more") { if(MojiTheme.referenceIcons)R.drawable.phosphor_dots_three else R.drawable.lucide_ellipsis }
+             else { if(MojiTheme.referenceIcons)R.drawable.phosphor_x else R.drawable.koboyo_x }
     Box(Modifier.size(48.dp).clip(RoundedCornerShape(MojiTheme.corner(24))).background(c.raised)
         .semantics { contentDescription=description }.clickable(onClick=action),Alignment.Center) {
         Image(painterResource(icon),null,Modifier.size(20.dp),colorFilter=ColorFilter.tint(c.foreground))

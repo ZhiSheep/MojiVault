@@ -9,6 +9,7 @@ abstract class MojiActivity extends ComponentActivity {
     private boolean tracking,consumed,fromRight,canCommit,customPreview;
     private float startX,startY;
     private View movingContent;
+    private PlatformBackPreview platformBack;
 
     // Screens with a retained previous page can provide a real, interactive back preview.
     protected boolean startBackPreview(boolean fromRight){return false;}
@@ -17,9 +18,15 @@ abstract class MojiActivity extends ComponentActivity {
     // A screen that changes content in the same root should animate that content itself.
     protected boolean previewRootOnBack(){return true;}
 
+    /** Installed by activities that explicitly opt in to system back progress. */
+    protected final void installPlatformBackPreview(){
+        if(platformBack==null){platformBack=new PlatformBackPreview(this);getOnBackPressedDispatcher().addCallback(this,platformBack);}
+    }
+
     @Override protected void onResume(){super.onResume();InterruptedRestoreActivity.guard(this);ListenerRecovery.kick(this);}
 
     @Override protected void onPause(){
+        if(platformBack!=null)platformBack.cancelPreview();
         if(customPreview)finishBackPreview(false);
         customPreview=false;tracking=false;consumed=false;canCommit=false;
         Motion.reset(movingContent);movingContent=null;Ui.finishPageTransition(this);
@@ -61,7 +68,7 @@ abstract class MojiActivity extends ComponentActivity {
                 View content=movingContent;consumed=false;movingContent=null;
                 if(customPreview){if(action==MotionEvent.ACTION_UP)updateBackPreview(progress(distance(event)));customPreview=false;finishBackPreview(back);}
                 else if(back){
-                    onBackPressed();
+                    if(platformBack!=null)platformBack.performBack();else onBackPressed();
                     if(isFinishing()){
                         // Continue in the direction of the finger when leaving an activity.
                         if(fromRight&&Motion.enabled())overridePendingTransition(R.anim.moji_close_enter_right,R.anim.moji_close_exit_left);

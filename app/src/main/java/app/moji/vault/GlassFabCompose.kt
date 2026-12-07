@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
@@ -45,8 +46,9 @@ internal object GlassFabCompose {
                     Box(Modifier.fillMaxSize().clip(CircleShape)
                         .clickable(interactionSource=interaction,indication=null,role=Role.Button) { action.run() }
                         .semantics { contentDescription=description }, contentAlignment=Alignment.Center) {
-                        Image(painterResource(if(MojiTheme.style==2) R.drawable.phosphor_plus else R.drawable.koboyo_plus),
-                            contentDescription=null,colorFilter=ColorFilter.tint(if(MojiTheme.style==1 || MojiTheme.style==3) MojiTheme.colors.foreground else MojiTheme.colors.onAction),modifier=Modifier.size(27.dp))
+                        val ink = if(MojiTheme.coral) Color.White else if(MojiTheme.style==1 || MojiTheme.style==3) MojiTheme.colors.foreground else MojiTheme.colors.onAction
+                        Image(painterResource(if(MojiTheme.referenceIcons) R.drawable.phosphor_plus else R.drawable.koboyo_plus),
+                            contentDescription=null,colorFilter=ColorFilter.tint(ink),modifier=Modifier.size(27.dp))
                     }
                 }
             }

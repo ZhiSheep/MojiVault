@@ -115,6 +115,23 @@ internal object KnowledgeEntries {
         val colors = MojiTheme.colors
         val radius = MojiTheme.corner(if (Ui.apple(activity)) 14 else 20)
         val iconTracker = rememberComposeSiteIconTracker(activity)
+        if (MojiTheme.designed) {
+            Column {
+                rows.forEachIndexed { index, entry ->
+                    key(index) {
+                        if (MojiTheme.coral) {
+                            Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                                .clip(RoundedCornerShape(20.dp)).background(colors.surface)) {
+                                EntryRow(activity, entry, index, actions, iconTracker)
+                            }
+                        } else EntryRow(activity, entry, index, actions, iconTracker)
+                        if (MojiTheme.ivory && index < rows.lastIndex)
+                            Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+                    }
+                }
+            }
+            return
+        }
         Column {
             rows.forEachIndexed { index, entry ->
                 val first = index == 0
@@ -147,7 +164,7 @@ internal object KnowledgeEntries {
                 } else {
                     Box(Modifier.size(width = 26.dp, height = 28.dp), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(if (Ui.apple(activity)) R.drawable.phosphor_book_open_text else R.drawable.koboyo_book_open),
+                            painter = androidx.compose.ui.res.painterResource(if (Ui.referenceIcons(activity)) R.drawable.phosphor_book_open_text else R.drawable.koboyo_book_open),
                             contentDescription = null, modifier = Modifier.size(17.dp),
                             colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(colors.muted),
                         )
@@ -169,7 +186,7 @@ internal object KnowledgeEntries {
                         importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         anchor[0]=this
                     } },modifier=Modifier.matchParentSize(),onRelease={anchor[0]=null})
-                    Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_dots_three else R.drawable.lucide_ellipsis),null,
+                    Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_dots_three else R.drawable.lucide_ellipsis),null,
                         Modifier.size(20.dp),colorFilter=ColorFilter.tint(colors.muted))
                 }
             }

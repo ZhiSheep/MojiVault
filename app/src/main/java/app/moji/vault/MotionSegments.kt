@@ -1,9 +1,9 @@
 package app.moji.vault
 
-import android.animation.ValueAnimator
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -37,8 +37,10 @@ internal fun MotionSegments(
 ) {
     if (labels.isEmpty()) return
     val chosen = selectedIndex.coerceIn(0, labels.lastIndex)
+    val designed = MojiTheme.designed
     val position by animateFloatAsState(chosen.toFloat(),
-        animationSpec = if (ValueAnimator.areAnimatorsEnabled()) tween(240, easing = CubicBezierEasing(.32f, .72f, 0f, 1f)) else snap(),
+        animationSpec = if (!Motion.enabled()) snap() else if (designed) spring(dampingRatio = .86f, stiffness = 520f)
+            else tween(240, easing = CubicBezierEasing(.32f, .72f, 0f, 1f)),
         label = "segment selection")
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(containerRadius)).background(track).padding(4.dp)) {
         Canvas(Modifier.matchParentSize()) {

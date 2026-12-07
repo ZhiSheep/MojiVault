@@ -68,7 +68,7 @@ internal object VaultAccountCompose {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(MojiTheme.corner(24)))
                 .background(if (account.favorite) c.tint else c.surface).clickable { actions.toggleFavorite() }
                 .semantics { contentDescription = if (account.favorite) "取消星标" else "添加星标" }, contentAlignment = Alignment.Center) {
-                AccountSymbol(if (MojiTheme.style == 2) R.drawable.phosphor_star else R.drawable.koboyo_star,
+                AccountSymbol(if (MojiTheme.referenceIcons) R.drawable.phosphor_star else R.drawable.koboyo_star,
                     if (account.favorite) c.accent else c.muted)
             }
         }
@@ -83,7 +83,7 @@ internal object VaultAccountCompose {
                     fontFamily = FontFamily.Monospace, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 Box(Modifier.size(48.dp).clickable { visible = !visible }
                     .semantics { contentDescription = if (visible) "隐藏密码" else "显示密码" }, contentAlignment = Alignment.Center) {
-                    AccountSymbol(if (MojiTheme.style == 2) R.drawable.phosphor_eye else R.drawable.koboyo_eye, c.accent)
+                    AccountSymbol(if (MojiTheme.referenceIcons) R.drawable.phosphor_eye else R.drawable.koboyo_eye, c.accent)
                 }
             }
             Text(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(version.at)),

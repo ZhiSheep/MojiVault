@@ -94,7 +94,7 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().background(c.raised, RoundedCornerShape(MojiTheme.corner(22)))
             .padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            VaultSymbol(if (MojiTheme.style == 2) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search,
+            VaultSymbol(if (MojiTheme.referenceIcons) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search,
                 c.muted, Modifier.size(20.dp))
             VaultPrivateTextInput {
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(start = 9.dp), contentAlignment = Alignment.CenterStart) {
@@ -105,7 +105,7 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
                         modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索名称或账号" })
                 }
             }
-            val star = if (MojiTheme.style == 2) R.drawable.phosphor_star else R.drawable.koboyo_star
+            val star = if (MojiTheme.referenceIcons) R.drawable.phosphor_star else R.drawable.koboyo_star
             Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(22)))
                 .background(if (favorites) c.tint else Color.Transparent).clickable { actions.favoriteFilter() }
                 .padding(horizontal = 10.dp).semantics { contentDescription = if (favorites) "显示全部账号" else "只显示星标账号" },
@@ -169,7 +169,7 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
             contentDescription = (if (account.favorite) "取消星标 " else "添加星标 ") + account.service
             selected = account.favorite
         }, contentAlignment = Alignment.Center) {
-            val star = if (MojiTheme.style == 2) R.drawable.phosphor_star else R.drawable.koboyo_star
+            val star = if (MojiTheme.referenceIcons) R.drawable.phosphor_star else R.drawable.koboyo_star
             VaultSymbol(star, if (account.favorite) c.accent else c.muted, Modifier.size(20.dp))
         }
     }

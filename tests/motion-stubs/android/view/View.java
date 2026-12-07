@@ -6,7 +6,7 @@ public class View {
     private final Context context;private final ViewPropertyAnimator animator=new ViewPropertyAnimator(this);
     private final ViewTreeObserver observer=new ViewTreeObserver();
     private float translationX,translationY,alpha=1f,scaleX=1f,scaleY=1f;
-    private int width=400,importance;private boolean clickable;ViewGroup parent;
+    private int width=400,height=400,importance;private boolean clickable;ViewGroup parent;
     public View(Context context){this.context=context;}
     public Context getContext(){return context;}
     public ViewPropertyAnimator animate(){return animator;}
@@ -19,6 +19,7 @@ public class View {
     public boolean isClickable(){return clickable;} public void setClickable(boolean value){clickable=value;}
     public void setImportantForAccessibility(int value){importance=value;} public int getImportantForAccessibility(){return importance;}
     public int getWidth(){return width;} public void setWidth(int value){width=value;}
+    public int getHeight(){return height;} public void setHeight(int value){height=value;}
     public Object getParent(){return parent;}
     public void setOnTouchListener(OnTouchListener listener){}
 }

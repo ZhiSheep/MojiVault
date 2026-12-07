@@ -80,12 +80,13 @@ internal class BackupActivity : MojiActivity() {
             val rollbacks=PersonalArchive.rollbacks(this)
             val result=runCatching { if(VpsLink.paired(this)) VpsLink.connection(this) else null }
             val webdav=runCatching { DavConnection.read(this) }.getOrNull()
+            val webdavFolder=webdav?.let { runCatching { WebDavClient.destinationUrl(it.url) }.getOrDefault(it.url) }.orEmpty()
             val link=result.getOrNull();val p=link?.let { VpsLink.prefs(this,it) }
             val saved=p?.getString("outgoing",null)?.let { name -> files.find { it.name==name } }
             val status=p?.getString("status",null).orEmpty()
             val on=p?.getBoolean("send",false)==true
             runOnUiThread { if(!isDestroyed){local=files;undo=rollbacks;paired=link?.url.orEmpty();sending=on;pushStatus=status;outgoing=saved
-                davEndpoint=webdav?.url.orEmpty();davUser=webdav?.user.orEmpty()
+                davEndpoint=webdavFolder;davUser=webdav?.user.orEmpty()
                 if(result.isFailure)message="无法读取设备配对凭据" } }
         }
     }
@@ -218,9 +219,9 @@ internal class BackupActivity : MojiActivity() {
         val secret=remember{TextFieldState()};DisposableEffect(secret){onDispose{erase(secret)}}
         AlertDialog(onDismissRequest={editDav=false},containerColor=MojiTheme.colors.surface,
             title={Text("HTTPS WebDAV",color=MojiTheme.colors.foreground)},
-            text={Column {Caption("填写已创建的网盘目录和应用密码。")
+            text={Column {Caption("填写网盘目录和应用密码；目录不存在时会尝试创建。坚果云根地址会使用 MojiVault 文件夹。")
                 Field("目录地址",url,{url=it});Field("用户名",user,{user=it},KeyboardType.Text)
-                SecureIme { SecretField(secret,if(davEndpoint==url && davUser==user && url.isNotEmpty())"留空沿用当前密码" else "网盘应用密码") }
+                SecureIme { SecretField(secret,if(davUser==user && WebDavClient.sameOrigin(davEndpoint,url))"留空沿用当前密码" else "网盘应用密码") }
                 if(davEndpoint.isNotEmpty())Action("断开网盘"){editDav=false;prompt("断开 WebDAV","清除本机网盘凭据，已上传的版本将保留。",false){_,_->
                     DavConnection.clear(this@BackupActivity);runOnUiThread { dav=emptyList() };"已断开网盘"
                 }}
@@ -229,10 +230,11 @@ internal class BackupActivity : MojiActivity() {
                 val supplied=secret.text.toString();val endpoint=url.trim();val account=user.trim();editDav=false
                 run("正在验证网盘…"){
                     val old=DavConnection.read(this@BackupActivity)
-                    val password=if(supplied.isEmpty() && old?.url==endpoint && old.user==account)old.secret else supplied
-                    val candidate=DavConnection(endpoint,account,password)
-                    WebDavClient(endpoint,account,password,BackupCipher.APP_LIMIT,"mojibak").list()
-                    candidate.persist(this@BackupActivity);"网盘连接已保存"
+                    val password=if(supplied.isEmpty() && old!=null && old.user==account && WebDavClient.sameOrigin(old.url,endpoint))old.secret else supplied
+                    val client=WebDavClient(endpoint,account,password,BackupCipher.APP_LIMIT,"mojibak")
+                    client.prepareFolder();client.list()
+                    DavConnection(WebDavClient.destinationUrl(endpoint),account,password).persist(this@BackupActivity)
+                    runOnUiThread { dav=emptyList() };"网盘连接已保存，上传时验证写入权限"
                 }
             }){Text("验证并保存")}},dismissButton={TextButton(onClick={editDav=false}){Text("取消")}})
     }

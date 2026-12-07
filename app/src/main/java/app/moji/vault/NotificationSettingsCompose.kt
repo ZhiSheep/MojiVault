@@ -44,11 +44,11 @@ internal object NotificationSettingsCompose {
 @Composable private fun SIcon(name: String) {
     val c = MojiTheme.colors
     val res = when (name) {
-        "clock" -> if (MojiTheme.style == 2) R.drawable.phosphor_clock else R.drawable.koboyo_clock
-        "grid" -> if (MojiTheme.style == 2) R.drawable.phosphor_squares_four else R.drawable.lucide_layout_grid
-        "history" -> if (MojiTheme.style == 2) R.drawable.phosphor_clock_counter_clockwise else R.drawable.lucide_history
-        "upload" -> if (MojiTheme.style == 2) R.drawable.phosphor_upload_simple else R.drawable.koboyo_upload
-        else -> if (MojiTheme.style == 2) R.drawable.phosphor_bell else R.drawable.koboyo_bell
+        "clock" -> if (MojiTheme.referenceIcons) R.drawable.phosphor_clock else R.drawable.koboyo_clock
+        "grid" -> if (MojiTheme.referenceIcons) R.drawable.phosphor_squares_four else R.drawable.lucide_layout_grid
+        "history" -> if (MojiTheme.referenceIcons) R.drawable.phosphor_clock_counter_clockwise else R.drawable.lucide_history
+        "upload" -> if (MojiTheme.referenceIcons) R.drawable.phosphor_upload_simple else R.drawable.koboyo_upload
+        else -> if (MojiTheme.referenceIcons) R.drawable.phosphor_bell else R.drawable.koboyo_bell
     }
     Box(Modifier.size(40.dp).clip(RoundedCornerShape(MojiTheme.corner(13))).background(c.raised), Alignment.Center) {
         Image(painterResource(res), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(c.accent))

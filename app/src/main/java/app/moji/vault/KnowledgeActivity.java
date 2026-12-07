@@ -69,7 +69,7 @@ public final class KnowledgeActivity extends MojiActivity {
         static Item link(Bookmarks.Row r){Item i=new Item();i.id=r.id;i.modified=r.modified;i.kind="web";i.title=r.title;i.body=r.note;i.folder=r.folder;i.tags=r.tags;i.revision=r.revision;i.url=r.url;return i;}
     }
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        super.onCreate(state);installPlatformBackPreview();getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state!=null){
             query=state.getString("query","");folder=state.getString("folder","");filter=state.getInt("filter");limit=state.getInt("limit",BATCH);external=state.getBoolean("external");
             int restored=state.getInt("page");kind=state.getString("kind","note");id=state.getLong("id");revision=state.getString("revision","");creationToken=state.getString("creationToken","");

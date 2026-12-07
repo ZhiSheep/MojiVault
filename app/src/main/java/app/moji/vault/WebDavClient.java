@@ -49,11 +49,13 @@ final class WebDavClient {
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.CHINA);
     private static final int LIST_LIMIT = 2 * 1024 * 1024;
     private final HttpUrl folder;
+    private final boolean nutstoreDefault;
     private final String authorization;
     private final int limit;
     private final Pattern acceptedName;
     private final String extension;
     private final OkHttpClient http;
+    private boolean folderPrepared;
 
     WebDavClient(String url,String user,String password,int limit,String extension) throws IOException {
         this(url,user,password,limit,extension,null);
@@ -62,7 +64,9 @@ final class WebDavClient {
         if(!extension.equals("mojibak")&&!extension.equals("mojirss"))throw new IOException("不支持的备份类型");
         this.extension=extension;
         this.acceptedName=Pattern.compile("moji-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}"+Pattern.quote("."+extension));
-        this.folder = validateFolder(url);
+        HttpUrl supplied = validateFolder(url);
+        this.nutstoreDefault = isNutstoreRoot(supplied);
+        this.folder = nutstoreDefault ? supplied.newBuilder().addPathSegment("MojiVault").addPathSegment("").build() : supplied;
         if (user.contains(":") || user.indexOf('\n') >= 0 || user.indexOf('\r') >= 0
                 || (user.isEmpty() && !password.isEmpty())) {
             throw new IOException("请检查网盘用户名。");
@@ -97,6 +101,24 @@ final class WebDavClient {
         return false;
     }
 
+    private static boolean isNutstoreRoot(HttpUrl url) {
+        return "dav.jianguoyun.com".equals(url.host()) && url.port() == 443 && "/dav/".equals(url.encodedPath());
+    }
+
+    /** A root-only Nutstore address uses a dedicated folder; other addresses are unchanged. */
+    static String destinationUrl(String raw) throws IOException {
+        HttpUrl input=validateFolder(raw);
+        return (isNutstoreRoot(input)?input.newBuilder().addPathSegment("MojiVault").addPathSegment("").build():input).toString();
+    }
+
+    /** Stored credentials may only be reused when the user keeps the same HTTPS origin. */
+    static boolean sameOrigin(String left,String right) {
+        try {
+            HttpUrl a=validateFolder(left),b=validateFolder(right);
+            return a.scheme().equals(b.scheme())&&a.host().equals(b.host())&&a.port()==b.port();
+        } catch(IOException ex) {return false;}
+    }
+
 
     private Request.Builder request(HttpUrl destination) {
         Request.Builder request = new Request.Builder().url(destination).header("Cache-Control", "no-store");
@@ -104,7 +126,31 @@ final class WebDavClient {
         return request;
     }
 
+    /** Creates only the selected collection, and only after the server reports it missing. */
+    void prepareFolder() throws IOException {
+        if(folderPrepared)return;
+        int found=folderStatus();
+        if(found==207){folderPrepared=true;return;}
+        if(found!=404||"/".equals(folder.encodedPath()))throw status(found);
+        Request create=request(folder).method("MKCOL",null).build();
+        int code;
+        try(Response response=http.newCall(create).execute()){code=response.code();}
+        if(code!=200&&code!=201&&code!=204&&code!=405)throw status(code);
+        int after=folderStatus();
+        if(after!=207){
+            if(code==405&&after==404)throw new IOException("网盘不允许自动创建目录，请先在网盘中创建该目录（HTTP 405）。");
+            throw status(after);
+        }
+        folderPrepared=true;
+    }
+
+    private int folderStatus() throws IOException {
+        Request probe=request(folder).header("Depth","0").method("PROPFIND",RequestBody.create(PROPERTIES,XML)).build();
+        try(Response response=http.newCall(probe).execute()){return response.code();}
+    }
+
     List<String> list() throws IOException {
+        if(nutstoreDefault)prepareFolder();
         Request req = request(folder).header("Depth", "1")
                 .method("PROPFIND", RequestBody.create(PROPERTIES, XML)).build();
         try (Response response = http.newCall(req).execute()) {
@@ -120,10 +166,15 @@ final class WebDavClient {
         String name = "moji-" + time + "-" + UUID.randomUUID().toString().replace("-", "") + "."+extension;
         Request req = request(file(name)).header("If-None-Match", "*")
                 .put(body).build();
-        try (Response response = http.newCall(req).execute()) {
-            if (response.code() != 200 && response.code() != 201 && response.code() != 204) throw status(response.code());
-        }
+        int result=upload(req);
+        // Only retry an explicit missing-directory response, never an uncertain network failure.
+        if((result==404||result==409)&&!folderPrepared){prepareFolder();result=upload(req);}
+        if(result!=200&&result!=201&&result!=204)throw status(result);
         return name;
+    }
+
+    private int upload(Request request) throws IOException {
+        try(Response response=http.newCall(request).execute()){return response.code();}
     }
 
     void downloadFile(String name,File target) throws IOException {
@@ -220,8 +271,10 @@ final class WebDavClient {
     private static IOException status(int code) {
         String reason;
         switch (code) {
-            case 401: case 403: reason = "认证失败或网盘未授权此目录"; break;
-            case 404: case 409: reason = "请确认目录已在网盘中创建，并核对 WebDAV 地址"; break;
+            case 401: reason = "网盘认证失败，请核对账号和应用密码"; break;
+            case 403: reason = "网盘拒绝访问，请检查应用授权、目录读写权限或账号限制"; break;
+            case 404: reason = "网盘文件或目录不存在，请检查地址并刷新备份列表"; break;
+            case 409: reason = "无法创建或访问目录，请先检查上级目录是否存在"; break;
             case 405: case 501: reason = "服务器未开放所需的 WebDAV 操作"; break;
             case 412: reason = "备份名称已存在，请重试"; break;
             case 413: case 507: reason = "网盘可用空间或上传限额不足"; break;

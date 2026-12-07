@@ -34,11 +34,11 @@ internal object NotificationHeaderCompose {
         setContent {val a=rememberMojiAppearance();MojiTheme(a.style,a.theme){
             Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=18.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 WorkspaceHeadingMark()
-                NText(title,21,true,color=MojiTheme.titleColor,modifier=Modifier.weight(1f).semantics { heading() })
+                NText(title,if(MojiTheme.designed) DesignTokens.PAGE_TITLE_SP else 21,true,color=MojiTheme.titleColor,modifier=Modifier.weight(1f).semantics { heading() })
                 if(settings){
                     Row(Modifier.heightIn(min=48.dp).clip(RoundedCornerShape(MojiTheme.corner(24))).background(MojiTheme.colors.raised)
                         .semantics { contentDescription="通知设置，选择时间和应用" }.clickable { owner.notificationOpenSettings() }.padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                        val icon=if(MojiTheme.style==2)R.drawable.phosphor_sliders_horizontal else R.drawable.koboyo_sliders_horizontal
+                        val icon=if(MojiTheme.referenceIcons)R.drawable.phosphor_sliders_horizontal else R.drawable.koboyo_sliders_horizontal
                         Image(painterResource(icon),null,Modifier.size(18.dp),colorFilter=ColorFilter.tint(MojiTheme.colors.foreground))
                         Spacer(Modifier.width(5.dp));NText("范围",14,true)
                     }

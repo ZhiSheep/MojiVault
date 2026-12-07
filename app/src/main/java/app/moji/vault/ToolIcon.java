@@ -17,9 +17,9 @@ final class ToolIcon extends View {
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
     }
 
-    static int resourceFor(Context c,String glyph){return Ui.apple(c)?appleResource(glyph):resource(glyph);}
+    static int resourceFor(Context c,String glyph){return Ui.referenceIcons(c)?appleResource(glyph):resource(glyph);}
 
-    // Phosphor Regular is used only by the Apple-inspired theme. The few
+    // Phosphor Regular is also used by the three reference-based themes. The few
     // controls without an equivalent use the existing Lucide resources to
     // preserve their meaning (for example, the checked bookmark).
     private static int appleResource(String glyph){

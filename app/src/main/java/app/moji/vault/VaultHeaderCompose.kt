@@ -50,7 +50,7 @@ internal object VaultHeaderCompose {
     Row(Modifier.fillMaxWidth().heightIn(min = if (largeTitle) 66.dp else 56.dp).padding(horizontal = 18.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         WorkspaceHeadingMark()
-        Text(title, Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = if (largeTitle) 28.sp else 21.sp,
+        Text(title, Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = if (MojiTheme.designed && overview) DesignTokens.PAGE_TITLE_SP.sp else if (largeTitle) 28.sp else 21.sp,
             fontWeight = MojiTheme.titleWeight, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (overview) {
             Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(25)))

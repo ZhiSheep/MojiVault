@@ -25,7 +25,7 @@ import android.widget.TextView;
 /** View primitives shared by all native tools. Colors follow functional roles. */
 public final class Ui {
     static final String[] THEMES={"深色","浅色"};
-    static final String[] STYLES={"系统玻璃","黑白极简","苹果灵感","炭黑工作台"};
+    static final String[] STYLES={"系统玻璃","黑白极简","苹果灵感","炭黑工作台","曜黑章节","象牙潮汐","珊瑚韵律"};
     // background, card, raised, primary text, secondary text, accent, selected, on selected
     private static final int[][] PALETTES={
         {0xff101010,0xff202020,0xff303030,0xfff5f5f5,0xffb6b6b6,0xffededed,0xfff0f0f0,0xff161616},
@@ -49,21 +49,30 @@ public final class Ui {
     private Ui() {}
     static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i==1||i==3?1:0;}
     static void theme(Context c,int i){if(i>=0&&i<THEMES.length)c.getSharedPreferences("appearance",0).edit().putInt("theme",i).apply();}
-    static int style(Context c){int value=runtimeStyle>=0?runtimeStyle:c.getSharedPreferences("appearance",0).getInt("style",0);return value>=0&&value<STYLES.length?value:0;}
+    static int style(Context c){int value=runtimeStyle>=0?runtimeStyle:c.getSharedPreferences("appearance",0).getInt("style",DesignTokens.ONYX);return value>=0&&value<STYLES.length?value:DesignTokens.ONYX;}
     static void style(Context c,int value){if(value>=0&&value<STYLES.length)c.getSharedPreferences("appearance",0).edit().putInt("style",value).apply();}
     /** Reader runs in a separate process; receive the current style with the launching intent. */
     static void runtimeStyle(int value){runtimeStyle=value>=0&&value<STYLES.length?value:-1;}
     static int sample(int i){return PALETTES[i][5];}
     static final String[] DESCRIPTIONS={"黑色底面 · 浅色文字","白色底面 · 深色文字"};
     static int palette(int theme,int role){return PALETTES[theme][role];}
-    static int palette(int style,int theme,int role){return (style==1?MINIMAL_PALETTES:style==2?APPLE_PALETTES:style==3?WORKBENCH_PALETTES:PALETTES)[theme][role];}
+    static int palette(int style,int theme,int role){
+        if(style>=DesignTokens.ONYX&&style<=DesignTokens.CORAL)return DesignTokens.palette(style,theme,role);
+        return (style==1?MINIMAL_PALETTES:style==2?APPLE_PALETTES:style==3?WORKBENCH_PALETTES:PALETTES)[theme][role];
+    }
     static boolean apple(Context c){return style(c)==2;}
-    static boolean flat(Context c){return style(c)==1||style(c)==3;}
+    static boolean referenceIcons(Context c){return apple(c)||style(c)>=DesignTokens.ONYX;}
+    static boolean flat(Context c){return style(c)==1||style(c)==3||style(c)>=DesignTokens.ONYX;}
     static int mix(int a,int b,float amount){return android.graphics.Color.rgb(
             Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*amount),
             Math.round(Color.green(a)+(Color.green(b)-Color.green(a))*amount),
             Math.round(Color.blue(a)+(Color.blue(b)-Color.blue(a))*amount));}
-    static int lineFor(int style,int theme){return style==3?(theme==0?0xff303033:0xffd9dfda):mix(palette(style,theme,1),palette(style,theme,3),.115f);}
+    static int lineFor(int style,int theme){
+        if(style==DesignTokens.ONYX)return DesignTokens.lift(theme);
+        if(style==DesignTokens.IVORY)return theme==0?0xff2c2a27:0xffe9e5dc;
+        if(style==DesignTokens.CORAL)return theme==0?0xff33312e:0xffe8e4de;
+        return style==3?(theme==0?0xff303033:0xffd9dfda):mix(palette(style,theme,1),palette(style,theme,3),.115f);
+    }
     static int titleFor(int style,int theme){return style==3&&theme==0?0xffd9d9db:palette(style,theme,3);}
     static int numberFor(int style,int theme){return style==3&&theme==0?0xffdedee0:palette(style,theme,3);}
     static int line(Context c){return lineFor(style(c),theme(c));}
@@ -83,14 +92,32 @@ public final class Ui {
     public static int dp(Context c,int d){return Math.round(d*c.getResources().getDisplayMetrics().density);}
     static void pad(View v,int l,int t,int r,int b){Context c=v.getContext();v.setPadding(dp(c,l),dp(c,t),dp(c,r),dp(c,b));}
     // Keep the same softly rounded scale in View and Compose components.
-    static int cornerRadius(int style,int radius){return style==3?Math.min(radius,12):style==1&&radius>0?Math.max(4,Math.round(radius*.64f)):radius;}
+    static int cornerRadius(int style,int radius){
+        if(style==DesignTokens.CORAL&&radius>0&&radius<40){
+            if(radius<=5)return 4;
+            if(radius<=10)return 10;
+            if(radius<=16)return 16;
+            if(radius<=23)return 20;
+            return 24;
+        }
+        if(style==DesignTokens.ONYX&&radius>0&&radius<40){
+            if(radius<=5)return 5;
+            if(radius<=10)return 10;
+            if(radius<=14)return DesignTokens.KEY_RADIUS_DP;
+            if(radius<=20)return DesignTokens.ROW_RADIUS_DP;
+            if(radius<=23)return DesignTokens.TILE_RADIUS_DP;
+            if(radius<=26)return DesignTokens.STAGE_RADIUS_DP;
+            return DesignTokens.CARD_RADIUS_DP;
+        }
+        return style==3?Math.min(radius,12):style==1&&radius>0?Math.max(4,Math.round(radius*.64f)):radius;
+    }
     static GradientDrawable shape(Context c,int color,int radius){
         int corner=cornerRadius(style(c),radius);
         GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,corner));return d;
     }
     static void interactive(View view,int color,int radius){
         Context c=view.getContext();
-        if(style(c)==2){view.setBackground(shape(c,color,radius));view.setFocusable(true);Motion.pressFeedback(view);return;}
+        if(style(c)==2||style(c)>=DesignTokens.ONYX){view.setBackground(shape(c,color,radius));view.setFocusable(true);Motion.pressFeedback(view);return;}
         int ripple=(fg(c)&0xffffff)|0x27000000;
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple),shape(c,color,radius),null));
         view.setFocusable(true);
@@ -99,7 +126,9 @@ public final class Ui {
     static LinearLayout row(Context c){LinearLayout l=new LinearLayout(c);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
     public static TextView label(Context c,String text,int sp,boolean bold){
         TextView v=new TextView(c);v.setText(text);v.setTextSize(sp);v.setTextColor(fg(c));
-        v.setTypeface(Typeface.create(Typeface.create("sans-serif",Typeface.NORMAL),bold?(sp>=24?700:600):400,false));
+        int weight=style(c)==DesignTokens.ONYX?(bold?(sp>=24?800:700):500):(bold?(sp>=24?700:600):400);
+        String family=style(c)==DesignTokens.IVORY&&bold&&sp>=18?"serif":"sans-serif";
+        v.setTypeface(Typeface.create(Typeface.create(family,Typeface.NORMAL),weight,false));
         v.setIncludeFontPadding(false);
         return v;
     }
@@ -117,7 +146,7 @@ public final class Ui {
     public static Button button(Context c,String text,boolean primary,Runnable action){
         Button b=new Button(c);b.setAllCaps(false);b.setText(text);b.setTextSize(15);b.setTextColor(primary?tone(c,7):fg(c));
         b.setIncludeFontPadding(false);b.setLetterSpacing(0);b.setTypeface(Typeface.create(Typeface.DEFAULT,550,false));b.setMinHeight(dp(c,48));b.setMinimumHeight(dp(c,48));b.setMinWidth(0);b.setMinimumWidth(0);b.setStateListAnimator(null);
-        interactive(b,primary?action(c):raised(c),15);pad(b,14,7,14,7);b.setOnClickListener(v->action.run());return b;
+        interactive(b,primary?action(c):raised(c),style(c)>=DesignTokens.ONYX?9999:15);pad(b,14,7,14,7);b.setOnClickListener(v->action.run());return b;
     }
     static void window(Activity a,View root){window(a,root,false);}
 
@@ -127,7 +156,10 @@ public final class Ui {
     static void window(Activity a,View root,boolean animatePageChange){
         Window w=a.getWindow();
         w.setBackgroundDrawable(new ColorDrawable(bg(a)));
-        root.setBackgroundColor(bg(a));
+        if(style(a)==DesignTokens.IVORY){
+            int page=bg(a),tide=mix(page,DesignTokens.IVORY_SAND,theme(a)==0?.12f:.38f);
+            root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{page,page,tide}));
+        }else root.setBackgroundColor(bg(a));
         root.setOnApplyWindowInsetsListener((v,in)->{
             Insets i=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
             v.setPadding(i.left,i.top,i.right,i.bottom);return WindowInsets.CONSUMED;

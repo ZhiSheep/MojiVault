@@ -56,7 +56,7 @@ internal object GlassMenuCompose {
             Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(MojiTheme.corner(16)))
                 .clickable { selected.accept(index) }.semantics { contentDescription=label }
                 .padding(horizontal=11.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
-                Image(painterResource(menuIcon(icons.getOrElse(index){""},apple)),contentDescription=null,
+                Image(painterResource(menuIcon(icons.getOrElse(index){""},apple || MojiTheme.designed)),contentDescription=null,
                     colorFilter=ColorFilter.tint(foreground),modifier=Modifier.size(width=28.dp,height=30.dp).padding(4.dp))
                 Text(label,Modifier.weight(1f).padding(start=9.dp),color=foreground,fontSize=15.sp,
                     fontWeight=if(apple)FontWeight.Normal else FontWeight.SemiBold,

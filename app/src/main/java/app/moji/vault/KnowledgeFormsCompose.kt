@@ -116,12 +116,12 @@ internal class KnowledgeSearchCompose @JvmOverloads constructor(activity: Activi
         setContent { MojiTheme(Ui.style(activity),Ui.theme(activity)) {
             val c=MojiTheme.colors
             Row(Modifier.fillMaxWidth().heightIn(min=49.dp).background(c.raised,RoundedCornerShape(MojiTheme.corner(16))).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search),null,Modifier.size(21.dp),colorFilter=ColorFilter.tint(c.muted))
+                Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search),null,Modifier.size(21.dp),colorFilter=ColorFilter.tint(c.muted))
                 BasicTextField(value=searchText,onValueChange={ searchText=it; onChange.accept(it) },modifier=Modifier.weight(1f).padding(start=10.dp,top=12.dp,bottom=12.dp).semantics{contentDescription=description},
                     singleLine=true,textStyle=TextStyle(color=c.foreground,fontSize=16.sp),cursorBrush=SolidColor(c.accent),
                     keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit.run()}),
                     decorationBox={inner->Box {if(searchText.isEmpty())Text(hint,color=c.muted,fontSize=16.sp);inner()}})
-                if(searchText.isNotEmpty()) Box(Modifier.size(48.dp).clickable { searchText="";onChange.accept("") }.semantics{contentDescription="清除搜索"},contentAlignment=Alignment.Center){Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_x else R.drawable.koboyo_x),null,Modifier.size(18.dp),colorFilter=ColorFilter.tint(c.muted))}
+                if(searchText.isNotEmpty()) Box(Modifier.size(48.dp).clickable { searchText="";onChange.accept("") }.semantics{contentDescription="清除搜索"},contentAlignment=Alignment.Center){Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_x else R.drawable.koboyo_x),null,Modifier.size(18.dp),colorFilter=ColorFilter.tint(c.muted))}
             }
         } }
     }
@@ -153,7 +153,7 @@ internal class KnowledgeFoldersCompose(private val activity: Activity, private v
                     Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.width(5.dp))
-                        Image(painterResource(if (Ui.apple(activity)) R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),
+                        Image(painterResource(if (Ui.referenceIcons(activity)) R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),
                             null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(c.muted))
                     }
                 }
@@ -178,12 +178,12 @@ internal class WebStartCompose(private val activity: Activity, initial:String, p
             Column(Modifier.fillMaxWidth()) {
                 Text(if(tabs)"输入网址，使用浏览器标签页打开。" else "输入网址，在墨记中全屏浏览。",Modifier.padding(top=2.dp),color=c.muted,fontSize=14.sp)
                 Row(Modifier.fillMaxWidth().padding(top=18.dp).background(c.raised,RoundedCornerShape(MojiTheme.corner(16))).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_globe else R.drawable.lucide_globe),null,Modifier.size(20.dp),colorFilter=ColorFilter.tint(c.muted))
+                    Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_globe else R.drawable.lucide_globe),null,Modifier.size(20.dp),colorFilter=ColorFilter.tint(c.muted))
                     BasicTextField(value=text,onValueChange={if(it.length<=8192){text=it;message=""}},modifier=Modifier.weight(1f).focusRequester(focus).padding(horizontal=9.dp,vertical=14.dp).semantics{contentDescription="网址"},
                         singleLine=true,textStyle=TextStyle(color=c.foreground,fontSize=16.sp),cursorBrush=SolidColor(c.accent),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri,imeAction=ImeAction.Go),
                         keyboardActions=KeyboardActions(onGo={open.run()}),decorationBox={inner->Box {if(text.isEmpty())Text("输入网址，例如 example.org",color=c.muted,fontSize=16.sp);inner()}})
                     Box(Modifier.size(48.dp).background(c.action,RoundedCornerShape(MojiTheme.corner(15))).clickable{open.run()}.semantics{contentDescription="打开网址"},contentAlignment=Alignment.Center){
-                        Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_arrow_right else R.drawable.koboyo_arrow_right),null,Modifier.size(21.dp),colorFilter=ColorFilter.tint(c.onAction))}
+                        Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_arrow_right else R.drawable.koboyo_arrow_right),null,Modifier.size(21.dp),colorFilter=ColorFilter.tint(c.onAction))}
                 }
                 if(message.isNotEmpty())Text(message,Modifier.padding(top=8.dp).semantics{liveRegion=LiveRegionMode.Polite},color=c.muted,fontSize=14.sp)
                 Text(if(tabs)"浏览器标签页通常使用浏览器的登录状态。" else "浏览时可将网页保存到知识库，并添加笔记与标签。",Modifier.padding(top=16.dp),color=c.muted,fontSize=14.sp)
@@ -205,7 +205,10 @@ internal class KnowledgeHeaderCompose(private val activity:Activity, private val
             val c=MojiTheme.colors
             Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                 WorkspaceHeadingMark()
-                Text(heading,Modifier.weight(1f).semantics { heading() },color=MojiTheme.titleColor,fontSize=if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,fontWeight=MojiTheme.titleWeight,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Text(heading,Modifier.weight(1f).semantics { heading() },color=MojiTheme.titleColor,
+                    fontSize=if(list&&MojiTheme.designed)DesignTokens.PAGE_TITLE_SP.sp else if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,
+                    fontFamily=if(MojiTheme.ivory)androidx.compose.ui.text.font.FontFamily.Serif else androidx.compose.ui.text.font.FontFamily.Default,
+                    fontWeight=MojiTheme.titleWeight,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(list){
                     if (Ui.apple(activity)) {
                         val addAnchor=remember { arrayOfNulls<View>(1) }
@@ -220,7 +223,7 @@ internal class KnowledgeHeaderCompose(private val activity:Activity, private val
                 }
                 editAction?.let { action ->
                     Box(Modifier.size(48.dp).background(c.raised,RoundedCornerShape(MojiTheme.corner(24))).clickable{action.run()}.semantics { contentDescription="编辑" },contentAlignment=Alignment.Center) {
-                        Image(painterResource(if(Ui.apple(activity))R.drawable.phosphor_pen_nib else R.drawable.koboyo_pen_tool),null,Modifier.size(19.dp),colorFilter=ColorFilter.tint(c.foreground))
+                        Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_pen_nib else R.drawable.koboyo_pen_tool),null,Modifier.size(19.dp),colorFilter=ColorFilter.tint(c.foreground))
                     }
                 }
             }

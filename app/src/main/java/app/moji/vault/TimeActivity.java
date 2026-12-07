@@ -107,7 +107,7 @@ public final class TimeActivity extends MojiActivity {
         boolean more;
     }
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);
+        super.onCreate(state);installPlatformBackPreview();
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
         if(state!=null)history=state.getBoolean("history");
         if(state!=null&&state.getInt("page")==EDIT){

@@ -52,7 +52,7 @@ internal object WebBookmarksCompose {
                         }
                     }
                     Box(Modifier.size(48.dp).clickable{edit.accept(index)}.semantics{contentDescription="编辑 ${item.title}"},contentAlignment=Alignment.Center) {
-                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if(Ui.apple(activity))R.drawable.phosphor_pen_nib else R.drawable.koboyo_pencil),null,Modifier.size(19.dp),colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(c.muted))
+                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_pen_nib else R.drawable.koboyo_pencil),null,Modifier.size(19.dp),colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(c.muted))
                     }
                 }
             }
@@ -104,7 +104,7 @@ internal object WebBookmarksCompose {
         val c=MojiTheme.colors
         Column(modifier.clickable {add.run()}.semantics {contentDescription="添加常用网页"}.padding(horizontal=5.dp,vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Box(Modifier.size(51.dp).background(c.surface,RoundedCornerShape(MojiTheme.corner(16))),contentAlignment=Alignment.Center) {
-                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if(MojiTheme.style==2)R.drawable.phosphor_bookmark_simple else R.drawable.koboyo_bookmark),null,Modifier.size(23.dp),colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(c.accent))
+                androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if(MojiTheme.referenceIcons)R.drawable.phosphor_bookmark_simple else R.drawable.koboyo_bookmark),null,Modifier.size(23.dp),colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(c.accent))
             }
             Text("添加收藏",Modifier.padding(top=6.dp),color=c.foreground,fontSize=13.sp)
         }

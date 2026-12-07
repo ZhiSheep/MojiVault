@@ -48,7 +48,7 @@ import java.util.function.Consumer
 internal fun AppearancePage(style: Int, theme: Int, onStyle: IntConsumer, onTheme: IntConsumer,
                            previewVault: Boolean, onPreview: Consumer<Boolean>) {
     val c = MojiTheme.colors
-    val descriptions = arrayOf("柔和层次与玻璃浮层", "平面留白、细线与简洁图标", "柔和分组、清晰层次与系统色彩", "炭黑层次、清晰数据与绿色点缀")
+    val descriptions = arrayOf("柔和层次与玻璃浮层", "平面留白、细线与简洁图标", "柔和分组、清晰层次与系统色彩", "炭黑层次、清晰数据与绿色点缀", "纯黑层次、明亮文字与分段刻度", "象牙纸面、柔和色带与安静文字", "暖白卡片、珊瑚点缀与清晰数据")
     Column(Modifier.fillMaxWidth()) {
         Text("界面风格", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 17.sp, fontWeight = MojiTheme.sectionWeight)
         Ui.STYLES.forEachIndexed { index, name ->
@@ -89,7 +89,7 @@ private fun AppearanceChoice(title: String, subtitle: String, isSelected: Boolea
         androidx.compose.foundation.layout.Box(Modifier.size(21.dp).clip(RoundedCornerShape(50))
             .background(if (isSelected) c.action else c.surface)
             .border(1.dp, if (isSelected) c.action else c.muted, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
-            if (isSelected) Image(painterResource(if (MojiTheme.style == 2) R.drawable.phosphor_check else R.drawable.koboyo_check),
+            if (isSelected) Image(painterResource(if (MojiTheme.referenceIcons) R.drawable.phosphor_check else R.drawable.koboyo_check),
                 contentDescription = null, colorFilter = ColorFilter.tint(c.onAction), modifier = Modifier.size(13.dp))
         }
     }
@@ -119,8 +119,8 @@ private fun AppearancePreview(initialVault: Boolean, onPreview: Consumer<Boolean
         Spacer(Modifier.height(10.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(23))).background(c.surface).padding(17.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(if (vault) (if (MojiTheme.style == 2) R.drawable.phosphor_key else R.drawable.koboyo_key_round)
-                    else (if (MojiTheme.style == 2) R.drawable.phosphor_bell else R.drawable.koboyo_bell)),
+                Image(painterResource(if (vault) (if (MojiTheme.referenceIcons) R.drawable.phosphor_key else R.drawable.koboyo_key_round)
+                    else (if (MojiTheme.referenceIcons) R.drawable.phosphor_bell else R.drawable.koboyo_bell)),
                     contentDescription = null, colorFilter = ColorFilter.tint(c.accent), modifier = Modifier.size(26.dp))
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text(if (vault) "账号详情" else "日历提醒", color = c.foreground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -177,6 +177,46 @@ private fun StylePreview(style: Int, light: Boolean) {
                     previewRect(10f,10f,12f,17f,1f,text);previewRect(16f,12f,37f,14f,1f,text)
                     for(i in 0..2){previewRect(10f+i*18f,23f,22f+i*18f,26f,1f,text)
                         for(j in 0..3)previewRect(10f+i*18f+j*3f,32f,12f+i*18f+j*3f,35f,1f,green.copy(alpha=.25f+.18f*j))}
+                }
+                DesignTokens.ONYX -> {
+                    val theme = if (light) 1 else 0
+                    val bg = Color(DesignTokens.palette(theme, 0))
+                    val sheet = Color(DesignTokens.palette(theme, 1))
+                    val text = Color(DesignTokens.palette(theme, 3))
+                    val lift = Color(DesignTokens.lift(theme))
+                    previewRect(0f, 0f, 72f, 50f, 10f, bg)
+                    previewRect(7f, 7f, 34f, 11f, 2f, text)
+                    previewRect(7f, 16f, 65f, 32f, 7f, sheet)
+                    previewRect(11f, 20f, 32f, 23f, 1f, text)
+                    for (i in 0..3) previewRect(11f + i * 10f, 27f, 18f + i * 10f, 29f, 1f, if (i < 2) text else lift)
+                    previewRect(19f, 37f, 53f, 45f, 5f, sheet)
+                    drawCircle(text, 2.5f, Offset(30f, 41f))
+                }
+                DesignTokens.IVORY -> {
+                    val theme = if (light) 1 else 0
+                    val bg = Color(DesignTokens.palette(style, theme, 0))
+                    val text = Color(DesignTokens.palette(style, theme, 3))
+                    previewRect(0f, 0f, 72f, 50f, 9f, bg)
+                    drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(DesignTokens.IVORY_SAND).copy(alpha = if (light) .65f else .3f)),
+                        startY = 20f, endY = 50f), size = Size(72f, 50f), cornerRadius = CornerRadius(9f))
+                    previewRect(8f, 10f, 51f, 13f, 1f, text)
+                    previewRect(8f, 20f, 58f, 23f, 1f, text)
+                    previewRect(8f, 30f, 45f, 32f, 1f, text.copy(alpha = .6f))
+                    previewRect(24f, 39f, 48f, 45f, 4f, text)
+                }
+                DesignTokens.CORAL -> {
+                    val theme = if (light) 1 else 0
+                    val bg = Color(DesignTokens.palette(style, theme, 0))
+                    val sheet = Color(DesignTokens.palette(style, theme, 1))
+                    val text = Color(DesignTokens.palette(style, theme, 3))
+                    previewRect(0f, 0f, 72f, 50f, 9f, bg)
+                    previewRect(7f, 7f, 36f, 11f, 2f, text)
+                    previewRect(6f, 16f, 66f, 34f, 7f, sheet)
+                    previewRect(11f, 20f, 46f, 23f, 1f, text)
+                    previewRect(11f, 27f, 52f, 29f, 1f, Color(DesignTokens.CORAL_MINT))
+                    drawCircle(Color(DesignTokens.CORAL_ACTION), 2.5f, Offset(52f, 28f))
+                    previewRect(11f, 39f, 61f, 46f, 4f, Color(DesignTokens.CORAL_ACTION))
                 }
                 else -> {
                     previewRect(0f,0f,72f,50f,12f,if(light)Color(0xfff2f2f7) else Color.Black)

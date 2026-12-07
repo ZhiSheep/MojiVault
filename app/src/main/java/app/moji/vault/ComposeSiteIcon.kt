@@ -175,7 +175,7 @@ internal fun ComposeSiteIcon(activity: Activity, url: String, tracker: ComposeSi
         tracker.schedule()
     }, contentAlignment = Alignment.Center) {
         if (icon == null) {
-            val fallback = if (Ui.apple(activity)) R.drawable.phosphor_globe else R.drawable.lucide_globe
+            val fallback = if (Ui.referenceIcons(activity)) R.drawable.phosphor_globe else R.drawable.lucide_globe
             Image(painterResource(fallback), contentDescription = null, modifier = Modifier.size(17.dp),
                 colorFilter = ColorFilter.tint(MojiTheme.colors.muted))
         } else {

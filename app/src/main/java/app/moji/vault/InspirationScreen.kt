@@ -106,11 +106,11 @@ private fun Content(data: InspirationState, openPhoto: Runnable, openQuote: Runn
             WorkspaceHeadingMark()
             Text("片刻", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 22.sp, fontWeight = MojiTheme.titleWeight)
         } else Text("片刻", Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 18.dp, top = 16.dp).semantics { heading() },
-            color = colors.foreground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            color = colors.foreground, fontSize = if (MojiTheme.designed) DesignTokens.PAGE_TITLE_SP.sp else 22.sp, fontWeight = MojiTheme.titleWeight)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val height = (maxWidth.value * 1.04f).coerceIn(270f, 430f).dp
+                val height = if (MojiTheme.onyx) (maxWidth.value * .5625f).coerceIn(180f, 300f).dp else (maxWidth.value * 1.04f).coerceIn(270f, 430f).dp
                 val opacity = remember { Animatable(1f) }
                 LaunchedEffect(data.bitmap) {
                     if (data.bitmap != null && ValueAnimator.areAnimatorsEnabled()) {

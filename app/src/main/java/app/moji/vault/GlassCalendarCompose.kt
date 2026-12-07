@@ -82,13 +82,13 @@ private fun CalendarPanel(initial: LocalDate, min: LocalDate, max: LocalDate,
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("选择日期", Modifier.weight(1f).semantics { heading() }, color = c.foreground,
                 fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            CalendarIcon("关闭日期选择", if (MojiTheme.style == 2) R.drawable.phosphor_x else R.drawable.koboyo_x, true) { cancel.run() }
+            CalendarIcon("关闭日期选择", if (MojiTheme.referenceIcons) R.drawable.phosphor_x else R.drawable.koboyo_x, true) { cancel.run() }
         }
         Text(calendarFull.format(selected), Modifier.padding(top = 6.dp), color = c.foreground,
             fontSize = 23.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             CalendarIcon(when(mode){0->"上一个月";1->"上一年";else->"前十二年"},
-                if (MojiTheme.style == 2) R.drawable.phosphor_arrow_left else R.drawable.koboyo_arrow_left,
+                if (MojiTheme.referenceIcons) R.drawable.phosphor_arrow_left else R.drawable.koboyo_arrow_left,
                 canPrevious) { move(-1) }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 CalendarLabel(if(mode==2) "${maxOf(min.year,yearStart)}–${minOf(max.year,yearStart+11)}" else "${shown.year} 年", "选择年份") {
@@ -97,7 +97,7 @@ private fun CalendarPanel(initial: LocalDate, min: LocalDate, max: LocalDate,
                 if(mode!=2) CalendarLabel("${shown.monthValue} 月", "选择月份") { mode = if(mode==1) 0 else 1 }
             }
             CalendarIcon(when(mode){0->"下一个月";1->"下一年";else->"后十二年"},
-                if (MojiTheme.style == 2) R.drawable.phosphor_arrow_right else R.drawable.koboyo_arrow_right,
+                if (MojiTheme.referenceIcons) R.drawable.phosphor_arrow_right else R.drawable.koboyo_arrow_right,
                 canNext) { move(1) }
         }
         Spacer(Modifier.height(8.dp))

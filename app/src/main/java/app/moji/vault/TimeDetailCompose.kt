@@ -110,7 +110,7 @@ internal class TimeDetailCompose(
         count.length > 10 -> 25.sp
         else -> 32.sp
     }
-    Box(Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(c.raised).semantics(mergeDescendants = true) {
+    Box(Modifier.fillMaxWidth().padding(top = 4.dp).clip(shape).background(if (MojiTheme.onyx || MojiTheme.coral) c.surface else c.raised).semantics(mergeDescendants = true) {
         val sky = if (mode != DateRecords.DISPLAY_SKY) "" else if (fraction.isNaN()) "，天光进度未知"
             else "，天光已过 ${kotlin.math.round(fraction.coerceIn(0f, 1f) * 100).toInt()}%"
         contentDescription = "$name，$count，$date$sky"

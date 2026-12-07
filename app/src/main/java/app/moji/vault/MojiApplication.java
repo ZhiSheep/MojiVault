@@ -9,6 +9,14 @@ public final class MojiApplication extends Application {
     @Override public void onCreate(){
         super.onCreate();
         if(getPackageName().equals(Application.getProcessName())){
+            android.content.SharedPreferences appearance=getSharedPreferences("appearance",0);
+            if(!appearance.contains("style")){
+                try{
+                    android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+                    // Existing installations without an explicit choice used the original glass style.
+                    appearance.edit().putInt("style",info.lastUpdateTime>info.firstInstallTime?0:DesignTokens.ONYX).apply();
+                }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+            }
             InterruptedRestoreActivity.checkStartup(this);
             VpsLink.kick(this);
             RuleLink.install(this);

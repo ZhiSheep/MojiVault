@@ -132,7 +132,7 @@ internal class KnowledgeFilterCompose(
                     fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(4.dp))
-                Image(painterResource(if (Ui.apple(activity)) R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),
+                Image(painterResource(if (Ui.referenceIcons(activity)) R.drawable.phosphor_caret_down else R.drawable.koboyo_chevron_down),
                     null, Modifier.size(14.dp), colorFilter = ColorFilter.tint(tint))
             }
         }

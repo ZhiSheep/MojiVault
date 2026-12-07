@@ -170,7 +170,7 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
         card.refreshVisibility(activity)
         if (card.visible && !wasVisible) card.update(Instant.now())
         if (card.visible != wasVisible) activity.onCardVisibilityChanged()
-    }.clip(shape).background(theme.surface).then(if (apple) Modifier else Modifier.border(1.dp, theme.line, shape))
+    }.clip(shape).background(theme.surface).then(if (apple || MojiTheme.designed) Modifier else Modifier.border(1.dp, theme.line, shape))
         .clickable { open.accept(card.entry) }.semantics(mergeDescendants = true) {
             val sky = if (mode != DateRecords.DISPLAY_SKY) "" else if (count.progress.isNaN()) "，天光，${missingProgress(row.kind == DateRecords.ANNIVERSARY, card.entry.past)}"
                 else "，天光，已过 ${kotlin.math.round(count.progress.coerceIn(0f, 1f) * 100).toInt()}%"
@@ -191,7 +191,7 @@ private fun TimeCard(activity: TimeActivity, card: TimeCardState, open: Consumer
 @Composable
 private fun UnifiedTimeCard(name: String, date: String, count: TimeDisplay, mode: Int, anniversary: Boolean, past: Boolean,
                             urgent: Boolean, animate: Boolean, ink: Color, secondary: Color) {
-    val minimal = MojiTheme.style == 1 || MojiTheme.style == 3
+    val minimal = MojiTheme.style == 1 || MojiTheme.style == 3 || MojiTheme.designed
     Row(Modifier.fillMaxWidth().heightIn(min = if (minimal) 82.dp else 96.dp)
         .padding(horizontal = if (minimal) 16.dp else 19.dp, vertical = if (minimal) 11.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically) {

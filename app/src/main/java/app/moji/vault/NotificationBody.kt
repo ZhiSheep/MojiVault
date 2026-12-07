@@ -73,7 +73,7 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
 @Composable internal fun NText(text: String, size: Int = 14, bold: Boolean = false,
     color: Color = MojiTheme.colors.foreground, modifier: Modifier = Modifier, max: Int = Int.MAX_VALUE, tabular: Boolean = false) {
     Text(text, modifier, color = color, fontSize = size.sp,
-        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        fontWeight = if (bold && MojiTheme.designed) FontWeight.Bold else if (bold) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = max, overflow = TextOverflow.Ellipsis,
         style = if (tabular) androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum") else androidx.compose.ui.text.TextStyle.Default)
 }
@@ -97,7 +97,7 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(MojiTheme.corner(12))).background(MojiTheme.colors.raised), Alignment.Center) {
         val icon = bitmap
         if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(32.dp))
-        else Image(painterResource(if (MojiTheme.style == 2) R.drawable.phosphor_bell else R.drawable.koboyo_bell), null,
+        else Image(painterResource(if (MojiTheme.referenceIcons) R.drawable.phosphor_bell else R.drawable.koboyo_bell), null,
             Modifier.size(18.dp), colorFilter = ColorFilter.tint(MojiTheme.colors.muted))
     }
 }
@@ -185,8 +185,10 @@ private fun nRange(h: Int) = String.format(Locale.ROOT, "%02d:00–%02d:59", h, 
                         NAppIcon(e.key); Spacer(Modifier.width(11.dp))
                         Column(Modifier.weight(1f)) {
                             NText(owner.notificationName(e.key), 14, true, max = 1); Spacer(Modifier.height(7.dp))
-                            Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(c.raised)) {
-                                Box(Modifier.fillMaxWidth((e.value.toFloat()/r.total.coerceAtLeast(1)).coerceIn(0f,1f)).height(4.dp)
+                            val fraction = (e.value.toFloat()/r.total.coerceAtLeast(1)).coerceIn(0f,1f)
+                            if (MojiTheme.onyx) OnyxProgressRail(fraction, Modifier.fillMaxWidth())
+                            else Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)).background(c.raised)) {
+                                Box(Modifier.fillMaxWidth(fraction).height(4.dp)
                                     .background(if (MojiTheme.style == 3) c.success else if (MojiTheme.style == 2) c.accent else c.foreground))
                             }
                         }

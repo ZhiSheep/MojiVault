@@ -215,7 +215,7 @@ private fun RemotePushScreen(owner: RemotePushActivity) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(MojiTheme.corner(12))).clickable { owner.finish() }
                 .semantics { contentDescription = "返回" }, contentAlignment = Alignment.Center) {
-                Image(painterResource(if (MojiTheme.style == 2) R.drawable.phosphor_arrow_left else R.drawable.koboyo_arrow_left),
+                Image(painterResource(if (MojiTheme.referenceIcons) R.drawable.phosphor_arrow_left else R.drawable.koboyo_arrow_left),
                     contentDescription = null, colorFilter = ColorFilter.tint(c.foreground), modifier = Modifier.size(21.dp))
             }
             WorkspaceHeadingMark()

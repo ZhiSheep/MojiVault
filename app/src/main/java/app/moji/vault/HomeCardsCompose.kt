@@ -90,6 +90,18 @@ private fun HomeIcon(resource: Int, color: Color, modifier: Modifier = Modifier)
 
 @Composable
 private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
+    if (MojiTheme.onyx) {
+        OnyxHome(data, onTime, onNotification, onKnowledge)
+        return
+    }
+    if (MojiTheme.ivory) {
+        IvoryHome(data, onTime, onNotification, onKnowledge)
+        return
+    }
+    if (MojiTheme.coral) {
+        CoralHome(data, onTime, onNotification, onKnowledge)
+        return
+    }
     if (MojiTheme.style == 3) {
         WorkspaceHome(data, onTime, onNotification, onKnowledge)
         return
@@ -154,6 +166,157 @@ private fun HomeCards(data: HomeSnapshot, onTime: Runnable, onNotification: Runn
                     HomeWidget("知识库", data.knowledgeCount, "个", data.knowledgeCaption, data.knowledgeDescription, book, onKnowledge, Modifier.weight(1f))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun IvoryHome(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
+    val c = MojiTheme.colors
+    Column(Modifier.fillMaxWidth().padding(top = 26.dp)) {
+        Column(Modifier.fillMaxWidth().clickable { onNotification.run() }
+            .semantics(mergeDescendants = true) { contentDescription = data.notificationDescription }
+            .heightIn(min = 88.dp).padding(vertical = 8.dp)) {
+            Text("今日通知", color = c.muted, fontSize = 13.sp)
+            Text(if (data.count == "—") "通知记录" else "${data.count} 条通知", Modifier.padding(top = 6.dp),
+                color = c.foreground, fontSize = 25.sp, fontWeight = FontWeight.SemiBold,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, style = TextStyle(fontFeatureSettings = "tnum"))
+            Text(data.source, Modifier.padding(top = 5.dp), color = c.muted, fontSize = 13.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.fillMaxWidth().padding(top = 15.dp).height(1.dp).background(c.line))
+        IvoryHomeRow("时间记录", data.name, data.caption, data.number, data.unit,
+            data.timeDescription, Color(DesignTokens.IVORY_BLUE), onTime)
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+        IvoryHomeRow("知识库", "笔记与网页", data.knowledgeCaption, data.knowledgeCount, "",
+            data.knowledgeDescription, Color(DesignTokens.IVORY_BLUSH), onKnowledge)
+        Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+    }
+}
+
+@Composable
+private fun IvoryHomeRow(label: String, title: String, caption: String, value: String, unit: String,
+                         description: String, marker: Color, action: Runnable) {
+    val c = MojiTheme.colors
+    Row(Modifier.fillMaxWidth().heightIn(min = 94.dp).clickable { action.run() }
+        .semantics(mergeDescendants = true) { contentDescription = description }.padding(vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Spacer(Modifier.width(3.dp).height(48.dp).clip(RoundedCornerShape(50)).background(marker.copy(alpha = if (MojiTheme.isDark) .7f else 1f)))
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+            Text(label, color = c.muted, fontSize = 12.sp)
+            Text(title, Modifier.padding(top = 4.dp), color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(caption, Modifier.padding(top = 4.dp), color = c.muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (value.isNotEmpty()) Text(value + unit, color = c.foreground, fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+    }
+}
+
+@Composable
+private fun CoralHome(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
+    val c = MojiTheme.colors
+    Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface)
+            .clickable { onNotification.run() }.semantics(mergeDescendants = true) { contentDescription = data.notificationDescription }
+            .padding(20.dp)) {
+            Text("今日通知", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.Bottom) {
+                Text(data.count, color = c.foreground, fontSize = 44.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                if (data.count != "—") Text("条", Modifier.padding(start = 5.dp, bottom = 8.dp), color = c.muted, fontSize = 16.sp)
+            }
+            Text(data.source, color = c.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (data.notificationBars.any { it > 0 })
+                NotificationMiniBars(data.notificationBars, Modifier.fillMaxWidth().padding(top = 14.dp).height(44.dp))
+        }
+        Text("时间记录", Modifier.padding(top = 24.dp, bottom = 10.dp).semantics { heading() },
+            color = c.foreground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        CoralHomeRow(data.name, data.caption, data.number, data.unit, data.timeDescription, R.drawable.phosphor_clock, onTime)
+        Text("知识库", Modifier.padding(top = 24.dp, bottom = 10.dp).semantics { heading() },
+            color = c.foreground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        CoralHomeRow("笔记与网页", data.knowledgeCaption, data.knowledgeCount, "", data.knowledgeDescription,
+            R.drawable.phosphor_book_open_text, onKnowledge)
+    }
+}
+
+@Composable
+private fun CoralHomeRow(title: String, caption: String, value: String, unit: String, description: String,
+                         icon: Int, action: Runnable) {
+    val c = MojiTheme.colors
+    val tint = Color(DesignTokens.coralTint(if (MojiTheme.isDark) 0 else 1))
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface)
+        .clickable { action.run() }.semantics(mergeDescendants = true) { contentDescription = description }
+        .heightIn(min = 86.dp).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(50)).background(tint), contentAlignment = Alignment.Center) {
+            HomeIcon(icon, c.accent, Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 13.dp, end = 8.dp)) {
+            Text(title, color = c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(caption, Modifier.padding(top = 4.dp), color = c.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (value.isNotEmpty()) Text(value + unit, color = c.foreground, fontSize = 18.sp,
+            fontWeight = FontWeight.Bold, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+    }
+}
+
+@Composable
+private fun OnyxHome(data: HomeSnapshot, onTime: Runnable, onNotification: Runnable, onKnowledge: Runnable) {
+    val c = MojiTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().clickable { onNotification.run() }
+            .semantics(mergeDescendants = true) { contentDescription = data.notificationDescription }
+            .padding(top = 24.dp, bottom = 8.dp)) {
+            Text("今日通知", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.Bottom) {
+                Text(data.count, color = c.foreground, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                if (data.count != "—") Text("条", Modifier.padding(start = 5.dp, bottom = 9.dp),
+                    color = c.muted, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(data.source, color = MojiTheme.tertiary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (data.notificationBars.any { it > 0 }) {
+                NotificationMiniBars(data.notificationBars, Modifier.fillMaxWidth().padding(top = 14.dp).height(48.dp))
+            }
+        }
+        Text("时间记录", Modifier.padding(top = 22.dp, bottom = 10.dp).semantics { heading() },
+            color = c.foreground, fontSize = DesignTokens.SECTION_TITLE_SP.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(DesignTokens.ROW_RADIUS_DP.dp)).background(c.surface)
+            .clickable { onTime.run() }.semantics(mergeDescendants = true) { contentDescription = data.timeDescription }
+            .heightIn(min = 82.dp).padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(data.name, color = c.foreground, fontSize = DesignTokens.ROW_TITLE_SP.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(data.caption, Modifier.padding(top = 5.dp), color = c.muted, fontSize = 12.sp,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (data.number.isNotEmpty()) {
+                Spacer(Modifier.width(12.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(data.number, color = c.foreground, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                    Text(data.unit, color = c.muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+        Text("知识库", Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() },
+            color = c.foreground, fontSize = DesignTokens.SECTION_TITLE_SP.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth().clickable { onKnowledge.run() }
+            .semantics(mergeDescendants = true) { contentDescription = data.knowledgeDescription }
+            .heightIn(min = 64.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(c.raised), contentAlignment = Alignment.Center) {
+                HomeIcon(R.drawable.phosphor_book_open_text, c.foreground, Modifier.size(19.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                Text("笔记与网页", color = c.foreground, fontSize = DesignTokens.ROW_TITLE_SP.sp, fontWeight = FontWeight.Bold)
+                Text(data.knowledgeCaption, Modifier.padding(top = 4.dp), color = c.muted, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(data.knowledgeCount, color = c.muted, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                style = TextStyle(fontFeatureSettings = "tnum"))
+            HomeIcon(R.drawable.phosphor_caret_right, MojiTheme.tertiary, Modifier.padding(start = 8.dp).size(18.dp))
         }
     }
 }

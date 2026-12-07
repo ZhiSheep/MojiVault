@@ -7,7 +7,7 @@ final class TimeSheetMotion {
     private final View panel,scrim;
     private final int distance;
     private boolean started,closing,disposed,dragging;
-    private float dragOrigin;
+    private float dragOrigin,dragScrimAlpha;
 
     TimeSheetMotion(View panel,View scrim){
         this.panel=panel;this.scrim=scrim;distance=Ui.dp(panel.getContext(),8);
@@ -34,13 +34,15 @@ final class TimeSheetMotion {
         if(disposed||closing)return;
         if(!dragging){
             panel.animate().cancel();scrim.animate().cancel();
-            dragOrigin=Math.max(0f,panel.getTranslationY());dragging=true;
-            if(Motion.enabled()){
-                panel.animate().alpha(1f).setDuration(110).setInterpolator(Motion.EASE_OUT).start();
-                scrim.animate().alpha(1f).setDuration(110).setInterpolator(Motion.EASE_OUT).start();
-            }else{panel.setAlpha(1f);scrim.setAlpha(1f);}
+            dragOrigin=Math.max(0f,panel.getTranslationY());dragScrimAlpha=scrim.getAlpha();dragging=true;
+            if(Motion.enabled())panel.animate().alpha(1f).setDuration(110).setInterpolator(Motion.EASE_OUT).start();
+            else panel.setAlpha(1f);
         }
-        panel.setTranslationY(dragOrigin+Math.max(0f,amount));
+        float dragged=Math.max(0f,amount);
+        float offset=dragOrigin+dragged;
+        panel.setTranslationY(offset);
+        float progress=Math.min(1f,dragged/Math.max(1f,panel.getHeight()));
+        scrim.setAlpha(dragScrimAlpha*(1f-progress*.55f));
     }
     void settle(){
         if(disposed||closing)return;dragging=false;panel.animate().cancel();scrim.animate().cancel();

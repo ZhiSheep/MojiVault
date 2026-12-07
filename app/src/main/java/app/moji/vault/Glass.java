@@ -51,16 +51,21 @@ class Glass extends Drawable {
     private int alpha=255;
 
     static Drawable surface(Context c,int tint,int radiusDp) {
+        if(Ui.style(c)>=DesignTokens.ONYX)return Ui.shape(c,tint,radiusDp);
         if(Ui.flat(c))return Ui.outline(c,tint,radiusDp,Ui.line(c));
         return new Glass(c,tint,radiusDp);
     }
 
     static Drawable opaqueSurface(Context c,int tint,int radiusDp) {
+        if(Ui.style(c)>=DesignTokens.ONYX)return Ui.shape(c,tint,radiusDp);
         if(Ui.flat(c))return Ui.outline(c,tint,radiusDp,Ui.line(c));
         return new Glass(c,tint,radiusDp,false,true);
     }
 
     static Drawable control(Context c,int tint,int radiusDp) {
+        if(Ui.style(c)>=DesignTokens.ONYX){
+            return new RippleDrawable(ColorStateList.valueOf((Ui.fg(c)&0xffffff)|0x22000000),Ui.shape(c,tint,radiusDp),null);
+        }
         if(Ui.style(c)==2){
             StateListDrawable state=new StateListDrawable();
             state.addState(new int[]{android.R.attr.state_pressed},new Glass(c,Ui.mix(tint,Ui.fg(c),.08f),radiusDp));
@@ -82,6 +87,7 @@ class Glass extends Drawable {
      * reader, or a container containing the pill. The fallback needs no window capture permission.
      */
     static void dock(View pill,View safeScrollLayer,int tint,int radiusDp) {
+        if(Ui.style(pill.getContext())>=DesignTokens.ONYX){pill.setBackground(Ui.shape(pill.getContext(),tint,radiusDp));return;}
         if(Ui.flat(pill.getContext())){pill.setBackground(Ui.outline(pill.getContext(),tint,radiusDp,Ui.line(pill.getContext())));return;}
         if(Build.VERSION.SDK_INT>=31 && safeScrollLayer!=null && eligible(pill,safeScrollLayer)) {
             LiveDock material=new LiveDock(pill,safeScrollLayer,tint,radiusDp,false,false);
@@ -104,6 +110,7 @@ class Glass extends Drawable {
         floating(panel,safeSource,tint,radiusDp,false);
     }
     static void floating(View panel,View safeSource,int tint,int radiusDp,boolean opaqueFallback) {
+        if(Ui.style(panel.getContext())>=DesignTokens.ONYX){panel.setBackground(Ui.shape(panel.getContext(),tint,radiusDp));return;}
         if(Ui.flat(panel.getContext())){panel.setBackground(Ui.outline(panel.getContext(),tint,radiusDp,Ui.line(panel.getContext())));return;}
         if(Build.VERSION.SDK_INT>=31 && safeSource!=null && eligible(panel,safeSource)) {
             LiveDock material=new LiveDock(panel,safeSource,tint,radiusDp,true,opaqueFallback);

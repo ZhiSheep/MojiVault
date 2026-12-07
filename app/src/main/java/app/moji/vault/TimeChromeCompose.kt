@@ -50,7 +50,9 @@ internal object TimeChromeCompose {
     val apple = MojiTheme.style == 2
     Row(Modifier.fillMaxWidth().heightIn(min = if (apple && add != null) 66.dp else 60.dp).padding(horizontal = 18.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         WorkspaceHeadingMark()
-        Text(title, Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = if (apple && add != null) 28.sp else 21.sp, fontWeight = MojiTheme.titleWeight)
+        Text(title, Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor,
+            fontSize = if (MojiTheme.designed) DesignTokens.PAGE_TITLE_SP.sp else if (apple && add != null) 28.sp else 21.sp,
+            fontWeight = MojiTheme.titleWeight)
         if (apple && add != null) Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).clickable { add.run() }
             .semantics { contentDescription = "添加时间记录" }, contentAlignment = Alignment.Center) {
             Image(painterResource(R.drawable.phosphor_plus), null, Modifier.size(24.dp), colorFilter = ColorFilter.tint(c.accent))
@@ -81,7 +83,7 @@ internal object TimeChromeCompose {
             Spacer(Modifier.weight(1f))
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(24.dp)).background(c.raised)
                 .clickable { close.run() }.semantics { contentDescription = "关闭时间详情" }, contentAlignment = Alignment.Center) {
-                Image(painterResource(if (MojiTheme.style == 2) R.drawable.phosphor_x else R.drawable.koboyo_x),
+                Image(painterResource(if (MojiTheme.referenceIcons) R.drawable.phosphor_x else R.drawable.koboyo_x),
                     contentDescription = null, colorFilter = ColorFilter.tint(c.foreground), modifier = Modifier.size(20.dp))
             }
         }

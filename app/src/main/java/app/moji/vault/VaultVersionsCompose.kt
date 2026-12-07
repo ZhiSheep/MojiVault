@@ -155,7 +155,7 @@ internal object VaultVersionsCompose {
                 passwordDiff(version.password, otherPassword, c.accent) else AnnotatedString(version.password)
             Text(text, Modifier.weight(1f), color = c.foreground, fontFamily = FontFamily.Monospace, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Box(Modifier.size(48.dp).clickable { toggle() }.semantics { contentDescription = if (visible) "隐藏密码" else "显示密码" }, contentAlignment = Alignment.Center) {
-                Image(painterResource(if (MojiTheme.style == 2) R.drawable.phosphor_eye else R.drawable.koboyo_eye), null,
+                Image(painterResource(if (MojiTheme.referenceIcons) R.drawable.phosphor_eye else R.drawable.koboyo_eye), null,
                     Modifier.size(20.dp), colorFilter = ColorFilter.tint(c.accent))
             }
         }

@@ -14,8 +14,10 @@ final class FloatingAdd {
         int size=Ui.dp(activity,60);FrameLayout plus=new FrameLayout(activity);plus.setElevation(Ui.flat(activity)?0:Ui.dp(activity,10));
         plus.setFocusable(true);plus.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         if(Ui.flat(activity)){
-            GradientDrawable circle=new GradientDrawable();circle.setShape(GradientDrawable.OVAL);circle.setColor(Ui.raised(activity));
-            circle.setStroke(Ui.dp(activity,1),Ui.line(activity));plus.setBackground(circle);
+            GradientDrawable circle=new GradientDrawable();circle.setShape(GradientDrawable.OVAL);
+            int style=Ui.style(activity);
+            circle.setColor(style>=DesignTokens.ONYX?Ui.action(activity):Ui.raised(activity));
+            if(style<DesignTokens.ONYX)circle.setStroke(Ui.dp(activity,1),Ui.line(activity));plus.setBackground(circle);
         }else Glass.dock(plus,scrollLayer,Ui.action(activity),31);
         View content=GlassFabCompose.create(activity,plus,description,()->onClick.accept(plus));
         plus.addView(content,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
