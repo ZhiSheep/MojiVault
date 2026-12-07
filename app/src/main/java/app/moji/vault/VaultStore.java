@@ -17,7 +17,6 @@ import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -200,26 +199,6 @@ final class VaultStore {
         }
     }
 
-    /** Only a human-passphrase envelope can leave the device as a usable backup. */
-    static synchronized byte[] portableSnapshot(Context c,char[] backupPass) throws Exception {
-        byte[] data=read(c);
-        if(!deviceFormat(data)) {
-            if(backupPass!=null && backupPass.length!=0)throw new IOException("访问方式已变更，请重新开始备份");
-            return data;
-        }
-        if(backupPass==null||backupPass.length<8)throw new IOException("请为备份设置至少 8 个字符的口令");
-        try(Session device=access(data,null);Session portable=derive(backupPass,random(SALT))) {
-            return encrypt(portable,decrypt(data,device));
-        }
-    }
-
-    /** Legacy caller contract only permits directly portable files. */
-    static synchronized byte[] snapshot(Context c) throws IOException {
-        byte[] data=read(c);
-        if(deviceFormat(data))throw new IOException("请为备份设置独立口令");
-        return data;
-    }
-
     static synchronized List<Account> list(Context c,Session session) throws Exception {
         return decrypt(read(c),session);
     }
@@ -263,7 +242,35 @@ final class VaultStore {
 
     private static void persist(Context c,Session session,List<Account> accounts) throws Exception {
         byte[] data=encrypt(session,accounts);
+        writeEnvelope(c, data);
+    }
+
+    /** Plain account data is only passed to the authenticated personal archive in memory. */
+    static synchronized byte[] archiveAccounts(Context c,char[] localPass) throws Exception {
+        if(!exists(c))return null;
+        byte[] data=read(c);
+        try(Session local=access(data,localPass)){return encode(decrypt(data,local));}
+    }
+
+    static synchronized byte[] prepareArchiveRestore(Context c,byte[] accounts,char[] localPass) throws Exception {
+        byte[] previous=exists(c)?read(c):null;
+        if(accounts==null){
+            if(previous!=null)try(Session local=access(previous,localPass)){decrypt(previous,local);}
+            return previous;
+        }
+        List<Account> rows=decode(accounts);
+        try(Session local=previous==null?newDevice():access(previous,localPass)){
+            if(previous!=null)decrypt(previous,local);
+            return encrypt(local,rows);
+        }
+    }
+
+    static synchronized byte[] localEnvelope(Context c) throws IOException { return exists(c)?read(c):null; }
+
+    static synchronized void writeEnvelope(Context c,byte[] data) throws IOException {
         AtomicFile target=file(c);
+        if(data==null){target.delete();if(exists(c))throw new IOException("未能恢复密码库状态");return;}
+        check(data);
         FileOutputStream out=target.startWrite();
         try {
             out.write(data);out.getFD().sync();
@@ -318,43 +325,6 @@ final class VaultStore {
     static synchronized void remove(Context c,Session session,String id) throws Exception {
         List<Account> rows=list(c,session);
         if(rows.removeIf(a->a.id.equals(id)))persist(c,session,rows);
-    }
-
-    /** Validate and merge. Source-only versions are appended after the local current version. */
-    static synchronized int restore(Context c,byte[] encrypted,char[] sourcePass,char[] localPass) throws Exception {
-        check(encrypted);
-        if(deviceFormat(encrypted))throw new IOException("此文件是设备专用密码库，请导入带备份口令的文件");
-        byte[] salt=Arrays.copyOfRange(encrypted,MAGIC.length,MAGIC.length+SALT);
-        try(Session remote=derive(sourcePass,salt)) {
-            List<Account> incoming=decrypt(encrypted,remote);
-            if(!exists(c)) {
-                try(Session fresh=newDevice()) { persist(c,fresh,incoming); }
-                int total=0;
-                for(Account a:incoming)total+=a.versions.size();return total;
-            }
-            byte[] localBytes=read(c);
-            try(Session local=access(localBytes,localPass)) {
-                List<Account> rows=decrypt(localBytes,local);
-                HashMap<String,Account> identities=new HashMap<>();
-                HashSet<String> ids=new HashSet<>();
-                for(Account a:rows){identities.put(identity(a.service,a.user),a);ids.add(a.id);}
-                int changes=0;
-                for(Account other:incoming) {
-                    Account a=identities.get(identity(other.service,other.user));
-                    if(a==null) {
-                        String id=ids.contains(other.id)?UUID.randomUUID().toString():other.id;
-                        a=new Account(id,other.service,other.user);a.favorite=other.favorite;
-                        ids.add(id);rows.add(a);identities.put(identity(a.service,a.user),a);
-                    }
-                    Set<String> versions=new HashSet<>();
-                    for(Version v:a.versions)versions.add(v.id);
-                    for(Version v:other.versions)if(versions.add(v.id)){a.versions.add(v);changes++;}
-                    if(a.versions.size()>2) a.versions.subList(1,a.versions.size()).sort((x,y)->Long.compare(y.at,x.at));
-                }
-                if(changes>0)persist(c,local,rows);
-                return changes;
-            }
-        }
     }
 
     private static byte[] encode(List<Account> rows) throws JSONException {

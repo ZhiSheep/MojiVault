@@ -17,7 +17,7 @@ abstract class MojiActivity extends ComponentActivity {
     // A screen that changes content in the same root should animate that content itself.
     protected boolean previewRootOnBack(){return true;}
 
-    @Override protected void onResume(){super.onResume();ListenerRecovery.kick(this);}
+    @Override protected void onResume(){super.onResume();InterruptedRestoreActivity.guard(this);ListenerRecovery.kick(this);}
 
     @Override protected void onPause(){
         if(customPreview)finishBackPreview(false);

@@ -83,7 +83,16 @@ public final class MainActivity extends MojiActivity {
         getOnBackPressedDispatcher().addCallback(this,systemBack);
         if(saved!=null)page=saved.getString("page","home");
         draw();
-        if(saved==null)sharedImage(getIntent());
+        if(saved==null){sharedImage(getIntent());openReminder(getIntent());}
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);openReminder(intent);
+    }
+    private void openReminder(Intent intent){
+        if(intent==null||!"subscription_reminder".equals(intent.getStringExtra("kind")))return;
+        String event=intent.getStringExtra("event_id");
+        if(VpsLink.INSTANCE.event(event)==null||!VpsLink.INSTANCE.allowsReminders(this))return;
+        startActivity(new Intent(this,ShowcaseActivity.class).putExtra("reminder_event",event));
     }
     private void sharedImage(Intent incoming){
         if(incoming==null||!Intent.ACTION_SEND.equals(incoming.getAction())||incoming.getType()==null||!incoming.getType().startsWith("image/"))return;

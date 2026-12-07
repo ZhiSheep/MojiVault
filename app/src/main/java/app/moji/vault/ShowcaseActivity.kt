@@ -46,6 +46,8 @@ internal class ShowcaseActivity : MojiActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { when { state.dialog!=null -> state.dialog=null;state.page!=0 -> state.page=0;else -> finish() } }
         })
+        if(savedInstanceState==null) state.reminder=VpsLink.event(intent.getStringExtra("reminder_event"))
+        state.reminder?.let { (_,date) -> state.month=YearMonth.from(date);state.selectedDay=date.dayOfMonth;state.page=1 }
         state.reload()
     }
     override fun onSaveInstanceState(outState: Bundle) {
@@ -75,6 +77,7 @@ internal class ShowcaseState(activity: ShowcaseActivity) {
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
     var loaded by mutableStateOf(false); private set
+    var reminder:Pair<Long,LocalDate>?=null
 
     fun changeMonth(offset: Long) { val next=month.plusMonths(offset);if(next.year in 1900..2100){month=next;selectedDay=selectedDay.coerceAtMost(next.lengthOfMonth());reload()} }
     fun refreshDate() { val current=LocalDate.now();if(today!=current){today=current;reload()} }
@@ -91,7 +94,12 @@ internal class ShowcaseState(activity: ShowcaseActivity) {
         executor.execute {
             val result=runCatching { task();store.load(requestedMonth,requestedDate) }
             main.post {
-                if(!disposed){busy=false;loaded=true;result.onSuccess { plans=it.plans;wallets=it.wallets;payments=it.payments;if(close)dialog=null }
+                if(!disposed){busy=false;loaded=true;result.onSuccess { plans=it.plans;wallets=it.wallets;payments=it.payments;if(close)dialog=null
+                    reminder?.let { (id,date) ->
+                        reminder=null
+                        val entry=SubscriptionMath.inMonth(plans,payments,YearMonth.from(date)).firstOrNull { item->item.plan.id==id && item.date==date }
+                        if(entry!=null) dialog=ShowcaseDialog.Detail(entry) else error="该期订阅已变更或移除"
+                    } }
                     .onFailure { error=it.message?.takeIf(String::isNotBlank) ?: "操作未完成，请重试" }
                     if(reloadPending){reloadPending=false;reload()} }
             }

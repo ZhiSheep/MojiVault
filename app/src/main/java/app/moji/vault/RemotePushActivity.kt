@@ -126,8 +126,9 @@ internal class RemotePushActivity : MojiActivity() {
         try {
             val messaging = FirebaseMessaging.getInstance()
             messaging.isAutoInitEnabled = true
-            messaging.register().addOnCompleteListener(this) { result ->
+            messaging.token.addOnCompleteListener(this) { result ->
                 busy = false
+                if(result.isSuccessful) result.result?.let { RemotePush.registered(this,it) }
                 feedback = if (result.isSuccessful && RemotePush.preferences(this).getString(RemotePush.IDENTIFIER, "").orEmpty().isNotEmpty())
                     "设备已注册，可以复制标识。"
                 else if (result.isSuccessful) "注册请求已完成，等待设备标识。"
@@ -143,12 +144,13 @@ internal class RemotePushActivity : MojiActivity() {
         if (busy) return
         RemotePush.preferences(this).edit().putBoolean(RemotePush.ENABLED, false)
             .putBoolean(RemotePush.STOPPING, true).remove(RemotePush.IDENTIFIER).apply()
+        VpsLink.kick(this)
         busy = true
         feedback = "正在取消设备注册。"
         try {
             val messaging = FirebaseMessaging.getInstance()
             messaging.isAutoInitEnabled = false
-            messaging.unregister().addOnCompleteListener(this) { result ->
+            messaging.deleteToken().addOnCompleteListener(this) { result ->
                 busy = false
                 if (result.isSuccessful) { RemotePush.unregistered(this); feedback = "远程推送已关闭。" }
                 else feedback = "关闭尚未完成，请连接网络后重试。"
@@ -260,7 +262,7 @@ private fun RemotePushScreen(owner: RemotePushActivity) {
             Text("2  在 Firebase 控制台创建通知，选择“发送测试消息”并粘贴标识。", color = c.foreground, fontSize = 14.sp, lineHeight = 20.sp)
             Text("3  将墨记切到后台，发送测试消息。", color = c.foreground, fontSize = 14.sp, lineHeight = 20.sp)
         }
-        Text("设备标识仅保存在本机，不会发送到墨记服务器。需 Google Play 服务和可用网络。",
+        Text("启用订阅提醒后，注册标识会同步到你配对的 VPS。接收推送需要 Google Play 服务和可用网络。",
             Modifier.padding(top = 14.dp, bottom = 28.dp), color = c.muted, fontSize = 12.sp, lineHeight = 18.sp)
     }
 }

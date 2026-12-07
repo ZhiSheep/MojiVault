@@ -1,6 +1,8 @@
 package app.moji.vault;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
@@ -43,16 +45,23 @@ final class WebDavClient {
     private static final MediaType XML = MediaType.get("application/xml; charset=utf-8");
     private static final MediaType BINARY = MediaType.get("application/octet-stream");
     private static final String PROPERTIES = "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:resourcetype/></d:prop></d:propfind>";
-    private static final Pattern NAME = Pattern.compile("moji-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}\\.mvault");
     private static final DateTimeFormatter WIRE = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'", Locale.ROOT);
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.CHINA);
     private static final int LIST_LIMIT = 2 * 1024 * 1024;
     private final HttpUrl folder;
     private final String authorization;
     private final int limit;
+    private final Pattern acceptedName;
+    private final String extension;
     private final OkHttpClient http;
 
-    WebDavClient(String url, String user, String password, int limit) throws IOException {
+    WebDavClient(String url,String user,String password,int limit,String extension) throws IOException {
+        this(url,user,password,limit,extension,null);
+    }
+    WebDavClient(String url,String user,String password,int limit,String extension,OkHttpClient transport) throws IOException {
+        if(!extension.equals("mojibak")&&!extension.equals("mojirss"))throw new IOException("不支持的备份类型");
+        this.extension=extension;
+        this.acceptedName=Pattern.compile("moji-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{32}"+Pattern.quote("."+extension));
         this.folder = validateFolder(url);
         if (user.contains(":") || user.indexOf('\n') >= 0 || user.indexOf('\r') >= 0
                 || (user.isEmpty() && !password.isEmpty())) {
@@ -60,10 +69,10 @@ final class WebDavClient {
         }
         this.authorization = user.isEmpty() ? null : Credentials.basic(user, password, StandardCharsets.UTF_8);
         this.limit = limit;
-        this.http = new OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        this.http = (transport==null?new OkHttpClient.Builder():transport.newBuilder()).followRedirects(false).followSslRedirects(false)
                 .retryOnConnectionFailure(false).connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(40, TimeUnit.SECONDS).writeTimeout(40, TimeUnit.SECONDS)
-                .callTimeout(90, TimeUnit.SECONDS).build();
+                .callTimeout(600, TimeUnit.SECONDS).build();
     }
 
     private static HttpUrl validateFolder(String raw) throws IOException {
@@ -88,8 +97,6 @@ final class WebDavClient {
         return false;
     }
 
-    String location() { return folder.toString(); }
-    void cancel() { http.dispatcher().cancelAll(); }
 
     private Request.Builder request(HttpUrl destination) {
         Request.Builder request = new Request.Builder().url(destination).header("Cache-Control", "no-store");
@@ -106,27 +113,29 @@ final class WebDavClient {
         }
     }
 
-    String upload(byte[] encrypted) throws IOException {
-        if (encrypted.length == 0 || encrypted.length > limit) throw new IOException("加密备份大小超出范围。");
+    String uploadFile(File file) throws IOException {
+        if(file.length()<1||file.length()>limit)throw new IOException("加密备份大小超出范围。");
+        RequestBody body=RequestBody.create(file,BINARY);
         String time = WIRE.format(LocalDateTime.now(ZoneOffset.UTC));
-        String name = "moji-" + time + "-" + UUID.randomUUID().toString().replace("-", "") + ".mvault";
+        String name = "moji-" + time + "-" + UUID.randomUUID().toString().replace("-", "") + "."+extension;
         Request req = request(file(name)).header("If-None-Match", "*")
-                .put(RequestBody.create(encrypted, BINARY)).build();
+                .put(body).build();
         try (Response response = http.newCall(req).execute()) {
             if (response.code() != 200 && response.code() != 201 && response.code() != 204) throw status(response.code());
         }
         return name;
     }
 
-    byte[] download(String name) throws IOException {
-        try (Response response = http.newCall(request(file(name)).get().build()).execute()) {
-            if (response.code() != 200) throw status(response.code());
-            return readResponse(response, limit);
+    void downloadFile(String name,File target) throws IOException {
+        try(Response r=http.newCall(request(file(name)).get().build()).execute()){
+            if(r.code()!=200)throw status(r.code());
+            ResponseBody body=r.body();
+            if(body==null||body.contentLength()>limit)throw new IOException("网盘文件大小无效。");
+            try(FileOutputStream out=new FileOutputStream(target)){VpsClientKt.copyBounded(body.byteStream(),out,limit);}
         }
     }
-
     private HttpUrl file(String name) throws IOException {
-        if (name == null || !NAME.matcher(name).matches()) throw new IOException("备份文件名不受支持。");
+        if (name == null || !acceptedName.matcher(name).matches()) throw new IOException("备份文件名不受支持。");
         return folder.newBuilder().addPathSegment(name).build();
     }
 
@@ -183,7 +192,7 @@ final class WebDavClient {
                     || !resolved.encodedUsername().isEmpty() || !resolved.encodedPassword().isEmpty()) return null;
             List<String> segments = resolved.pathSegments();
             String name = segments.get(segments.size() - 1);
-            if (!NAME.matcher(name).matches()) return null;
+            if (!acceptedName.matcher(name).matches()) return null;
             // Rebuild all GET URLs from the trusted endpoint. Never request a server-supplied href directly.
             return file(name).equals(resolved) ? name : null;
         } catch (IOException | IllegalArgumentException | URISyntaxException ignored) { return null; }

@@ -18,7 +18,8 @@ final class SubscriptionStore extends SQLiteOpenHelper {
         if (instance == null) instance = new SubscriptionStore(c.getApplicationContext());
         return instance;
     }
-    private SubscriptionStore(Context c) { super(c, "subscriptions.db", null, 2); setWriteAheadLoggingEnabled(true); }
+    private final Context context;
+    private SubscriptionStore(Context c) { super(c, "subscriptions.db", null, 2); context=c;setWriteAheadLoggingEnabled(true); }
     @Override public void onConfigure(SQLiteDatabase db) { db.setForeignKeyConstraintsEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE wallet (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, currency TEXT NOT NULL, balance INTEGER NOT NULL, cny INTEGER, brand TEXT NOT NULL, dark INTEGER NOT NULL)");
@@ -89,7 +90,7 @@ final class SubscriptionStore extends SQLiteOpenHelper {
                 result=p.id;
             }
             db.setTransactionSuccessful();return result;
-        }finally{db.endTransaction();}
+        }finally{db.endTransaction();VpsLink.kick(context);}
     }
     long saveWallet(SubscriptionMath.Wallet w) {
         String name=cleanName(w.name);currency(w.currency);ContentValues v=new ContentValues();v.put("name",name);v.put("currency",w.currency);v.put("balance",w.balanceMinor);
@@ -114,8 +115,8 @@ final class SubscriptionStore extends SQLiteOpenHelper {
                 db.insertWithOnConflict("payment",null,v,SQLiteDatabase.CONFLICT_IGNORE);
             }
             db.setTransactionSuccessful();
-        }finally{db.endTransaction();}
+        }finally{db.endTransaction();VpsLink.kick(context);}
     }
-    void deletePlan(long id){getWritableDatabase().delete("plan","id=?",new String[]{String.valueOf(id)});}
+    void deletePlan(long id){getWritableDatabase().delete("plan","id=?",new String[]{String.valueOf(id)});VpsLink.kick(context);}
     void deleteWallet(long id){getWritableDatabase().delete("wallet","id=?",new String[]{String.valueOf(id)});}
 }

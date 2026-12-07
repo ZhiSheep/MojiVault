@@ -9,10 +9,12 @@ public final class MojiApplication extends Application {
     @Override public void onCreate(){
         super.onCreate();
         if(getPackageName().equals(Application.getProcessName())){
+            InterruptedRestoreActivity.checkStartup(this);
+            VpsLink.kick(this);
             RuleLink.install(this);
             LegacyMusicCleanup.schedule(this);
             ListenerRecovery.kick(this);
-            if(RemotePush.enabled(this))RemotePush.ensureChannel(this);
+            if(RemotePush.enabled(this)){RemotePush.ensureChannel(this);RemotePush.refreshRegistration(this);}
         }
     }
 

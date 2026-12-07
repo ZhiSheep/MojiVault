@@ -56,13 +56,13 @@ public final class RemotePushTest extends Instrumentation {
         boolean hadSecure = privacy.contains("secure-window"), previousSecure = privacy.getBoolean("secure-window", true);
         boolean hadEnabled = prefs.contains("enabled"), previousEnabled = prefs.getBoolean("enabled", false);
         boolean hadStopping = prefs.contains("stopping"), previousStopping = prefs.getBoolean("stopping", false);
-        boolean hadId = prefs.contains("installation_id"); String previousId = prefs.getString("installation_id", null);
+        boolean hadId = prefs.contains("registration_token"); String previousId = prefs.getString("registration_token", null);
         Activity activity = null; Bundle result = new Bundle(); boolean success = false;
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         try {
             ApplicationInfo app = context.getPackageManager().getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA);
             expect(!app.metaData.getBoolean("firebase_messaging_auto_init_enabled", true), "FCM must start opt-in");
-            expect(app.metaData.getBoolean("firebase_messaging_installation_id_enabled", false), "Installation ID mode is missing");
+            expect(!app.metaData.getBoolean("firebase_messaging_installation_id_enabled", false), "Server push needs FCM registration-token mode");
             ClassLoader loader = context.getClassLoader();
             Class<?> firebase = loader.loadClass("com.google.firebase.FirebaseApp");
             expect(!((java.util.List<?>) firebase.getMethod("getApps", Context.class).invoke(null, context)).isEmpty(), "Firebase was not configured");
@@ -91,11 +91,11 @@ public final class RemotePushTest extends Instrumentation {
             Object instance = push.getField("INSTANCE").get(null);
             Method registered = method(push, "registered", Context.class, String.class);
             Method unregistered = method(push, "unregistered", Context.class);
-            registered.invoke(instance, context, "test-installation-id");
-            expect(!prefs.contains("installation_id"), "Disabled push accepted registration");
+            registered.invoke(instance, context, "test-registration-token");
+            expect(!prefs.contains("registration_token"), "Disabled push accepted registration");
             prefs.edit().putBoolean("enabled", true).commit();
-            registered.invoke(instance, context, "test-installation-id");
-            expect("test-installation-id".equals(prefs.getString("installation_id", null)), "Enabled registration was not saved");
+            registered.invoke(instance, context, "test-registration-token");
+            expect("test-registration-token".equals(prefs.getString("registration_token", null)), "Enabled registration was not saved");
 
             Class<?> message = loader.loadClass("com.google.firebase.messaging.RemoteMessage");
             Class<?> builder = loader.loadClass("com.google.firebase.messaging.RemoteMessage$Builder");
@@ -118,7 +118,7 @@ public final class RemotePushTest extends Instrumentation {
             expect(found, "Test notification missing");
             prefs.edit().putBoolean("enabled", false).putBoolean("stopping", true).commit();
             unregistered.invoke(instance, context);
-            expect(!prefs.getBoolean("stopping", true) && !prefs.contains("installation_id"), "Unregistration state was not cleared");
+            expect(!prefs.getBoolean("stopping", true) && !prefs.contains("registration_token"), "Unregistration state was not cleared");
             success = true; result.putString("result", "PASS: opt-in, configuration, missing Play services, foreground notification, unregister");
         } catch (Throwable error) {
             java.io.StringWriter writer = new java.io.StringWriter(); error.printStackTrace(new java.io.PrintWriter(writer));
@@ -127,7 +127,7 @@ public final class RemotePushTest extends Instrumentation {
             if (activity != null) { Activity target = activity; runOnMainSync(target::finish); }
             SharedPreferences.Editor p = prefs.edit().clear();
             if (hadEnabled) p.putBoolean("enabled", previousEnabled); if (hadStopping) p.putBoolean("stopping", previousStopping);
-            if (hadId) p.putString("installation_id", previousId); p.commit();
+            if (hadId) p.putString("registration_token", previousId); p.commit();
             SharedPreferences.Editor e = privacy.edit(); if (hadSecure) e.putBoolean("secure-window", previousSecure); else e.remove("secure-window"); e.commit();
             finish(success ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
         }
