@@ -1,0 +1,27 @@
+name: Publish Firebase push test APK
+on:
+  push:
+    branches: [attach-firebase-test]
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: false
+      - name: Retrieve and verify package
+        run: |
+          git lfs pull --include='builds/MojiVault-1.7.2-Firebase-test.apk' --exclude=''
+          echo '41621b4dbcfe1db1141e5829911c33120aa794fdc0fd95adb645dfb73375fd80  builds/MojiVault-1.7.2-Firebase-test.apk' | sha256sum --check
+      - name: Upload and verify release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload v1.7.2-firebase-test builds/MojiVault-1.7.2-Firebase-test.apk
+          mkdir verify
+          gh release download v1.7.2-firebase-test --pattern 'MojiVault-1.7.2-Firebase-test.apk' --dir verify
+          echo '41621b4dbcfe1db1141e5829911c33120aa794fdc0fd95adb645dfb73375fd80  verify/MojiVault-1.7.2-Firebase-test.apk' | sha256sum --check
+          gh release edit v1.7.2-firebase-test --draft=false --prerelease --latest=false
