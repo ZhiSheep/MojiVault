@@ -12,7 +12,7 @@ public final class VaultWebsiteTest {
     private static void check(boolean value, String message) { if (!value) throw new AssertionError(message); }
     private static void bad(RunnableWithException work) throws Exception {
         try { work.run(); } catch (IOException expected) { return; }
-        throw new AssertionError("invalid URL was accepted");
+        throw new AssertionError("invalid change was accepted");
     }
     private interface RunnableWithException { void run() throws Exception; }
     @SuppressWarnings("unchecked") private static List<VaultStore.Account> decode(byte[] json) throws Exception {
@@ -63,12 +63,47 @@ public final class VaultWebsiteTest {
             check(VaultStore.list(context, s).get(0).website.isEmpty(), "clear URL");
             VaultStore.writeEnvelope(context, VaultStore.prepareArchiveRestore(context, portable, master));
             check(VaultStore.list(context, s).get(0).website.equals(account.website), "portable backup restore");
+
+            VaultStore.favorite(context, s, id, true);
+            String otherId = VaultStore.save(context, s, null, "Taken", "person", "other password", "", "manual");
+            check(VaultStore.save(context, s, id, "  Renamed Service  ", "person", "password", account.website, "manual").equals(id),
+                "renaming changed the account ID");
+            VaultStore.Account renamed = VaultStore.list(context, s).stream().filter(a -> a.id.equals(id)).findFirst().orElseThrow();
+            check(renamed.service.equals("Renamed Service") && renamed.favorite && renamed.website.equals(account.website),
+                "renaming lost the name, favorite or URL");
+            check(renamed.versions.size() == 1 && renamed.versions.get(0).id.equals(account.versions.get(0).id),
+                "renaming changed password history");
+            check(VaultSearch.identity("Renamed", renamed) > 0, "renamed account is not searchable");
+            try (VaultStore.Session reopened = VaultStore.unlock(context, master)) {
+                check(VaultStore.list(context, reopened).stream().anyMatch(a -> a.id.equals(id) && a.service.equals("Renamed Service")),
+                    "renamed account was not persisted");
+            }
+            byte[] beforeConflict = Files.readAllBytes(new File(dir, "vault-v1.moji").toPath());
+            bad(() -> VaultStore.save(context, s, id, "ＴＡＫＥＮ", "person", "changed password", "elsewhere.example", "manual"));
+            check(java.util.Arrays.equals(beforeConflict, Files.readAllBytes(new File(dir, "vault-v1.moji").toPath())),
+                "a conflicting rename changed the encrypted vault");
+            check(VaultStore.list(context, s).stream().anyMatch(a -> a.id.equals(otherId) && a.service.equals("Taken")),
+                "a conflicting rename changed another account");
+            String differentUser = VaultStore.save(context, s, null, "Third", "another person", "password3", "", "manual");
+            VaultStore.save(context, s, differentUser, "Taken", "another person", "password3", "", "manual");
+            check(VaultStore.list(context, s).stream().filter(a -> a.service.equals("Taken")).count() == 2,
+                "the same name should be allowed for different accounts");
+            byte[] renamedBackup = VaultStore.archiveAccounts(context, master);
+            VaultStore.save(context, s, id, "Another Service", "person", "new password", "new.example", "manual");
+            VaultStore.Account changed = VaultStore.list(context, s).stream().filter(a -> a.id.equals(id)).findFirst().orElseThrow();
+            check(changed.versions.size() == 2 && changed.versions.get(0).password.equals("new password")
+                && changed.versions.get(1).password.equals("password"), "simultaneous rename and password change lost history");
+            VaultStore.writeEnvelope(context, VaultStore.prepareArchiveRestore(context, renamedBackup, master));
+            VaultStore.Account restored = VaultStore.list(context, s).stream().filter(a -> a.id.equals(id)).findFirst().orElseThrow();
+            check(restored.service.equals("Renamed Service") && restored.favorite && restored.website.equals(account.website)
+                && restored.versions.size() == 1, "backup did not restore the renamed account");
+
             VaultStore.writeEnvelope(context, VaultStore.prepareArchiveRestore(context, legacy, master));
             check(VaultStore.list(context, s).get(0).website.isEmpty(), "restore legacy backup");
         } finally {
             Files.deleteIfExists(new File(dir, "vault-v1.moji").toPath());
             Files.deleteIfExists(dir.toPath());
         }
-        System.out.println("PASS: encrypted vault URL, edits, legacy merge and portable restore");
+        System.out.println("PASS: encrypted vault URLs, renames, collision protection, history and backups");
     }
 }

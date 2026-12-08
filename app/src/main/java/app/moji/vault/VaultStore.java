@@ -352,12 +352,22 @@ final class VaultStore {
             if(id!=null)throw new IOException("账号已移除，请返回列表");
             account=new Account(UUID.randomUUID().toString(),service,user);rows.add(account);
         }
+        boolean serviceChanged=id!=null && !account.service.equals(service);
+        if(serviceChanged) {
+            String renamed=identity(service,account.user);
+            for(Account other:rows)if(other!=account && identity(other.service,other.user).equals(renamed))
+                throw new IOException("已存在相同名称和账号，请使用其他名称");
+            // Keep the stable ID, favorites and complete password history when renaming.
+            Account updated=new Account(account.id,service,account.user);
+            updated.website=account.website;updated.favorite=account.favorite;updated.versions.addAll(account.versions);
+            rows.set(rows.indexOf(account),updated);account=updated;
+        }
         // A duplicate imported without a URL must not erase the existing account's URL.
         boolean websiteChanged=(id!=null || !address.isEmpty()) && !account.website.equals(address);
         if(websiteChanged)account.website=address;
         boolean passwordChanged=account.versions.isEmpty() || !account.versions.get(0).password.equals(password);
         if(passwordChanged)account.versions.add(0,new Version(UUID.randomUUID().toString(),password,System.currentTimeMillis(),source));
-        if(passwordChanged || websiteChanged)persist(c,session,rows);
+        if(passwordChanged || websiteChanged || serviceChanged)persist(c,session,rows);
         return account.id;
     }
 

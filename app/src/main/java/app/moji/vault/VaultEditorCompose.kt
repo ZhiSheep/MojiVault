@@ -68,7 +68,7 @@ internal object VaultEditorCompose {
                                known: Set<String>, actions: VaultEditorActions) {
     val c = MojiTheme.colors
     // Plain remember deliberately avoids state saving of account/password text.
-    val service = remember { TextFieldState(sample?.service ?: "") }
+    val service = remember { TextFieldState(existing?.service ?: sample?.service ?: "") }
     val user = remember { TextFieldState(sample?.user ?: "") }
     val password = remember { TextFieldState(sample?.password ?: existing?.versions?.firstOrNull()?.password ?: "") }
     val website = remember { TextFieldState(existing?.website ?: "") }
@@ -80,7 +80,7 @@ internal object VaultEditorCompose {
     } }
     val changed = remember(actions) { InputTransformation { actions.dirty() } }
     val submit = {
-        val s = existing?.service ?: service.text.toString().trim()
+        val s = service.text.toString().trim()
         val u = existing?.user ?: user.text.toString().trim()
         showServiceError = s.isEmpty(); showPasswordError = password.text.isEmpty()
         val address = website.text.toString().trim()
@@ -90,9 +90,10 @@ internal object VaultEditorCompose {
     Column(Modifier.fillMaxWidth()) {
         if (sample?.source != null) ScreenshotPreview(context, sample.source)
         if (existing != null) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ServiceBadge(existing.service, 48)
+            val displayName = service.text.toString().ifBlank { existing.service }
+            ServiceBadge(displayName, 48)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(existing.service, color = c.foreground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(displayName, color = c.foreground, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text(existing.user.ifEmpty { "未填写账号" }, Modifier.padding(top = 2.dp), color = c.muted, fontSize = 14.sp)
             }
         }
@@ -103,9 +104,9 @@ internal object VaultEditorCompose {
             else if (sample.password.isEmpty()) "密码未能识别，请对照原截图填写。" else "核对识别内容，再保存到密码库。",
             Modifier.padding(top = 7.dp), color = c.muted, fontSize = 14.sp)
         VaultPrivateTextInput {
+            EditorTextField("服务名称", "例如 GitHub", service, 240, KeyboardType.Text, changed)
+            if (showServiceError) Text("请填写服务名称", Modifier.padding(top = 4.dp), color = c.accent, fontSize = 13.sp)
             if (existing == null) {
-                EditorTextField("服务名称", "例如 GitHub", service, 240, KeyboardType.Text, changed)
-                if (showServiceError) Text("请填写服务名称", Modifier.padding(top = 4.dp), color = c.accent, fontSize = 13.sp)
                 EditorTextField("账号", "用户名或邮箱", user, 500, KeyboardType.Email, changed)
             }
             EditorTextField("网址（选填）", "例如 example.com", website, 8192, KeyboardType.Uri, changed)
