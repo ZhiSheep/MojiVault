@@ -175,6 +175,8 @@ internal object KnowledgeEntries {
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(entry.preview, color = colors.muted, fontSize = 13.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(entry.metadata, color = colors.muted, fontSize = 12.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             val anchor=remember { arrayOfNulls<View>(1) }

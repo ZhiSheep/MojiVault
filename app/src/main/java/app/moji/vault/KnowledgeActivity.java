@@ -105,7 +105,7 @@ public final class KnowledgeActivity extends MojiActivity {
         scrollLayer.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
             if(l!=oldL||t!=oldT||r!=oldR||b!=oldB){main.removeCallbacks(scanIcons);main.post(scanIcons);}
         });
-        TextView local=Ui.muted(this,"仅本机保存 · 不含在密码库备份中");local.setTextSize(12);Ui.add(content,local,24);
+        TextView local=Ui.muted(this,"本机保存 · 可在备份与恢复中创建加密备份");local.setTextSize(12);Ui.add(content,local,24);
         if(!Ui.apple(this))floatingAdd();refresh();
     }
     private void setFilter(int next){
@@ -240,7 +240,7 @@ public final class KnowledgeActivity extends MojiActivity {
     }
     private void renderDetail(Item item){
         content.removeAllViews();revision=item.revision;header.setEdit(()->edit(item.kind,item.id,item.revision,formOf(item)));
-        String info=item.folder+"  ·  更新于 "+DateFormat.getDateInstance(DateFormat.MEDIUM).format(item.modified);
+        String info=(item.folder.isEmpty()?"":item.folder+"  ·  ")+"更新于 "+DateFormat.getDateInstance(DateFormat.MEDIUM).format(item.modified);
         KnowledgeEntries.attachDetail(this,content,item.title,info,item.tags,item.kind.equals("web"),item.url,item.body,()->open(item.url));
     }
     private void open(String link){readerLaunched=true;hideKeyboard();WebOpener.open(this,link);}

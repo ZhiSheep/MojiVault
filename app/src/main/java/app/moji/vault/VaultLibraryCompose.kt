@@ -77,32 +77,18 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
                 .thenByDescending { it.first.versions.firstOrNull()?.at ?: 0L }).map { it.first }.toList()
     }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.background(c.surface, RoundedCornerShape(MojiTheme.corner(25))).padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            VaultNavItem("账号", true, {})
-            VaultNavItem("历史密码", false) { actions.history() }
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${accounts.size} 个账号  ·  ${accounts.count { it.favorite }} 个星标", Modifier.weight(1f), color = c.muted, fontSize = 14.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (MojiTheme.style == 2) Row(verticalAlignment = Alignment.CenterVertically) {
-                VaultSymbol(R.drawable.phosphor_shield_check, c.success, Modifier.size(16.dp))
-                Text("本机加密", Modifier.padding(start = 4.dp), color = c.success, fontSize = 12.sp, maxLines = 1)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().background(c.raised, RoundedCornerShape(MojiTheme.corner(22)))
             .padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             VaultSymbol(if (MojiTheme.referenceIcons) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search,
                 c.muted, Modifier.size(20.dp))
             VaultPrivateTextInput {
                 Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(start = 9.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text("搜索账号", color = c.muted, fontSize = 16.sp)
+                    if (query.isEmpty()) Text("搜索名称、账号或网址", color = c.muted, fontSize = 16.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     BasicTextField(state = queryState, inputTransformation = InputTransformation.maxLength(160).then(queryChange),
                         lineLimits = TextFieldLineLimits.SingleLine, textStyle = androidx.compose.ui.text.TextStyle(color = c.foreground, fontSize = 16.sp),
                         cursorBrush = SolidColor(c.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索名称或账号" })
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索名称、账号或网址" })
                 }
             }
             val star = if (MojiTheme.referenceIcons) R.drawable.phosphor_star else R.drawable.koboyo_star
@@ -115,6 +101,16 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
             }
         }
         Spacer(Modifier.height(12.dp))
+        Row(Modifier.background(c.surface, RoundedCornerShape(MojiTheme.corner(16))).padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            VaultNavItem("账号", true, {})
+            VaultNavItem("历史密码", false) { actions.history() }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (favorites) "星标账号" else "全部账号", Modifier.weight(1f), color = c.foreground,
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text("${found.size} 个", color = c.muted, fontSize = 13.sp)
+        }
         if (found.isEmpty()) {
             val title = if (accounts.isEmpty()) "还没有账号" else if (favorites && query.isEmpty()) "还没有星标账号" else "没有找到匹配账号"
             val description = if (accounts.isEmpty()) (if (MojiTheme.style == 2) "点击右上角添加账号或导入截图。" else "点击右下角添加账号或导入截图。") else if (favorites && query.isEmpty()) "点击账号右侧的星形即可收藏。" else "试试服务名或账号，也可以输入近似拼写。"
@@ -162,7 +158,9 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(account.service, color = c.foreground, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp)); Text(account.user.ifEmpty { "未填写账号" }, color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val host = if (account.website.isNotEmpty()) android.net.Uri.parse(account.website).host.orEmpty() else ""
+                val subtitle = listOf(account.user, host).filter { it.isNotBlank() }.joinToString("  ·  ").ifEmpty { "未填写账号" }
+                Spacer(Modifier.height(2.dp)); Text(subtitle, color = c.muted, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.size(48.dp).clickable { actions.toggleFavorite(account.id) }.semantics {

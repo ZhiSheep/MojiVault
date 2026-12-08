@@ -76,7 +76,7 @@ internal class KnowledgeEditorCompose(
                 Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
                 Meta("标签",4,"用逗号分隔",240)
             }
-            if(shared) Text("本机知识库未加密 · 不含在密码库备份中",Modifier.padding(top=12.dp),color=c.muted,fontSize=12.sp)
+            if(shared) Text("本机知识库未加密 · 可在备份与恢复中加密备份",Modifier.padding(top=12.dp),color=c.muted,fontSize=12.sp)
             if(errorMessage.isNotEmpty()) Text(errorMessage,Modifier.padding(top=10.dp).semantics { liveRegion=LiveRegionMode.Polite },color=c.muted,fontSize=14.sp)
             if(existing) Action("删除记录",false,Modifier.padding(top=20.dp),onDelete)
             Action("保存",true,Modifier.padding(top=if(existing)10.dp else 20.dp),onSave)

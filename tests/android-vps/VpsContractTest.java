@@ -46,6 +46,10 @@ public final class VpsContractTest extends Instrumentation {
             fails(()->new VpsClient("https://a@moji.test/path","",http),IllegalArgumentException.class);
             check(new VpsClient(host,"",http).pair("fixture-code").equals(TOKEN),"pair response");
             fails(()->new VpsClient(host,"",http).pair("fixture-code"),VpsHttpError.class);
+            phase("Checking local version retention and upload protection");
+            checkLocalVersions(new IsolatedContext(getTargetContext()));
+            phase("Checking legacy vault import on a fresh device");
+            checkLegacyVault(new IsolatedContext(getTargetContext()),new IsolatedContext(getTargetContext()));
             phase("Seeding isolated current-format app data");
             Context c=new IsolatedContext(getTargetContext());resetStores();seed(c,!networkOnly);
             File dir=new File(c.getCacheDir(),"vps-test-"+UUID.randomUUID());check(dir.mkdir(),"temp");
@@ -65,6 +69,9 @@ public final class VpsContractTest extends Instrumentation {
             VpsDeviceState offline=new VpsDeviceState(sync,new VpsClient(offlineOrigin,TOKEN,http));
             fails(()->offline.upload(archive),IOException.class);
             check(!sync.contains("base") && archive.getName().equals(sync.getString("outgoing","")),"offline write retained");
+            File otherPending=new File(dir,"other-pending");Files.write(otherPending.toPath(),new byte[]{1});
+            fails(()->device.upload(otherPending),IOException.class);
+            check(archive.getName().equals(sync.getString("outgoing","")),"new upload must not replace unresolved retry");
             VpsClient bad=new VpsClient(host,TOKEN,http.newBuilder().addInterceptor(chain->chain.proceed(chain.request().newBuilder().header("X-Fixture-Fault","hash").build())).build());
             String id=api.upload(archive,"none");check(api.upload(archive,"none").equals(id),"idempotent upload");
             SnapshotVersion item=api.snapshots().get(0);
@@ -119,18 +126,25 @@ public final class VpsContractTest extends Instrumentation {
             new VpsDeviceState(freshPrefs,api).restore(fresh,item,copy,PASS,new char[0]);
             check(id.equals(freshPrefs.getString("base","")) && !freshPrefs.contains("outgoing"),"explicit historical restore baseline");
             check(DateRecords.get(fresh).all(LocalDate.now()).size()==1 && Bookmarks.count(fresh)==1 && NotesStore.count(fresh)==1,"VPS full restore on fresh device data");
-            try(VaultStore.Session vault=VaultStore.openAuto(fresh)){check(VaultStore.list(fresh,vault).get(0).versions.size()==2,"portable vault without source credentials");}
+            try(VaultStore.Session vault=VaultStore.openAuto(fresh)){
+                VaultStore.Account account=VaultStore.list(fresh,vault).get(0);
+                check(account.versions.size()==2,"portable vault without source credentials");
+                check("https://accounts.example.org/".equals(account.website),"website survives portable restore");
+            }
             result.putString("result","PASS: "+(networkOnly ? "" : "local archive, tamper, rollback and replay; ")+"TLS, pairing, offline, conflicts, reminders, WebDAV and VPS full restores, RSS stage");
             finish(-1,result);
         } catch(Throwable e){ result.putString("failure",android.util.Log.getStackTraceString(e));finish(0,result); }
     }
     private static void checkLocal(Context c,File dir,File archive,byte[] cipher,byte[] changed)throws Exception {
         try(VaultStore.Session v=VaultStore.unlock(c,MASTER)){
-            check(VaultStore.list(c,v).get(0).versions.size()==2,"password history");
+            VaultStore.Account account=VaultStore.list(c,v).get(0);
+            check(account.versions.size()==2,"website-only edit must not add password history");
+            check("https://accounts.example.org/".equals(account.website),"saved website");
+            check(VaultSearch.identity("accounts.example.org",account)>0,"website search");
         }
         phase("Checking archive integrity, restore and rollback");
         PersonalArchive a=PersonalArchive.INSTANCE;
-        for(String sensitive:Arrays.asList("body-vps-fixture","private-web-memo","second-password","private-subscription"))
+        for(String sensitive:Arrays.asList("body-vps-fixture","private-web-memo","second-password","private-subscription","accounts.example.org"))
             check(!contains(cipher,sensitive),"plaintext in archive");
         NotesStore.get(c).save(0,null,"new note","later","工作","","second-note");
         fails(()->a.restore(c,archive,"wrong-key-123".toCharArray(),MASTER,false),IOException.class);
@@ -144,7 +158,9 @@ public final class VpsContractTest extends Instrumentation {
         check(s.plans.size()==1 && s.wallets.size()==1 && s.payments.size()==1,"full linked subscription data");
         check("private-note".equals(s.plans.get(0).note),"plan fields");
         try(VaultStore.Session v=VaultStore.unlock(c,MASTER)){
-            check(VaultStore.list(c,v).get(0).versions.get(0).password.equals("second-password"),"restore preserved master and history");
+            VaultStore.Account account=VaultStore.list(c,v).get(0);
+            check(account.versions.get(0).password.equals("second-password"),"restore preserved master and history");
+            check("https://accounts.example.org/".equals(account.website),"restored account website");
         }
         File prior=a.rollbacks(c).get(0);
         a.restore(c,prior,new char[0],MASTER,true);
@@ -156,6 +172,48 @@ public final class VpsContractTest extends Instrumentation {
         Files.write(journal.toPath(),new byte[]{0});
         Files.write(new File(prior.getParentFile(),"restore.previous").toPath(),prior.getName().getBytes(StandardCharsets.UTF_8));
         a.recoverPrevious(c);check(!journal.exists() && NotesStore.count(c)==2,"recover from damaged intent with retained complete version");
+    }
+    private void checkLocalVersions(Context c)throws Exception {
+        File dir=VpsLink.INSTANCE.personalDir(c);
+        File pending=null;
+        for(int i=0;i<12;i++)for(String ext:Arrays.asList("mojibak","mojirss")){
+            File f=new File(dir,(1700000000000L+i)+"-"+UUID.randomUUID()+"."+ext);
+            Files.write(f.toPath(),new byte[]{1});
+            if(i==0 && ext.equals("mojibak"))pending=f;
+        }
+        File part=new File(dir,"saving-test.part"), other=new File(dir,"other.mojibak");
+        Files.write(part.toPath(),new byte[]{1});Files.write(other.toPath(),new byte[]{1});
+        File rollback=new File(c.getNoBackupFilesDir(),"personal-versions/before-protected.local");
+        check(rollback.getParentFile().mkdirs(),"rollback directory");Files.write(rollback.toPath(),new byte[]{1});
+        DavConnection link=new DavConnection(host,UUID.randomUUID().toString(),TOKEN);link.persist(c,"vps-pair");
+        VpsLink.INSTANCE.prefs(c,link).edit().putString("outgoing",pending.getName()).commit();
+        LocalVersions versions=LocalVersions.INSTANCE;
+        check(!versions.enabled(c),"retention is opt-in");
+        versions.setEnabled(c,true);
+        check(versions.trim(c)==3,"trim both types while protecting queued upload");
+        check(versions.list(c).size()==21 && pending.exists(),"10 per type plus protected upload");
+        check(part.exists() && other.exists() && rollback.exists(),"unrelated files must not be removed");
+        final File queued=pending;
+        fails(()->versions.delete(c,queued.getName()),IOException.class);
+        File newest=versions.list(c).get(0);versions.delete(c,newest.getName());
+        check(!newest.exists(),"delete selected local archive");
+        c.getSharedPreferences("vps-pair",0).edit().putString("cipher","invalid").commit();
+        int before=versions.list(c).size();
+        fails(()->versions.trim(c),Exception.class);
+        check(versions.list(c).size()==before,"unknown upload status must prevent cleanup");
+    }
+    private static void checkLegacyVault(Context source,Context fresh)throws Exception {
+        try(VaultStore.Session old=VaultStore.create(source,MASTER)) {
+            String id=VaultStore.save(source,old,null,"Legacy","account","first-password","","manual");
+            VaultStore.save(source,old,id,"Legacy","account","second-password","","manual");
+        }
+        byte[] portable=VaultStore.localEnvelope(source);
+        check(VaultStore.restoreLegacy(fresh,portable,MASTER,new char[0])==2,"import legacy vault into a new device");
+        try(VaultStore.Session now=VaultStore.openAuto(fresh)) {
+            VaultStore.Account account=VaultStore.list(fresh,now).get(0);
+            check(account.versions.size()==2 && account.versions.get(0).password.equals("second-password"),"legacy passwords on new device");
+        }
+        check(VaultStore.restoreLegacy(fresh,portable,MASTER,new char[0])==0,"legacy import should be repeatable");
     }
     private static void resetStores()throws Exception{
         for(Class<?> type:new Class<?>[]{SubscriptionStore.class,NotesStore.class,DateRecords.class,Bookmarks.class}){
@@ -212,8 +270,9 @@ public final class VpsContractTest extends Instrumentation {
         long plan=store.savePlan(new SubscriptionMath.Plan(0,"private-subscription","card",999,"CNY",999L,LocalDate.now().plusDays(2),SubscriptionMath.Cycle.MONTHLY,wallet,null,"private-note"));
         store.setPaid(plan,LocalDate.now().plusDays(2),true);
         try(VaultStore.Session v=manualVault ? VaultStore.create(c,MASTER) : VaultStore.openAuto(c)){
-            String id=VaultStore.save(c,v,null,"fixture-service","local-user","first-password","fixture");
-            VaultStore.save(c,v,id,"fixture-service","local-user","second-password","fixture");
+            String id=VaultStore.save(c,v,null,"fixture-service","local-user","first-password","","fixture");
+            VaultStore.save(c,v,id,"fixture-service","local-user","second-password","example.org","fixture");
+            VaultStore.save(c,v,id,"fixture-service","local-user","second-password","accounts.example.org","fixture");
         }
     }
     private static final class IsolatedContext extends ContextWrapper {

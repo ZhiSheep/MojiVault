@@ -68,7 +68,7 @@ internal object VaultAccessCompose {
             Action(if(auto)"开启主密码验证" else "更改主密码",true,if(auto)enable else change,Modifier.padding(top=18.dp))
             if(!auto)Action("关闭主密码验证",false,disable,Modifier.padding(top=8.dp))
             Text("备份的口令",Modifier.padding(top=24.dp),color=MojiTheme.colors.foreground,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
-            Muted(if(auto)"导出或上传备份时，可为文件单独设置口令。换设备恢复时需要它。" else "新备份使用当前主密码。之前导出的备份仍使用当时的口令。",6)
+            Muted(if(auto)"创建备份时另设备份口令；换设备恢复时需要它。" else "备份口令在创建时另行设置。创建备份或覆盖本机密码库时，还需验证本机主密码。",6)
         }
     }
     @JvmStatic fun form(activity: Activity,mode: Int,error: String?,dirty: Runnable,submit: BiConsumer<CharArray,CharArray>): ComposeView = view(activity) {
@@ -89,7 +89,7 @@ internal object VaultAccessCompose {
             AccessScreen(title) {
                 AccessCard {
                     Text(if(disable)"改为直接打开" else "设置主密码",color=MojiTheme.colors.foreground,fontSize=23.sp,fontWeight=FontWeight.Bold)
-                    Muted(if(disable)"验证当前主密码后，任何能打开本应用的人都可以查看密码库。" else "请记住新主密码。它用于打开本机密码库并恢复今后生成的备份。",7)
+                    Muted(if(disable)"验证当前主密码后，任何能打开本应用的人都可以查看密码库。" else "请记住新主密码，它用于打开本机密码库；备份口令需要在创建备份时另行设置。",7)
                     if(hasCurrent)Password("当前主密码",current,dirty,disable,save)
                     if(!disable){Password("新主密码（至少 8 个字符）",next,dirty,false,save);Password("确认新主密码",confirm,dirty,true,save)}
                     if(errorMessage.isNotEmpty())Text(errorMessage,Modifier.padding(top=11.dp),color=MojiTheme.colors.foreground,fontSize=14.sp,fontWeight=FontWeight.SemiBold)

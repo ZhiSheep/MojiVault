@@ -514,7 +514,9 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
     }
     GroupTitle("密码库"); SettingsGroup {
         SettingsRow("shield","进入密码库时验证","选择直接进入或使用主密码",{onCommand("shield")})
-        Divider(); SettingsRow("backup","备份与恢复","本机文件、WebDAV 与个人 VPS",{onCommand("backup")})
+    }
+    GroupTitle("数据"); SettingsGroup {
+        SettingsRow("backup","备份与恢复","订阅、笔记、时间记录和密码库",{onCommand("backup")})
     }
     GroupTitle("隐私"); SettingsGroup {
         val c = MojiTheme.colors

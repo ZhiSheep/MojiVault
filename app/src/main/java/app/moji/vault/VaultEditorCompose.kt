@@ -46,7 +46,7 @@ import kotlinx.coroutines.withContext
 
 internal interface VaultEditorActions {
     fun dirty()
-    fun save(service: String, user: String, password: String, cleanup: Boolean)
+    fun save(service: String, user: String, password: String, website: String, cleanup: Boolean)
 }
 internal object VaultEditorCompose {
     @JvmStatic fun attach(activity: VaultActivity, parent: LinearLayout, existing: VaultStore.Account?,
@@ -70,18 +70,22 @@ internal object VaultEditorCompose {
     // Plain remember deliberately avoids state saving of account/password text.
     val service = remember { TextFieldState(sample?.service ?: "") }
     val user = remember { TextFieldState(sample?.user ?: "") }
-    val password = remember { TextFieldState(sample?.password ?: "") }
+    val password = remember { TextFieldState(sample?.password ?: existing?.versions?.firstOrNull()?.password ?: "") }
+    val website = remember { TextFieldState(existing?.website ?: "") }
     var revealed by remember { mutableStateOf(false) }; var cleanup by remember { mutableStateOf(false) }
     var showServiceError by remember { mutableStateOf(false) }; var showPasswordError by remember { mutableStateOf(false) }
-    DisposableEffect(service, user, password) { onDispose {
-        service.edit { replace(0, length, "") }; user.edit { replace(0, length, "") }; password.edit { replace(0, length, "") }
+    var showWebsiteError by remember { mutableStateOf(false) }
+    DisposableEffect(service, user, password, website) { onDispose {
+        service.edit { replace(0, length, "") }; user.edit { replace(0, length, "") }; password.edit { replace(0, length, "") }; website.edit { replace(0, length, "") }
     } }
     val changed = remember(actions) { InputTransformation { actions.dirty() } }
     val submit = {
         val s = existing?.service ?: service.text.toString().trim()
         val u = existing?.user ?: user.text.toString().trim()
         showServiceError = s.isEmpty(); showPasswordError = password.text.isEmpty()
-        if (!showServiceError && !showPasswordError) actions.save(s, u, password.text.toString(), cleanup)
+        val address = website.text.toString().trim()
+        showWebsiteError = address.isNotEmpty() && WebAddress.input(address) == null
+        if (!showServiceError && !showPasswordError && !showWebsiteError) actions.save(s, u, password.text.toString(), address, cleanup)
     }
     Column(Modifier.fillMaxWidth()) {
         if (sample?.source != null) ScreenshotPreview(context, sample.source)
@@ -92,7 +96,7 @@ internal object VaultEditorCompose {
                 Text(existing.user.ifEmpty { "未填写账号" }, Modifier.padding(top = 2.dp), color = c.muted, fontSize = 14.sp)
             }
         }
-        Text(if (sample != null) "识别结果" else if (existing == null) "账号信息" else "新版本",
+        Text(if (sample != null) "识别结果" else "账号信息",
             Modifier.padding(top = 16.dp), color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         if (sample != null) Text(
             if (sample.service.isEmpty() && sample.user.isEmpty() && sample.password.isEmpty()) "识别到了文字，但没有找到明确的账号字段。请对照原截图填写。"
@@ -104,7 +108,9 @@ internal object VaultEditorCompose {
                 if (showServiceError) Text("请填写服务名称", Modifier.padding(top = 4.dp), color = c.accent, fontSize = 13.sp)
                 EditorTextField("账号", "用户名或邮箱", user, 500, KeyboardType.Email, changed)
             }
-            Text(if (existing != null) "新密码" else "密码", Modifier.padding(top = 12.dp), color = c.foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            EditorTextField("网址（选填）", "例如 example.com", website, 8192, KeyboardType.Uri, changed)
+            if (showWebsiteError) Text("请输入有效的网页地址", Modifier.padding(top = 4.dp), color = c.accent, fontSize = 13.sp)
+            Text("密码", Modifier.padding(top = 12.dp), color = c.foreground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).background(c.raised, RoundedCornerShape(MojiTheme.corner(13)))
                 .padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).heightIn(min = 49.dp), contentAlignment = Alignment.CenterStart) {
@@ -121,7 +127,7 @@ internal object VaultEditorCompose {
             }
             if (showPasswordError) Text("请填写密码", Modifier.padding(top = 4.dp), color = c.accent, fontSize = 13.sp)
         }
-        if (existing != null) Text("保存后，当前密码将保留在此账号的历史版本中。", Modifier.padding(top = 10.dp), color = c.muted, fontSize = 14.sp)
+        if (existing != null) Text("更改密码时，原密码会保留在历史记录中。", Modifier.padding(top = 10.dp), color = c.muted, fontSize = 14.sp)
         else if (known.contains(VaultStore.identity(service.text.toString(), user.text.toString())))
             Text("已匹配已有账号，更新后会保留原密码。", Modifier.padding(top = 10.dp), color = c.muted, fontSize = 14.sp)
         if (sample != null) Row(Modifier.fillMaxWidth().padding(top = 18.dp).background(c.surface, RoundedCornerShape(MojiTheme.corner(18)))

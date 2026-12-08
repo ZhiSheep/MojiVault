@@ -17,6 +17,7 @@ import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -49,6 +50,7 @@ final class VaultStore {
 
     static final class Account {
         final String id, service, user;
+        String website = "";
         final List<Version> versions = new ArrayList<>();
         boolean favorite;
         Account(String id, String service, String user) {
@@ -265,6 +267,40 @@ final class VaultStore {
         }
     }
 
+    /** Import the old portable vault format without replacing the current password or unrelated app data. */
+    static synchronized int restoreLegacy(Context c,byte[] encrypted,char[] sourcePass,char[] localPass) throws Exception {
+        check(encrypted);
+        if(deviceFormat(encrypted))throw new IOException("此文件是设备专用密码库，请选择带备份口令的旧版文件");
+        byte[] salt=Arrays.copyOfRange(encrypted,MAGIC.length,MAGIC.length+SALT);
+        try(Session source=derive(sourcePass,salt)) {
+            List<Account> incoming=decrypt(encrypted,source);
+            if(!exists(c)) {
+                try(Session fresh=newDevice()){persist(c,fresh,incoming);}
+                int count=0;for(Account a:incoming)count+=a.versions.size();return count;
+            }
+            byte[] previous=read(c);
+            try(Session local=access(previous,localPass)) {
+                List<Account> rows=decrypt(previous,local);
+                HashMap<String,Account> identities=new HashMap<>();Set<String> ids=new HashSet<>();
+                for(Account a:rows){identities.put(identity(a.service,a.user),a);ids.add(a.id);}
+                int changes=0;
+                for(Account old:incoming) {
+                    Account current=identities.get(identity(old.service,old.user));
+                    if(current==null) {
+                        String id=ids.contains(old.id)?UUID.randomUUID().toString():old.id;
+                        current=new Account(id,old.service,old.user);current.favorite=old.favorite;current.website=old.website;
+                        ids.add(id);rows.add(current);identities.put(identity(current.service,current.user),current);
+                    }
+                    Set<String> versions=new HashSet<>();for(Version v:current.versions)versions.add(v.id);
+                    for(Version v:old.versions)if(versions.add(v.id)){current.versions.add(v);changes++;}
+                    if(current.versions.size()>2)current.versions.subList(1,current.versions.size()).sort((x,y)->Long.compare(y.at,x.at));
+                }
+                if(changes>0)persist(c,local,rows);
+                return changes;
+            }
+        }
+    }
+
     static synchronized byte[] localEnvelope(Context c) throws IOException { return exists(c)?read(c):null; }
 
     static synchronized void writeEnvelope(Context c,byte[] data) throws IOException {
@@ -297,11 +333,16 @@ final class VaultStore {
 
     /** Matching service + user adds a version to the existing account. */
     static synchronized String save(Context c,Session session,String id,String service,String user,
-                                    String password,String source) throws Exception {
+                                    String password,String website,String source) throws Exception {
         service=service.trim();user=user.trim();
         if(service.isEmpty()||service.length()>240||user.length()>500||service.indexOf('\0')>=0||user.indexOf('\0')>=0)
             throw new IOException("请填写有效的服务名与账号");
         if(password.isEmpty()||password.length()>MAX_PASSWORD)throw new IOException("密码长度应为 1 至 16384 个字符");
+        String address=website==null?"":website.trim();
+        if(!address.isEmpty()) {
+            address=WebAddress.input(address);
+            if(address==null)throw new IOException("请输入有效的网址");
+        }
         List<Account> rows=list(c,session);Account account=null;
         String match=identity(service,user);
         for(Account a:rows) {
@@ -311,9 +352,13 @@ final class VaultStore {
             if(id!=null)throw new IOException("账号已移除，请返回列表");
             account=new Account(UUID.randomUUID().toString(),service,user);rows.add(account);
         }
-        if(!account.versions.isEmpty() && account.versions.get(0).password.equals(password)) return account.id;
-        account.versions.add(0,new Version(UUID.randomUUID().toString(),password,System.currentTimeMillis(),source));
-        persist(c,session,rows);return account.id;
+        // A duplicate imported without a URL must not erase the existing account's URL.
+        boolean websiteChanged=(id!=null || !address.isEmpty()) && !account.website.equals(address);
+        if(websiteChanged)account.website=address;
+        boolean passwordChanged=account.versions.isEmpty() || !account.versions.get(0).password.equals(password);
+        if(passwordChanged)account.versions.add(0,new Version(UUID.randomUUID().toString(),password,System.currentTimeMillis(),source));
+        if(passwordChanged || websiteChanged)persist(c,session,rows);
+        return account.id;
     }
 
     static synchronized void favorite(Context c,Session session,String id,boolean on) throws Exception {
@@ -332,7 +377,7 @@ final class VaultStore {
         for(Account a:rows) {
             JSONArray versions=new JSONArray();
             for(Version v:a.versions)versions.put(new JSONObject().put("id",v.id).put("at",v.at).put("source",v.source).put("password",v.password));
-            accounts.put(new JSONObject().put("id",a.id).put("service",a.service).put("user",a.user).put("star",a.favorite).put("versions",versions));
+            accounts.put(new JSONObject().put("id",a.id).put("service",a.service).put("user",a.user).put("website",a.website).put("star",a.favorite).put("versions",versions));
         }
         return new JSONObject().put("schema",1).put("accounts",accounts).toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -354,6 +399,8 @@ final class VaultStore {
             for(int i=0;i<data.length();i++) {
                 JSONObject row=data.getJSONObject(i);
                 Account a=new Account(text(row,"id",128,false),text(row,"service",240,false),text(row,"user",500,true));
+                a.website=row.has("website")?text(row,"website",8192,true):"";
+                if(!a.website.isEmpty() && WebAddress.absolute(a.website)==null)throw new JSONException("无效网址");
                 if(a.service.trim().isEmpty()||a.service.indexOf('\0')>=0||a.user.indexOf('\0')>=0||
                         !ids.add(a.id)||!names.add(identity(a.service,a.user)))throw new JSONException("无效账号");
                 a.favorite=row.getBoolean("star");

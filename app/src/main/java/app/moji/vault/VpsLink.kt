@@ -21,6 +21,8 @@ internal object VpsLink {
     private const val IMMEDIATE=526031
     private const val PERIODIC=526032
     private val networkLock=Any()
+    // Keep retention/deletion atomic with upload retry state and device unpairing.
+    fun <T> withArchiveLock(body:()->T):T = synchronized(networkLock,body)
     fun paired(c:Context)=c.getSharedPreferences(PROFILE,0).contains("cipher")
     fun connection(c:Context):DavConnection= DavConnection.read(c,PROFILE) ?: throw IOException("请先配对 VPS")
     fun prefs(c:Context,link:DavConnection)=c.getSharedPreferences("vps-device-"+link.user,0)
@@ -130,6 +132,9 @@ internal class VpsDeviceState(private val p:SharedPreferences, private val api:V
     fun upload(file:File) {
         val parent=p.getString("base","none")!!
         // Keep the same encrypted bytes for an explicit retry after a lost acknowledgement.
+        val waiting=p.getString("outgoing",null)
+        if(waiting!=null && waiting!=file.name)
+            throw IOException("已有未确认的 VPS 上传，请先在个人 VPS 中重试上次上传")
         check(p.edit().putString("outgoing",file.name).commit())
         val id=api.upload(file,parent)
         check(p.edit().putString("base",id).remove("outgoing").commit())

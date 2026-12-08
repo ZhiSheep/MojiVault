@@ -7,10 +7,10 @@ final class VaultSearch {
     static int identity(String query,VaultStore.Account a) {
         String q=fold(query);
         if(q.isEmpty())return 1;
-        String service=fold(a.service),user=fold(a.user);
-        if(service.equals(q)||user.equals(q))return 100;
-        if(service.startsWith(q)||user.startsWith(q))return 85;
-        if(service.contains(q)||user.contains(q))return 75;
+        String service=fold(a.service),user=fold(a.user),website=fold(a.website);
+        if(service.equals(q)||user.equals(q)||website.equals(q))return 100;
+        if(service.startsWith(q)||user.startsWith(q)||website.startsWith(q))return 85;
+        if(service.contains(q)||user.contains(q)||website.contains(q))return 75;
         if(q.length()<4||q.length()>100)return 0;
         for(String field:new String[]{service,user}) {
             if(close(q,field))return 50;

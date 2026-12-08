@@ -260,16 +260,16 @@ public final class VaultActivity extends MojiActivity {
         restoreScroll(libraryOffset);
     }
     private void editor(VaultStore.Account existing,boolean screenshot) {
-        screen(Page.EDIT,screenshot?"核对截图":existing==null?"添加账号":"更新密码",this::backEdit);
+        screen(Page.EDIT,screenshot?"核对截图":existing==null?"添加账号":"编辑账号",this::backEdit);
         editFrom=existing==null?Page.LIBRARY:Page.ACCOUNT;
         OcrActivity.Result sample=screenshot?capture:null;editDirty=sample!=null;
         java.util.HashSet<String> known=new java.util.HashSet<>();
         for(VaultStore.Account a:accounts)known.add(VaultStore.identity(a.service,a.user));
         VaultEditorCompose.attach(this,content,existing,sample,known,new VaultEditorActions(){
             @Override public void dirty(){editDirty=true;}
-            @Override public void save(String service,String user,String password,boolean remove){
+            @Override public void save(String service,String user,String password,String website,boolean remove){
                 Uri cleanup=sample!=null&&remove?sample.source:null;
-                change(open->VaultStore.save(VaultActivity.this,open,existing==null?null:existing.id,service,user,password,sample!=null?"截图导入":existing!=null?"手动更新":"手动录入"),id->{
+                change(open->VaultStore.save(VaultActivity.this,open,existing==null?null:existing.id,service,user,password,website,sample!=null?"截图导入":existing!=null?"手动更新":"手动录入"),id->{
                     capture=null;editDirty=false;accountId=id;accountFrom=Page.LIBRARY;detail();say("已保存");
                     if(cleanup!=null)ScreenshotCleanup.offer(VaultActivity.this,cleanup);
                 });
@@ -289,6 +289,7 @@ public final class VaultActivity extends MojiActivity {
             @Override public void toggleFavorite(){change(s->{VaultStore.favorite(VaultActivity.this,s,a.id,!a.favorite);return a.id;},id->detail());}
             @Override public void copyUser(){copyPrivate("账号",a.user);}
             @Override public void copyPassword(){if(!a.versions.isEmpty())copyPrivate("密码",a.versions.get(0).password);}
+            @Override public void openWebsite(){if(!a.website.isEmpty())WebOpener.open(VaultActivity.this,a.website);}
             @Override public void updatePassword(){editor(a,false);}
             @Override public void timeline(){openVersion(a,0,Page.ACCOUNT,"timeline");}
             @Override public void searchHistory(){scope=a.id;historyQuery="";secretSearch=false;visibleCount=60;historyOffset=0;history();}

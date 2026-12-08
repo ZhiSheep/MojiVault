@@ -31,6 +31,7 @@ internal interface VaultAccountActions {
     fun toggleFavorite()
     fun copyUser()
     fun copyPassword()
+    fun openWebsite()
     fun updatePassword()
     fun timeline()
     fun searchHistory()
@@ -72,7 +73,14 @@ internal object VaultAccountCompose {
                     if (account.favorite) c.accent else c.muted)
             }
         }
-        Column(Modifier.fillMaxWidth().padding(top = 20.dp)
+        if (account.website.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 20.dp)
+            .clip(RoundedCornerShape(MojiTheme.corner(20))).background(c.surface)
+            .clickable { actions.openWebsite() }.padding(horizontal = 17.dp, vertical = 13.dp)) {
+            Text("网址", color = c.muted, fontSize = 13.sp)
+            Text(account.website, Modifier.padding(top = 4.dp), color = c.accent, fontSize = 15.sp,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Column(Modifier.fillMaxWidth().padding(top = if (account.website.isEmpty()) 20.dp else 10.dp)
             .background(c.surface, RoundedCornerShape(MojiTheme.corner(23))).padding(17.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("当前密码", Modifier.weight(1f), color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -93,7 +101,7 @@ internal object VaultAccountCompose {
                 CopyAccountAction("复制密码", true, Modifier.weight(1f)) { actions.copyPassword() }
             }
         }
-        AccountButton("更新密码", true, Modifier.padding(top = 13.dp)) { actions.updatePassword() }
+        AccountButton("编辑账号", true, Modifier.padding(top = 13.dp)) { actions.updatePassword() }
         Text("历史记录", Modifier.padding(top = 23.dp), color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Text("${account.versions.size} 个版本", Modifier.padding(top = 2.dp), color = c.muted, fontSize = 14.sp)
         Column(Modifier.fillMaxWidth().padding(top = 9.dp).background(c.surface, RoundedCornerShape(MojiTheme.corner(20)))) {
