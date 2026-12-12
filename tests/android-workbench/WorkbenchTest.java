@@ -224,6 +224,25 @@ public final class WorkbenchTest extends Instrumentation {
             checkRenderedPalette(context,"workbench-home.png");
             click("快捷操作");until(()->visible("添加日期")&&visible("从截图保存账号"),"quick actions were not retained");
             capture(context,"workbench-quick-actions.png");sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            click("设置");until(()->visible("主题外观"),"settings did not reopen");
+            click("主题外观");click("曜黑章节");
+            until(()->appearance.getInt("style",-1)==4,"Onyx selection did not persist");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            until(()->visible("外观与配置"),"Onyx settings did not return");
+            click("首页");until(()->visible("今日概览")&&visible("常用入口"),"Onyx overview did not load");
+            AccessibilityNodeInfo vaultLink=topmost("打开密码库");
+            // The entry may need scrolling on short phones; click() handles that.
+            if(vaultLink!=null){
+                Rect vaultTarget=new Rect();vaultLink.getBoundsInScreen(vaultTarget);
+                if(vaultTarget.bottom<main.getResources().getDisplayMetrics().heightPixels-100*main.getResources().getDisplayMetrics().density)
+                    expect(vaultTarget.height()>=minimumTarget,"vault entry below 48dp");
+            }
+            click("打开密码库");
+            until(()->!main.hasWindowFocus(),"vault entry did not navigate");
+            sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+            until(()->main.hasWindowFocus()&&visible("今日概览"),"return from vault did not restore home");
+            click("设置");click("主题外观");click("炭黑工作台");
+            until(()->appearance.getInt("style",-1)==3,"workspace style was not restored");
             close(main);current=null;
 
             current=open(context,"KnowledgeActivity",null);Activity knowledge=current;

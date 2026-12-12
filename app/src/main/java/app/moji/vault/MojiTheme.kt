@@ -19,7 +19,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -46,7 +49,30 @@ data class MojiColors(
     val danger: Color,
 )
 
-private data class MojiDesign(val appearance: MojiAppearance, val colors: MojiColors)
+/** Named density-independent spacing. Styles may change shapes, not touch size. */
+object MojiSpace {
+    val page = DesignTokens.HORIZONTAL_MARGIN_DP.dp
+    val card = DesignTokens.CARD_INSET_DP.dp
+    val group = DesignTokens.GROUP_DP.dp
+    val item = DesignTokens.ITEM_DP.dp
+    val tight = DesignTokens.TIGHT_DP.dp
+    val touch = DesignTokens.TOUCH_DP.dp
+}
+
+@Immutable
+class MojiType internal constructor(style: Int, theme: Int) {
+    internal val titleWeight = FontWeight(DesignTokens.titleWeight(style, theme))
+    internal val sectionWeight = FontWeight(DesignTokens.sectionWeight(style, theme))
+    val pageTitle = TextStyle(fontSize = DesignTokens.PAGE_TITLE_SP.sp, lineHeight = 38.sp,
+        fontWeight = titleWeight, fontFamily = if (style == DesignTokens.IVORY) FontFamily.Serif else FontFamily.SansSerif)
+    val sectionTitle = TextStyle(fontSize = DesignTokens.SECTION_TITLE_SP.sp, lineHeight = 24.sp, fontWeight = sectionWeight)
+    val rowTitle = TextStyle(fontSize = DesignTokens.ROW_TITLE_SP.sp, lineHeight = 22.sp, fontWeight = sectionWeight)
+    val body = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
+    val caption = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val metric = TextStyle(fontSize = 32.sp, lineHeight = 36.sp, fontWeight = titleWeight, fontFeatureSettings = "tnum")
+}
+
+private data class MojiDesign(val appearance: MojiAppearance, val colors: MojiColors, val type: MojiType)
 private val LocalMojiDesign = staticCompositionLocalOf<MojiDesign> {
     error("MojiTheme must wrap this component")
 }
@@ -84,10 +110,12 @@ object MojiTheme {
     val workspaceDark: Boolean @Composable get() = style == 3 && isDark
     val titleColor: Color @Composable get() = Color(Ui.titleFor(style, if (isDark) 0 else 1))
     val numberColor: Color @Composable get() = Color(Ui.numberFor(style, if (isDark) 0 else 1))
-    val titleWeight: FontWeight @Composable get() = if (onyx) FontWeight.ExtraBold else if (ivory || workspaceDark) FontWeight.SemiBold else FontWeight.Bold
-    val sectionWeight: FontWeight @Composable get() = if (onyx) FontWeight.Bold else if (workspaceDark) FontWeight.Medium else FontWeight.SemiBold
-    val subtleSelection: Color @Composable get() = if (onyx) Color(DesignTokens.lift(if (isDark) 0 else 1)) else lerp(colors.raised, colors.foreground, .14f)
-    val tertiary: Color @Composable get() = if (onyx && isDark) Color(DesignTokens.tertiary(0)) else colors.muted
+    val space = MojiSpace
+    val type: MojiType @Composable get() = LocalMojiDesign.current.type
+    val titleWeight: FontWeight @Composable get() = type.titleWeight
+    val sectionWeight: FontWeight @Composable get() = type.sectionWeight
+    val subtleSelection: Color @Composable get() = colors.tint
+    val tertiary: Color @Composable get() = if (onyx) Color(DesignTokens.tertiary(if (isDark) 0 else 1)) else colors.muted
 
     /** Mirrors Ui.shape so both rendering paths share the same corner scale. */
     @Composable fun corner(base: Int): Dp =
@@ -100,44 +128,54 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
     val safeStyle = style.takeIf { it in Ui.STYLES.indices } ?: DesignTokens.ONYX
     val safeTheme = if (theme == 1 || theme == 3) 1 else 0
     val design = remember(safeStyle, safeTheme) {
-        fun token(role: Int) = Ui.palette(safeStyle, safeTheme, role)
-        val surface = token(1)
-        val foreground = token(3)
-        val action = token(6)
+        fun token(role: Int) = Color(DesignTokens.palette(safeStyle, safeTheme, role))
         MojiDesign(
             MojiAppearance(safeStyle, safeTheme),
             MojiColors(
-                background = Color(token(0)), surface = Color(surface), raised = Color(token(2)),
-                foreground = Color(foreground), muted = Color(token(4)), accent = Color(token(5)),
-                action = Color(action), onAction = Color(token(7)),
-                line = Color(Ui.lineFor(safeStyle, safeTheme)), tint = Color(if (safeStyle == DesignTokens.ONYX) DesignTokens.lift(safeTheme) else Ui.mix(surface, action, .23f)),
-                success = if (safeStyle == DesignTokens.ONYX || safeStyle == DesignTokens.IVORY) Color(foreground)
-                    else if (safeStyle == DesignTokens.CORAL) Color(if (safeTheme == 0) DesignTokens.CORAL_MINT else 0xff198457.toInt())
-                    else Color(if (safeStyle == 3) { if (safeTheme == 0) 0xff52c889 else 0xff237449 } else if (safeTheme == 0) 0xff30d158 else 0xff248a3d),
-                warning = if (safeStyle == DesignTokens.ONYX || safeStyle == DesignTokens.IVORY) Color(foreground) else Color(if (safeTheme == 0) 0xffff9f0a else 0xffff9500),
-                danger = if (safeStyle == DesignTokens.ONYX || safeStyle == DesignTokens.IVORY) Color(foreground) else Color(if (safeTheme == 0) 0xffff453a else 0xffff3b30),
+                background = token(DesignTokens.PAGE), surface = token(DesignTokens.SHEET),
+                raised = token(DesignTokens.KEY), foreground = token(DesignTokens.INK),
+                muted = token(DesignTokens.MUTED), accent = token(DesignTokens.ACCENT),
+                action = token(DesignTokens.ACTION), onAction = token(DesignTokens.ON_ACTION),
+                line = Color(DesignTokens.lineFor(safeStyle, safeTheme)),
+                tint = Color(DesignTokens.tint(safeStyle, safeTheme)),
+                success = Color(DesignTokens.success(safeStyle, safeTheme)),
+                warning = Color(DesignTokens.warning(safeStyle, safeTheme)),
+                danger = Color(DesignTokens.danger(safeStyle, safeTheme)),
             ),
+            MojiType(safeStyle, safeTheme),
         )
     }
     val c = design.colors
-    // Material controls use the action/onAction pair, keeping their labels readable.
-    val scheme = if (safeTheme == 0) darkColorScheme(
-        primary = c.action, onPrimary = c.onAction, background = c.background,
-        primaryContainer = c.tint, onPrimaryContainer = c.foreground,
-        secondary = c.accent, onSecondary = c.background,
-        secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
-        tertiary = c.accent, onTertiary = c.background,
-        onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
-        surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
-    ) else lightColorScheme(
-        primary = c.action, onPrimary = c.onAction, background = c.background,
-        primaryContainer = c.tint, onPrimaryContainer = c.foreground,
-        secondary = c.accent, onSecondary = Color.White,
-        secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
-        tertiary = c.accent, onTertiary = Color.White,
-        onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
-        surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
-    )
+    // Material also uses primary as text on surfaces. Branded solid actions explicitly
+    // use action/onAction; generic Material text buttons must use the readable accent.
+    val scheme = remember(design) {
+        val base = if (safeTheme == 0) darkColorScheme() else lightColorScheme()
+        base.copy(
+            primary = c.accent, onPrimary = c.background,
+            primaryContainer = c.tint, onPrimaryContainer = c.foreground,
+            secondary = c.accent, onSecondary = c.background,
+            secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
+            tertiary = c.accent, onTertiary = c.background,
+            tertiaryContainer = c.tint, onTertiaryContainer = c.foreground,
+            background = c.background, onBackground = c.foreground,
+            surface = c.surface, onSurface = c.foreground,
+            surfaceVariant = c.raised, onSurfaceVariant = c.muted,
+            surfaceContainerLowest = c.background, surfaceContainerLow = c.surface,
+            surfaceContainer = c.surface, surfaceContainerHigh = c.raised,
+            surfaceContainerHighest = c.raised, surfaceDim = if (safeTheme == 0) c.background else c.raised,
+            surfaceBright = if (safeTheme == 0) c.raised else c.surface, surfaceTint = Color.Transparent,
+            outline = c.muted, outlineVariant = c.line,
+            inverseSurface = c.foreground, inverseOnSurface = c.background, inversePrimary = c.background,
+            error = c.danger, onError = c.background, errorContainer = c.raised, onErrorContainer = c.danger,
+            scrim = Color.Black,
+        )
+    }
+    val typography = remember(design) {
+        val type = design.type
+        Typography(headlineLarge = type.pageTitle, titleLarge = type.sectionTitle,
+            titleMedium = type.rowTitle, bodyMedium = type.body, bodySmall = type.caption,
+            labelLarge = type.body.copy(fontWeight = FontWeight.SemiBold), labelMedium = type.caption)
+    }
     fun shape(radius: Int): RoundedCornerShape = RoundedCornerShape(
         Ui.cornerRadius(safeStyle, radius).dp
     )
@@ -147,7 +185,7 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
     ) }
     CompositionLocalProvider(LocalMojiDesign provides design) {
         if (safeStyle == 2 || safeStyle >= DesignTokens.ONYX) CompositionLocalProvider(LocalIndication provides ApplePressIndication, LocalRippleConfiguration provides null) {
-            MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
-        } else MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+            MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
+        } else MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }

@@ -1,18 +1,6 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- The transparent breaks preserve the separate sheets when the launcher
-         tints this alpha mask to a single theme color. -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M26,46 C23.5,48.1 23.7,51.5 26.8,53.6 L46.4,65.6 C49.2,67.3 52.5,67.2 55.1,65.4 L81.1,47.2 C84.1,45.1 84.3,41.6 81,39.5 L61.4,27.7 C58.5,26 55.3,26.1 52.6,27.9 Z M70.4,37.4 a3.3,3.3 0,1 0,6.6 0 a3.3,3.3 0,1 0,-6.6 0" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M25.2,57.5 C24.2,59.6 24.9,62.3 27.6,64 L46.4,75.5 C49.2,77.2 52.5,77.1 55.1,75.3 L81.1,57.1 C83.4,55.5 84,53.1 82.9,51.1 L57.2,69.2 C53.5,71.8 48.2,72 44.2,69.5 Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M25.2,67.4 C24.2,69.5 24.9,72.2 27.6,73.9 L46.4,85.4 C49.2,87.1 52.5,87 55.1,85.2 L81.1,67 C83.4,65.4 84,63 82.9,61 L57.2,79.1 C53.5,81.7 48.2,81.9 44.2,79.4 Z" />
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M30 72 V39 Q30 34 35 34 H41 L41 66 Q41 70 37 72 L33 74 Q30 75.5 30 72Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M40.75 34 L54 48 67 34 H72 Q77 34 77 39 V55 H66 V51 L56 62 Q54 64 52 62 L40.75 50Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M65.0 66.5 A6.5 6.5 0 1 1 78.0 66.5 A6.5 6.5 0 1 1 65.0 66.5Z "/>
 </vector>

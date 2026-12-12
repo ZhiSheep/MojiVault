@@ -162,7 +162,7 @@ public final class MainActivity extends MojiActivity {
         MainShellCompose previous=shell;if(previous!=null)previous.cancelBackPreview();shell=null;
         noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
         if(homeCompose==null)homeCompose=new HomeCardsCompose(
-                ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination));
+                ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination),()->go("vault"));
         shell=new MainShellCompose(this,page,previousPage,lastStyle,lastTheme,homeCompose,
                 this::go,this::searchChanged,
                 value->{if(value!=lastStyle){Ui.style(this,value);draw();refresh();scheduleDateRefresh();}},

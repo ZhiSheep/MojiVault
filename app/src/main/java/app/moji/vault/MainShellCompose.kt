@@ -25,6 +25,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +65,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -295,6 +298,7 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
             if (focusSerial != handledFocus) { focus.requestFocus(); keyboard?.show(); handledFocus = focusSerial }
         }
     }
+    val pageInset = if (MojiTheme.designed) DesignTokens.HORIZONTAL_MARGIN_DP.dp else 17.dp
     val tide = if (MojiTheme.ivory) Color(DesignTokens.IVORY_SAND).copy(alpha = if (MojiTheme.isDark) .22f else .48f) else Color.Transparent
     Column(Modifier.fillMaxSize().background(c.background).then(if (MojiTheme.ivory) Modifier.drawBehind {
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, tide), startY = size.height * .70f, endY = size.height))
@@ -307,7 +311,9 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
             }
         } else Header(page, onCommand)
         Column(Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState()).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 100.dp)) {
+            .verticalScroll(rememberScrollState())
+            .padding(start = pageInset, end = pageInset, top = if (page == "home" || page == "settings") 0.dp else 12.dp,
+                bottom = dockHeight() + 38.dp)) {
             when (page) {
                 "home" -> {
                     SearchInput(searchState, focus, onSubmit)
@@ -334,12 +340,11 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
 private fun Header(page: String, onCommand: (String) -> Unit) {
     val c = MojiTheme.colors
     if (MojiTheme.designed) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = DesignTokens.HORIZONTAL_MARGIN_DP.dp, end = 12.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(start = DesignTokens.HORIZONTAL_MARGIN_DP.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "墨记",
                 Modifier.weight(1f).semantics { heading() }, color = c.foreground,
-                fontSize = DesignTokens.PAGE_TITLE_SP.sp, fontWeight = if (MojiTheme.ivory) FontWeight.SemiBold else FontWeight.ExtraBold,
-                fontFamily = if (MojiTheme.ivory) androidx.compose.ui.text.font.FontFamily.Serif else androidx.compose.ui.text.font.FontFamily.Default)
+                style = MojiTheme.type.pageTitle)
             HeaderIcon("images", "片刻：图片和短句") { onCommand("moment") }
             if (page == "home") {
                 HeaderIcon("scan", "从截图保存账号") { onCommand("scan") }
@@ -416,15 +421,25 @@ private fun SearchInput(state: TextFieldState, focus: FocusRequester, onSubmit: 
             })
         }
     }
-    val fieldShape = if (MojiTheme.onyx || MojiTheme.ivory) RoundedCornerShape(50) else RoundedCornerShape(MojiTheme.corner(19))
-    Row(Modifier.fillMaxWidth().padding(top = 13.dp).clip(fieldShape).background(c.surface)
+    val fieldShape = when {
+        MojiTheme.onyx || MojiTheme.style == 2 -> RoundedCornerShape(15.dp)
+        MojiTheme.ivory -> RoundedCornerShape(50)
+        else -> RoundedCornerShape(MojiTheme.corner(19))
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).clip(fieldShape).background(c.surface)
         .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         MainIcon("search",c.muted,Modifier.size(20.dp)); Spacer(Modifier.width(9.dp))
         InterceptPlatformTextInput(privateInput) {
-            BasicTextField(state = state, modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "搜索工具、账号或笔记" },
-                lineLimits = TextFieldLineLimits.SingleLine, textStyle = TextStyle(color = c.foreground,fontSize = 14.sp), cursorBrush = SolidColor(c.accent),
+            BasicTextField(state = state, modifier = Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(focus).semantics { contentDescription = "搜索工具、账号或笔记" },
+                lineLimits = TextFieldLineLimits.SingleLine, textStyle = TextStyle(color = c.foreground,fontSize = 16.sp), cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), onKeyboardAction = { onSubmit() },
-                decorator = { inner -> Box { if(value.isEmpty()) Text("搜索工具、账号或笔记",color = c.muted,fontSize = 14.sp); inner() } })
+                decorator = { inner ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                        if (value.isEmpty()) Text("搜索工具、账号或笔记", color = c.muted,
+                            fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        inner()
+                    }
+                })
         }
         if(value.isNotEmpty()) Box(Modifier.size(48.dp).clickable { clearSearchState(state) }.semantics { contentDescription = "清除搜索" }, contentAlignment = Alignment.Center) {
             MainIcon("close",c.muted,Modifier.size(16.dp))
@@ -442,7 +457,7 @@ private fun SearchRows(rows: List<MainSearchRow>) {
     Spacer(Modifier.height(10.dp))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(23))).background(c.surface).padding(horizontal = 12.dp)) {
         rows.forEachIndexed { index, item ->
-            if(index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
+            if (index > 0) Divider()
             SettingsRow(item.icon,item.title,item.subtitle, {item.action.run()}, false)
         }
     }
@@ -512,27 +527,28 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
         SettingsRow("palette","主题外观",Ui.STYLES[MojiTheme.style]+" · "+Ui.THEMES[if(MojiTheme.isDark)0 else 1],{onCommand("palette")})
         Divider(); SettingsRow("config","配置中心","规则文件与 AI 规范",{onCommand("config")})
     }
-    GroupTitle("密码库"); SettingsGroup {
+    GroupTitle("安全与数据")
+    SettingsGroup {
         SettingsRow("shield","进入密码库时验证","选择直接进入或使用主密码",{onCommand("shield")})
-    }
-    GroupTitle("数据"); SettingsGroup {
-        SettingsRow("backup","备份与恢复","订阅、笔记、时间记录和密码库",{onCommand("backup")})
-    }
-    GroupTitle("隐私"); SettingsGroup {
+        Divider()
         val c = MojiTheme.colors
-        Row(Modifier.fillMaxWidth().heightIn(min=61.dp).clickable {onSecure(!secure)}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
-            MainIcon("shield",c.foreground,Modifier.size(35.dp).padding(7.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = 61.dp)
+            .toggleable(value = secure, role = Role.Switch, onValueChange = onSecure)
+            .padding(horizontal = 2.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SettingsIcon("shield")
             Column(Modifier.weight(1f).padding(start=11.dp,end=7.dp)) {
-                Text("安全窗口保护",color=c.foreground,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
+                Text("安全窗口保护",color=c.foreground,fontSize=16.sp,fontWeight=FontWeight.Medium)
                 Text(if(secure)"密码库、截图识别和通知等页面禁止截图与录屏" else "允许截图和录屏，最近任务可能显示敏感内容",
-                    Modifier.padding(top=3.dp),color=c.muted,fontSize=12.sp,maxLines=3)
+                    Modifier.padding(top=3.dp),color=c.muted,fontSize=13.sp)
             }
-            Switch(checked=secure,onCheckedChange=onSecure,colors=if(MojiTheme.style==3)
+            Switch(checked=secure,onCheckedChange=null,colors=if(MojiTheme.style==3)
                 SwitchDefaults.colors(checkedThumbColor=c.onAction,checkedTrackColor=c.action,uncheckedThumbColor=c.muted,
                     uncheckedTrackColor=c.raised,uncheckedBorderColor=c.line)
                 else SwitchDefaults.colors(checkedThumbColor=if(MojiTheme.style==2)Color.White else c.onAction,
                     checkedTrackColor=if(MojiTheme.style==2)c.success else c.action))
         }
+        Divider()
+        SettingsRow("backup","备份与恢复","订阅、笔记、时间记录和密码库",{onCommand("backup")})
     }
     GroupTitle("通知与知识库"); SettingsGroup {
         SettingsRow("bell","通知记录范围","选择应用、记录内容与推广处理",{onCommand("sources")})
@@ -559,8 +575,8 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
 private fun GroupTitle(title: String) {
     val c=MojiTheme.colors;val apple=MojiTheme.style==2;val minimal=MojiTheme.style==1
     if (MojiTheme.designed) {
-        Text(title, Modifier.padding(top = 24.dp).semantics { heading() }, color = c.foreground,
-            fontSize = DesignTokens.SECTION_TITLE_SP.sp, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.padding(start = 14.dp, top = 18.dp).semantics { heading() }, color = c.muted,
+            fontSize = 14.sp, fontWeight = FontWeight.Medium)
         return
     }
     Row(Modifier.padding(start=if(apple)4.dp else 0.dp,top=if(apple)22.dp else 20.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -572,30 +588,48 @@ private fun GroupTitle(title: String) {
 @Composable
 private fun SettingsGroup(content: @Composable ColumnScope.()->Unit) {
     val c=MojiTheme.colors
-    Column(Modifier.fillMaxWidth().padding(top=10.dp).clip(RoundedCornerShape(MojiTheme.corner(if(MojiTheme.style==2)20 else 23))).background(if (MojiTheme.onyx || MojiTheme.ivory) c.background else c.surface)
+    Column(Modifier.fillMaxWidth().padding(top = 7.dp)
+        .clip(RoundedCornerShape(MojiTheme.corner(if (MojiTheme.designed || MojiTheme.style == 2) 19 else 23)))
+        .background(if (MojiTheme.ivory) c.background else c.surface)
         .padding(horizontal=12.dp,vertical=3.dp), content=content)
 }
 @Composable
-private fun Divider() { val c=MojiTheme.colors; if (MojiTheme.onyx) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.fillMaxWidth().padding(start=if(MojiTheme.style==2||MojiTheme.style==1||MojiTheme.style==3)46.dp else 0.dp).height(1.dp).background(c.line)) }
+private fun Divider() {
+    // Match the 2dp row inset + 35dp icon + 11dp gap, including search results.
+    Spacer(Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(MojiTheme.colors.line))
+}
+
+@Composable
+private fun SettingsIcon(icon: String) {
+    val c = MojiTheme.colors
+    val fill = if (MojiTheme.ivory || MojiTheme.style in 1..3) Color.Transparent else c.raised
+    Box(Modifier.size(35.dp).clip(RoundedCornerShape(10.dp)).background(fill), contentAlignment = Alignment.Center) {
+        MainIcon(icon, c.foreground, Modifier.size(19.dp))
+    }
+}
+
 @Composable
 private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit, showArrow:Boolean=true) {
     val c=MojiTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min=61.dp).clickable(onClick=action).padding(start=2.dp,top=9.dp,end=1.dp,bottom=9.dp),verticalAlignment=Alignment.CenterVertically) {
-        val back = if (MojiTheme.ivory) Color.Transparent else if (MojiTheme.designed) c.raised else if(MojiTheme.style==1 || MojiTheme.style==2 || MojiTheme.style==3) Color.Transparent else c.raised
-        Box(Modifier.size(35.dp).clip(if (MojiTheme.designed) RoundedCornerShape(50) else RoundedCornerShape(MojiTheme.corner(12))).background(back),contentAlignment=Alignment.Center) {MainIcon(icon,c.foreground,Modifier.size(if(MojiTheme.style==2)20.dp else 18.dp))}
+        SettingsIcon(icon)
         Column(Modifier.weight(1f).padding(start=11.dp,end=5.dp)) {
-            Text(title,color=c.foreground,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
-            if(subtitle.isNotEmpty())Text(subtitle,Modifier.padding(top=3.dp),color=c.muted,fontSize=12.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
+            Text(title,color=c.foreground,fontSize=16.sp,fontWeight=FontWeight.Medium)
+            if(subtitle.isNotEmpty())Text(subtitle,Modifier.padding(top=3.dp),color=c.muted,fontSize=13.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
         }
-        if(showArrow)MainIcon("forward",c.muted,Modifier.size(19.dp))
+        if(showArrow)MainIcon("forward",c.muted,Modifier.size(16.dp))
     }
 }
+@Composable
+private fun dockHeight() = 62.dp + (16f * (LocalConfiguration.current.fontScale - 1f).coerceAtLeast(0f)).dp
+
 @Composable
 private fun BottomChrome(activity: MainActivity, safeSource: View, page: String, previousPage: String, onCommand: (String)->Unit) {
     val c=MojiTheme.colors
     val minimal=MojiTheme.style==1 || MojiTheme.style==3 || MojiTheme.designed
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val navWidth = (maxWidth - 104.dp).coerceIn(144.dp,420.dp)
+        val navWidth = (maxWidth - 104.dp).coerceIn(152.dp,420.dp)
+        val height = dockHeight()
         val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
         val selectedIndex=nav.indexOfFirst { it.first == page }.coerceAtLeast(0)
         val oldIndex=nav.indexOfFirst { it.first == previousPage }.let { if(it<0) selectedIndex else it }
@@ -608,21 +642,20 @@ private fun BottomChrome(activity: MainActivity, safeSource: View, page: String,
         }
         Row(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             val navShape=RoundedCornerShape(50)
-            Box(Modifier.width(navWidth).height(62.dp).clip(navShape)) {
+            Box(Modifier.width(navWidth).height(height).clip(navShape)) {
                 if(minimal) Box(Modifier.matchParentSize().background(if (MojiTheme.ivory) c.raised else c.surface))
                 else AndroidView(factory={context->FrameLayout(context).apply {Glass.dock(this,safeSource,Ui.mix(Ui.surface(context),Ui.raised(context),.27f),36)}},modifier=Modifier.matchParentSize())
                 val tabWidth=(navWidth-8.dp)/nav.size
                 val selectedFill=if (MojiTheme.onyx) MojiTheme.subtleSelection else if(minimal) androidx.compose.ui.graphics.lerp(c.surface,c.foreground,.14f) else c.tint
-                Box(Modifier.offset(x=4.dp+tabWidth*lens.value,y=4.dp).width(tabWidth).height(54.dp).clip(navShape).background(selectedFill))
-                Row(Modifier.fillMaxSize().padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.offset(x=4.dp+tabWidth*lens.value,y=4.dp).width(tabWidth).height(height - 8.dp).clip(navShape).background(selectedFill))
+                Row(Modifier.fillMaxSize().padding(4.dp).selectableGroup(),verticalAlignment=Alignment.CenterVertically) {
                     nav.forEach { (key,icon,title) ->
                         val selected=key==page
                         Column(Modifier.weight(1f).fillMaxHeight().clip(navShape)
-                            .clickable{if(!selected)onCommand(key)}
-                            .semantics{this.selected=selected;contentDescription=title},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
+                            .selectable(selected = selected, role = Role.Tab) { if (!selected) onCommand(key) },verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
                             val selectedColor=if(MojiTheme.style==3)c.foreground else c.accent
                             MainIcon(icon,if(selected)selectedColor else c.muted,Modifier.size(22.dp))
-                            Text(title,color=if(selected)selectedColor else c.muted,fontSize=11.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
+                            Text(title,color=if(selected)selectedColor else c.muted,fontSize=12.sp,maxLines=1,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }

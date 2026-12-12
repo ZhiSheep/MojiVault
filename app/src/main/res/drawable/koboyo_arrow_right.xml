@@ -1,9 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Koboyo Icons: https://koboyo.com/icons/license -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="146" android:viewportHeight="146">
-    <group android:translateX="0" android:translateY="40">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M102.7 4.2c-4 2.2-2 5.1 9.9 14.8l11.6 9.5-57.4.8c-37 .6-57.7 1.2-58.5 1.9q-2.6 2.2.4 5.4c1.6 1.6 5.5 1.7 58.5 1 31.3-.4 56.8-.5 56.8-.3l-11.5 10.1A55 55 0 0 0 101 58.9c0 2.2 1.9 4.1 4.1 4.1 1.6 0 27.8-21.8 32.3-26.9 1.5-1.7 1.8-2.7 1-4.6-.9-2.3-29.2-26.5-32.5-27.7a4 4 0 0 0-3.2.4" />
-    </group>
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#00000000" android:strokeColor="#FF000000" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M3 12 H21 M13 4 L21 12 13 20"/>
 </vector>
