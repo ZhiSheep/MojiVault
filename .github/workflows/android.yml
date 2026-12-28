@@ -1,0 +1,104 @@
+name: MojiVault Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft GitHub release from the signed APK
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build release
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0"
+          sh tests/run-motion-regression.sh
+          sh tests/run-subscription-math.sh
+          sh tests/run-time-progress-math.sh
+          ./gradlew --no-daemon :app:assembleRelease
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-input
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unsigned-input
+      - name: Install signing tools
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"
+          echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
+      - name: Sign APK
+        env:
+          BUNDLE: ${{ secrets.MOJI_SIGNING_BUNDLE_V1 }}
+        run: |
+          set -eu
+          : "${BUNDLE:?Configure MOJI_SIGNING_BUNDLE_V1 first}"
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          printf %s "${BUNDLE#*.}" | base64 -d > "$dir/key.p12"
+          export STORE_PASS="${BUNDLE%%.*}"
+          unset BUNDLE
+          apksigner sign --ks "$dir/key.p12" --ks-key-alias moji --ks-pass env:STORE_PASS --v4-signing-enabled false --out signed.apk app-release-unsigned.apk
+      - name: Verify APK
+        id: verify
+        run: |
+          set -eu
+          apksigner verify --verbose --print-certs signed.apk
+          zipalign -c -P 16 4 signed.apk
+          aapt dump badging signed.apk > info.txt
+          grep -q "^package: name='app[.]moji[.]vault' " info.txt
+          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" info.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mv signed.apk "MojiVault-$version.apk"
+          sha256sum MojiVault-*.apk > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-release
+          path: |
+            MojiVault-*.apk
+            SHA256SUMS
+          if-no-files-found: error
+
+  draft:
+    needs: sign
+    if: inputs.draft
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: signed-release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.sign.outputs.version }}
+        run: |
+          sha256sum -c SHA256SUMS
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "墨记 $VERSION" MojiVault-*.apk SHA256SUMS
