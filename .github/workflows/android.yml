@@ -17,19 +17,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Build release
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37.1" "build-tools;37.0.0"
+      - name: Regression tests
+        run: |
           sh tests/run-motion-regression.sh
           sh tests/run-subscription-math.sh
           sh tests/run-time-progress-math.sh
+      - name: Assemble APK
+        run: |
           ./gradlew --no-daemon :app:assembleRelease
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: unsigned-input
           path: app/build/outputs/apk/release/app-release-unsigned.apk
@@ -44,12 +48,12 @@ jobs:
     outputs:
       version: ${{ steps.verify.outputs.version }}
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: unsigned-input
       - name: Install signing tools
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"
+          sdkmanager "build-tools;37.0.0"
           echo "$ANDROID_HOME/build-tools/37.0.0" >> "$GITHUB_PATH"
       - name: Sign APK
         env:
@@ -77,7 +81,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           mv signed.apk "MojiVault-$version.apk"
           sha256sum MojiVault-*.apk > SHA256SUMS
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: signed-release
           path: |
@@ -92,7 +96,7 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: signed-release
       - env:
