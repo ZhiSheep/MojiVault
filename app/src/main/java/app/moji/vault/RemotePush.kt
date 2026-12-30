@@ -64,6 +64,7 @@ internal object RemotePush {
         val subscription = message.data["kind"]=="subscription_reminder"
         val event = message.data["event_id"]
         if(subscription && (!VpsLink.allowsReminders(context) || VpsLink.event(event)==null))return
+        if(subscription && context.getSharedPreferences("subscription-alerts",0).getInt("lead-"+VpsLink.event(event)?.first,0)<0)return
         val channel = if(subscription) SUBSCRIPTIONS else CHANNEL
         val notification = message.notification
         val title = (notification?.title ?: message.data["title"]).orEmpty().trim().take(160)

@@ -57,11 +57,8 @@ internal object NotificationHeaderCompose {
     Column(Modifier.fillMaxWidth().padding(top=3.dp)) {
         Segments(arrayOf("概览","记录"),if(log)1 else 0,IntConsumer { owner.notificationSelectTab(it) })
         if(log){
-            TextField(value=query,onValueChange={query=it;owner.notificationSearchChanged(it)},singleLine=true,
-                modifier=Modifier.fillMaxWidth().padding(top=14.dp),placeholder={Text("搜索通知标题或内容")},
-                shape=RoundedCornerShape(MojiTheme.corner(24)),colors=TextFieldDefaults.colors(
-                    focusedContainerColor=c.raised,unfocusedContainerColor=c.raised,focusedIndicatorColor=Color.Transparent,
-                    unfocusedIndicatorColor=Color.Transparent,focusedTextColor=c.foreground,unfocusedTextColor=c.foreground))
+            MojiSearch(query, { query = it; owner.notificationSearchChanged(it) },
+                "搜索通知标题或内容", Modifier.padding(top = 14.dp))
             NText(range+"  ›",12,color=c.muted,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)
                 .clickable { owner.notificationOpenSettings() }.wrapContentHeight().padding(horizontal=2.dp,vertical=7.dp),max=1)
             if(hour.isNotEmpty())NText(hour+"  ×",13,true,color=c.foreground,modifier=Modifier.padding(top=6.dp)

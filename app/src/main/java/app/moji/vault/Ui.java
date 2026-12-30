@@ -203,6 +203,33 @@ public final class Ui {
         });
         return content;
     }
+    /** Short confirmations stay inside the current page and leave with it. */
+    static void confirm(Activity activity,String message){
+        FrameLayout root=screenRoot(activity);
+        if(root==null||activity.isFinishing()||activity.isDestroyed())return;
+        String tag="moji-confirmation";
+        View old=root.findViewWithTag(tag);
+        if(old!=null){old.animate().cancel();root.removeView(old);}
+        TextView label=label(activity,message,14,true);
+        label.setTag(tag);
+        label.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        label.setTextColor(onAction(activity));
+        label.setBackground(shape(activity,action(activity),22));
+        pad(label,20,11,20,11);
+        label.setElevation(dp(activity,6));
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER_HORIZONTAL|android.view.Gravity.BOTTOM);
+        params.bottomMargin=dp(activity,92);
+        root.addView(label,params);
+        Motion.enter(label);
+        android.view.accessibility.AccessibilityManager accessibility=activity.getSystemService(android.view.accessibility.AccessibilityManager.class);
+        int duration=accessibility.getRecommendedTimeoutMillis(2000,android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT);
+        label.postDelayed(()->{
+            if(label.getParent()!=root||!label.isAttachedToWindow())return;
+            if(!Motion.enabled())root.removeView(label);
+            else label.animate().alpha(0f).setDuration(140).withEndAction(()->root.removeView(label)).start();
+        },duration);
+    }
+
     static FrameLayout screenRoot(Activity a){
         View child=pageRoot(a);
         return child instanceof FrameLayout?(FrameLayout)child:null;

@@ -75,6 +75,16 @@ final class Bookmarks extends SQLiteOpenHelper {
     List<Row> rows(String query,int limit){ return rows(query,"",limit); }
 
     List<Row> rows(String query, String folder, int limit) {
+        return rows(query,folder,limit,java.util.Collections.emptySet());
+    }
+    List<Row> rows(String query,String folder,int limit,java.util.Set<Long> pins){
+        String order="modified DESC,id DESC";
+        if(!pins.isEmpty()){
+            StringBuilder ids=new StringBuilder();
+            for(long id:pins){if(ids.length()>0)ids.append(',');ids.append(id);}
+            order="CASE WHEN id IN ("+ids+") THEN 0 ELSE 1 END,"+order;
+        }
+
         String selection = null;
         String[] args = null;
         if (!query.trim().isEmpty()) {
@@ -90,7 +100,7 @@ final class Bookmarks extends SQLiteOpenHelper {
         }
         List<Row> found = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("bookmark", COLUMNS, selection, args, null, null,
-                "modified DESC,id DESC", limit > 0 ? String.valueOf(limit) : null)) {
+                order, limit > 0 ? String.valueOf(limit) : null)) {
             while (c.moveToNext()) found.add(new Row(c));
         }
         return found;

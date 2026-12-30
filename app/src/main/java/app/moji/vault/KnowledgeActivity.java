@@ -64,7 +64,7 @@ public final class KnowledgeActivity extends MojiActivity {
         PendingIcon(ImageView target,View fallback,String url){this.target=target;this.fallback=fallback;this.url=url;}
     }
     private static final class Item {
-        long id,modified;String kind,title,body,folder,tags,revision,url;
+        boolean pinned;long id,modified;String kind,title,body,folder,tags,revision,url;
         static Item note(NotesStore.Row r){Item i=new Item();i.id=r.id;i.modified=r.modified;i.kind="note";i.title=r.title;i.body=r.body;i.folder=r.folder;i.tags=r.tags;i.revision=r.revision;i.url="";return i;}
         static Item link(Bookmarks.Row r){Item i=new Item();i.id=r.id;i.modified=r.modified;i.kind="web";i.title=r.title;i.body=r.note;i.folder=r.folder;i.tags=r.tags;i.revision=r.revision;i.url=r.url;return i;}
     }
@@ -94,12 +94,40 @@ public final class KnowledgeActivity extends MojiActivity {
         header=new KnowledgeHeaderCompose(this,heading,mode==LIST,this::showAddMenu);
         screen.addView(header.getView(),new LinearLayout.LayoutParams(-1,-2));content=Ui.contentScroll(this,screen);scrollLayer=screen.getChildAt(screen.getChildCount()-1);Ui.window(this,root,transition);content.requestFocus();
     }
+    private android.content.SharedPreferences shortcuts(){return getSharedPreferences("knowledge-shortcuts",0);}
+    private java.util.Set<Long> pinned(String type){
+        java.util.Set<Long> ids=new java.util.HashSet<>();
+        for(String value:shortcuts().getStringSet(type,Collections.emptySet()))ids.add(Long.parseLong(value));
+        return ids;
+    }
+    private void pin(Item item){
+        java.util.Set<String> ids=new java.util.HashSet<>(shortcuts().getStringSet(item.kind,Collections.emptySet()));
+        String key=String.valueOf(item.id);
+        if(!ids.remove(key)){
+            if(ids.size()>=50){Ui.confirm(this,"每类最多置顶 50 条");return;}
+            ids.add(key);
+        }
+        shortcuts().edit().putStringSet(item.kind,ids).apply();
+        refresh();
+    }
+    void useRule(String term,String group,int type){
+        query=term;folder=group;filter=type;limit=BATCH;list();
+    }
+    void storeRule(){
+        if(query.trim().isEmpty()&&folder.isEmpty()&&filter==0){Ui.confirm(this,"请先输入关键词或选择分类");return;}
+        java.util.Set<String> rules=new java.util.HashSet<>(shortcuts().getStringSet("rules",Collections.emptySet()));
+        if(rules.size()>=12){Ui.confirm(this,"最多保存 12 组筛选");return;}
+        rules.add(new org.json.JSONArray().put(query.trim()).put(folder).put(filter).toString());
+        shortcuts().edit().putStringSet("rules",rules).apply();
+        list();
+    }
     private void list(){
         creationToken="";hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
         KnowledgeSearchCompose searchControl=new KnowledgeSearchCompose(this,query,value->{query=value;limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);},()->{hideKeyboard();refresh();});
         Ui.add(content,searchControl.getView(),2);
         filterControls=new KnowledgeFilterCompose(this,filter,this::setFilter,this::setFolder);
         filterControls.updateFolders(cachedFolders,folder);Ui.add(content,filterControls.getView(),8);
+        Ui.add(content,KnowledgeRules.view(this),0);
         results=Ui.column(this);Ui.add(content,results,8);
         scrollLayer.setOnScrollChangeListener((v,x,y,oldX,oldY)->{main.removeCallbacks(scanIcons);main.postDelayed(scanIcons,100);});
         scrollLayer.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB)->{
@@ -136,10 +164,11 @@ public final class KnowledgeActivity extends MojiActivity {
                 TreeSet<String> names=new TreeSet<>((a,b)->{int order=String.CASE_INSENSITIVE_ORDER.compare(a,b);return order!=0?order:a.compareTo(b);});names.addAll(notes.folders());names.addAll(links.folders());names.remove("");
                 if(ticket!=generation)return;
                 String current=names.contains(selectedFolder)?selectedFolder:"";List<Item> items=new ArrayList<>();
-                if(selected!=2)for(NotesStore.Row r:notes.rows(term,current,max+1))items.add(Item.note(r));
+                java.util.Set<Long> pn=pinned("note"),pw=pinned("web");
+                if(selected!=2)for(NotesStore.Row r:notes.rows(term,current,max+1,pn)){Item item=Item.note(r);item.pinned=pn.contains(r.id);items.add(item);}
                 if(ticket!=generation)return;
-                if(selected!=1)for(Bookmarks.Row r:links.rows(term,current,max+1))items.add(Item.link(r));
-                Collections.sort(items,(a,b)->{int c=Long.compare(b.modified,a.modified);if(c!=0)return c;c=a.kind.compareTo(b.kind);return c!=0?c:Long.compare(b.id,a.id);});
+                if(selected!=1)for(Bookmarks.Row r:links.rows(term,current,max+1,pw)){Item item=Item.link(r);item.pinned=pw.contains(r.id);items.add(item);}
+                Collections.sort(items,(a,b)->{if(a.pinned!=b.pinned)return a.pinned?-1:1;int c=Long.compare(b.modified,a.modified);if(c!=0)return c;c=a.kind.compareTo(b.kind);return c!=0?c:Long.compare(b.id,a.id);});
                 boolean more=items.size()>max;if(more)items=new ArrayList<>(items.subList(0,max));final List<Item> finalItems=items;
                 runOnUiThread(()->{if(ticket!=generation||isDestroyed()||isFinishing()||page!=LIST)return;folder=current;renderFolders(new ArrayList<>(names));renderItems(finalItems,more);});
             }catch(RuntimeException failure){runOnUiThread(()->{if(ticket!=generation||results==null||isDestroyed())return;results.removeAllViews();Ui.add(results,KnowledgeMessagesCompose.create(this,"","暂时无法读取知识库","重试",this::refresh),12);});}
@@ -163,14 +192,16 @@ public final class KnowledgeActivity extends MojiActivity {
             if(web){String host=android.net.Uri.parse(item.url).getHost();preview=host==null||host.isEmpty()?item.url:host;}
             else preview=item.body.trim().isEmpty()?"暂无正文":item.body.trim();
             String meta=DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
-            rows.add(new KnowledgeEntry(item.title,preview,meta,web,item.url));
+            rows.add(new KnowledgeEntry((item.pinned?"置顶 · ":"")+item.title,preview,meta,web,item.url));
         }
         KnowledgeEntries.attach(this,results,rows,new KnowledgeEntriesActions(){
             @Override public void open(int index){Item item=shown.get(index);if(item.kind.equals("web"))KnowledgeActivity.this.open(item.url);else KnowledgeActivity.this.detail(item.kind,item.id);}
             @Override public void options(int index,View anchor){
                 Item item=shown.get(index);boolean web=item.kind.equals("web");
                 new GlassMenu(KnowledgeActivity.this,anchor,scrollLayer).title("记录操作")
+                    .item("book-open-text",item.pinned?"取消置顶":"置顶",()->pin(item))
                     .item("book-open-text",web?"查看网页笔记":"查看笔记",()->detail(item.kind,item.id))
+                    .item("globe","同步到云端…",()->CloudActivity.send(KnowledgeActivity.this,item.title,item.url,item.body,web?0L:item.id,item.revision,item.tags))
                     .item("pen-tool","编辑记录",()->edit(item.kind,item.id,item.revision,formOf(item))).show();
             }
             @Override public void iconAttached(ImageView target,View fallback,String url){
@@ -264,7 +295,12 @@ public final class KnowledgeActivity extends MojiActivity {
             else{NotesStore db=NotesStore.get(this);if(delete){if(!db.remove(entry,rev))throw new IllegalStateException("记录已变更，请重新打开");}else db.save(entry,rev,fields[0],fields[2],fields[3],fields[4],token);}
         }catch(IllegalArgumentException|IllegalStateException issue){failure=issue.getMessage();}catch(RuntimeException issue){failure="存储暂不可用，请重试";}final String message=failure;
             runOnUiThread(()->{if(isDestroyed()||isFinishing())return;busy=false;if(editor!=null)editor.setBusy(false);if(message!=null){if(editor!=null)editor.setMessage(message);return;}
-                Toast.makeText(this,delete?"已删除":"已保存",Toast.LENGTH_SHORT).show();if(externalEditor()){finish();return;}if(!delete&&entry!=0)detail(type,entry);else if(external)finish();else list();});});
+                String result=delete?"已删除":"已保存";
+                if(externalEditor() || (external && (delete || entry==0))){
+                    Toast.makeText(this,result,Toast.LENGTH_SHORT).show();finish();return;
+                }
+                if(!delete&&entry!=0)detail(type,entry);else list();
+                Ui.confirm(this,result);});});
     }
     private void leaveEditor(){hideKeyboard();if(externalEditor())finish();else if(id!=0)detail(kind,id);else list();}
     @Override public void onBackPressed(){

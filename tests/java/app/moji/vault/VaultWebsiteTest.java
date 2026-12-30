@@ -46,6 +46,10 @@ public final class VaultWebsiteTest {
             // Portable MOJIVLT1 fixture uses the old schema without a website field.
             byte[] oldFile=java.util.Base64.getDecoder().decode(
                 "TU9KSVZMVDEAAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobGQsXZqe94HchOTv/MEvctr0ykQJEna+FsODNkgziVc0ptMRX58nESmPcFyOIcS3mxzaKjfM0o7hO9ZZ1UjfS6KcjwoVGdYqbtGSTgFzRjuEiQ+wq+/XG8TBbnlAlXXTHj9P8hbsphZhIeb6PiTcqmRePetsPaymHZ7NKkMUnggc6LzzVMtNzTF7K00kW65IR+3OhdWuwsfVdg0nPuNL/bL4EBV6+3O2JVWD61GU6/ulnNT5Sgu/+vcxYBAfjtQ9/D1Y3uTzDk0ZdqhCTcIDN+bwF8qHB9wCCY9ecGc3p7CP9nuj2TWhGAgByHJeO1Ijw6qntTRJCmWZ1sb0xclOzaKjj9v4FM6mnkoCo4DQrO0grf522BMOgw+9uWLqA2X0enN5BRP9Xs78BxeBT64NRDKZfDO72RKgXhL8OwzQZCCQV4+RTLyOQ3I+ltyYIBjxeHZqv8pqAdjf1sYwuyNleSmMmlvW8agRlvKuf30Xed6M2qQokbAfirum3UJOOII0XQQh4iOXFdLxsPAGMU+L7oGZzxhb0emCrZ33dIv2c+eAXxHiF76Jmcs/YCtXxnLX1QRxosfCCPb3c");
+            byte[] priorBytes=Files.readAllBytes(new File(dir,"vault-v1.moji").toPath());
+            check(VaultStore.archiveCount(portable)==1,"archive preview count");
+            check(VaultStore.previewLegacy(oldFile,oldPassword)==2,"legacy preview count");
+            check(java.util.Arrays.equals(priorBytes,Files.readAllBytes(new File(dir,"vault-v1.moji").toPath())),"preview wrote to vault");
             try { VaultStore.restoreLegacy(context,oldFile,"incorrect-password".toCharArray(),master); throw new AssertionError("accepted wrong legacy password"); }
             catch(java.security.GeneralSecurityException expected) {}
             check(VaultStore.list(context,s).size()==1,"bad legacy import changed local vault");

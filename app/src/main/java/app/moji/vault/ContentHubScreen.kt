@@ -253,20 +253,7 @@ internal fun ReadingTabs(labels:List<String>,selected:Int,onSelect:(Int)->Unit) 
 
 @Composable
 private fun ReadingSearch(value:String,onValueChange:(String)->Unit,hint:String) {
-    val c=MojiTheme.colors
-    val keyboard=LocalSoftwareKeyboardController.current
-    Row(Modifier.fillMaxWidth().padding(top=18.dp).heightIn(min=48.dp).clip(RoundedCornerShape(MojiTheme.corner(12))).background(c.surface).padding(horizontal=14.dp),
-        verticalAlignment=Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.lucide_search),null,Modifier.size(19.dp),tint=c.muted)
-        BasicTextField(value=value,onValueChange={onValueChange(it.take(120))},modifier=Modifier.weight(1f).padding(start=10.dp,top=12.dp,bottom=12.dp),
-            singleLine=true,textStyle=androidx.compose.ui.text.TextStyle(color=c.foreground,fontSize=15.sp),cursorBrush=SolidColor(c.foreground),
-            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={keyboard?.hide()}),decorationBox={ inner ->
-                Box { if(value.isEmpty())Text(hint,color=c.muted,fontSize=15.sp);inner() }
-            })
-        if(value.isNotEmpty())IconButton(onClick={onValueChange("")},modifier=Modifier.size(36.dp)) {
-            Icon(painterResource(R.drawable.web_close),"清除搜索",Modifier.size(16.dp),tint=c.muted)
-        }
-    }
+    MojiSearch(value, { onValueChange(it.take(120)) }, hint, Modifier.padding(top = 18.dp))
 }
 
 @Composable

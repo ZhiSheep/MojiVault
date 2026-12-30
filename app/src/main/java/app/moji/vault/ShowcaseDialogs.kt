@@ -151,6 +151,29 @@ private val cycles=listOf(SubscriptionMath.Cycle.ONCE to "仅一次",Subscriptio
     Hint(if(item.paid)"已由你确认；此记录不会自动修改钱包余额。" else "待确认；此处不会自动扣款或读取银行信息。")
     if(item.plan.note.isNotBlank())Hint(item.plan.note)
     SheetButton(if(item.paid)"撤销确认" else "标记已确认",true,state.busy){state.setPaid(item,!item.paid)}
+    val ctx=androidx.compose.ui.platform.LocalContext.current
+    val alerts=remember(ctx){ctx.getSharedPreferences("subscription-alerts",0)}
+    val id=item.plan.id
+    var lead by remember(id){mutableStateOf(alerts.getInt("lead-$id",0))}
+    var minute by remember(id){mutableStateOf(alerts.getInt("minute-$id",540))}
+    Choices("每期提醒 · 本机设置",listOf(-1 to "关闭",0 to "当天",1 to "提前 1 天",3 to "提前 3 天",7 to "提前 7 天"),lead){
+        lead=it
+        alerts.edit().putInt("lead-$id",it).apply()
+        VpsLink.kick(ctx)
+    }
+    if(lead>=0){
+        SheetButton("提醒时间  "+java.util.Locale.ROOT.let{String.format(it,"%02d:%02d",minute/60,minute%60)},false,state.busy){
+            android.app.TimePickerDialog(ctx,{_,h,m->
+                minute=h*60+m
+                alerts.edit().putInt("minute-$id",minute).apply()
+                VpsLink.kick(ctx)
+            },minute/60,minute%60,true).show()
+        }
+        Hint("需开启个人服务器提醒并同步成功。提前时间已过时，改在到期日同一时刻提醒。")
+        SheetButton("管理服务器提醒",false,state.busy){
+            ctx.startActivity(android.content.Intent(ctx,BackupActivity::class.java).putExtra("startAction","server"))
+        }
+    }
     SheetButton("编辑订阅",false,state.busy){state.dialog=ShowcaseDialog.PlanEditor(item.plan)}
 }
 @Composable private fun DeletePlan(state:ShowcaseState,plan:SubscriptionMath.Plan){Title("删除 ${plan.name}？");Hint("删除后，该订阅及其确认记录会一并移除。钱包余额不会改变。")

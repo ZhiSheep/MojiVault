@@ -126,6 +126,20 @@ internal object VaultEditorCompose {
                     Text(if (revealed) "隐藏" else "显示", color = c.accent, fontSize = 13.sp)
                 }
             }
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(if(password.text.isNotEmpty() && password.text.length < 12) "建议至少 12 位" else "随机生成 20 位",Modifier.weight(1f),color=c.muted,fontSize=13.sp)
+                androidx.compose.material3.TextButton(onClick={
+                    val random=java.security.SecureRandom()
+                    val groups=listOf("ABCDEFGHJKLMNPQRSTUVWXYZ","abcdefghijkmnopqrstuvwxyz","23456789","!@#$%*-_+?")
+                    val all=groups.joinToString("")
+                    val chars=MutableList(20) { i -> val pool=groups.getOrNull(i) ?: all; pool[random.nextInt(pool.length)] }
+                    java.util.Collections.shuffle(chars,random)
+                    password.edit { replace(0,length,chars.joinToString("")) }
+                    showPasswordError=false
+                    revealed=false
+                    actions.dirty()
+                }) { Text("生成强密码",color=c.accent) }
+            }
             if (showPasswordError) Text("请填写密码", Modifier.padding(top = 4.dp), color = c.accent, fontSize = 13.sp)
         }
         if (existing != null) Text("更改密码时，原密码会保留在历史记录中。", Modifier.padding(top = 10.dp), color = c.muted, fontSize = 14.sp)

@@ -19,6 +19,9 @@ import androidx.activity.OnBackPressedCallback;
 
 public final class MainActivity extends MojiActivity {
     private static final String[][] COMMANDS={
+        {"add","添加账号","新建密码库记录","新增账号 密码"},
+        {"timeAdd","添加时间记录","新建倒计时或纪念日","倒计时 纪念日"},
+        {"address","打开网页","输入网址","链接 浏览器"},
         {"vault","密码库","账号与历史版本","账号 账户 主密码 vault"},
         {"inbox","通知助手","统计与通知记录","消息 统计 广告 推广 通知"},
         {"remotePush","远程推送","Google 推送测试与设备注册","Firebase FCM 谷歌 远程 推送"},
@@ -32,7 +35,12 @@ public final class MainActivity extends MojiActivity {
         {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
         {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
         {"shield","密码库验证","选择进入密码库的方式","安全 验证 解锁 主密码 免密"},
-        {"backup","加密备份","WebDAV 与本地文件","备份 恢复 网盘 webdav"}
+        {"backup","备份中心","本机与 WebDAV","加密 备份 恢复 网盘 webdav"},
+        {"cloudKB","云端资料库","网页与笔记","云端 同步"},
+        {"cloudClip","加密剪贴板","本机解密","云端 剪贴板"},
+        {"server","我的服务器","配对、快照与提醒","VPS 服务 同步 到期 提前 通知"},
+        {"rss","RSS 阅读","订阅源、未读与稍后阅读","订阅 阅读 文章 rss atom"},
+        {"rssBackup","RSS 备份","服务器数据库","RSS 备份 恢复 暂存"}
     };
     private String page="home";
     private int lastTheme,lastStyle;
@@ -70,7 +78,7 @@ public final class MainActivity extends MojiActivity {
     };
     private volatile int searchRevision;
     private LocalDate noticeDay;
-    private final Runnable lookup=this::updateSearch;
+    private Runnable lookup=()->{};
     private final Runnable notificationChanged=this::refreshNotifications;
     private final Runnable refreshHome=()->{
         if(!foreground||!"home".equals(page))return;
@@ -116,7 +124,15 @@ public final class MainActivity extends MojiActivity {
     @Override protected void onPause(){foreground=false;platformBackPreview=false;if(shell!=null)shell.cancelBackPreview();GlassMenu.dismiss(this);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);main.removeCallbacks(lookup);searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;NotificationStore.unwatch(notificationChanged);super.onPause();}
     @Override protected void onDestroy(){if(shell!=null){shell.dispose();shell=null;}searchRevision++;noticeRevision++;timeRevision++;knowledgeRevision++;main.removeCallbacks(lookup);main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);io.shutdownNow();super.onDestroy();}
     private void scheduleDateRefresh(){
-        main.removeCallbacks(dateChanged);if(!foreground||!"home".equals(page)||homeCompose==null)return;long now=System.currentTimeMillis();
+        main.removeCallbacks(dateChanged);if(!foreground||!"home".equals(page)||homeCompose==null)return;
+        boolean time=homeShows("time");
+        if(!time&&!homeShows("inbox"))return;
+        long now=System.currentTimeMillis();
+        if(!time){
+            long midnight=LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+            main.postDelayed(dateChanged,Math.max(1000L,midnight-now+250));
+            return;
+        }
         main.postDelayed(dateChanged,60_000-now%60_000+250);
     }
     private void start(Class<?> screen,String action){
@@ -135,6 +151,11 @@ public final class MainActivity extends MojiActivity {
             case "inbox":start(NotificationsActivity.class,null);break;
             case "sources":start(NotificationsActivity.class,"settings");break;
             case "remotePush":start(RemotePushActivity.class,null);break;
+            case "cloudKB":CloudActivity.launch(this,false);break;
+            case "cloudClip":CloudActivity.launch(this,true);break;
+            case "server":start(BackupActivity.class,"server");break;
+            case "rssBackup":start(BackupActivity.class,"rss");break;
+            case "rss":start(FeedActivity.class,null);break;
             case "backup":start(BackupActivity.class,null);break;
             case "config":start(ConfigActivity.class,null);break;
             case "time":start(TimeActivity.class,null);break;
@@ -152,7 +173,7 @@ public final class MainActivity extends MojiActivity {
         if(next.equals(page))return;
         hideKeyboard();previousPage=page;page=next;
         if(shell!=null)shell.showPage(next);
-        main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);
+        main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);main.removeCallbacks(lookup);searchRevision++;
         if("home".equals(page)){
             main.postDelayed(refreshHome,Motion.enabled()?230:0);scheduleDateRefresh();
         }else{noticeRevision++;timeRevision++;knowledgeRevision++;}
@@ -181,36 +202,61 @@ public final class MainActivity extends MojiActivity {
         if(previous!=null)previous.dispose();
     }
     private void searchChanged(String term){
-        searchRevision++;main.removeCallbacks(lookup);main.postDelayed(lookup,100);
+        if (term.trim().isEmpty() && searching && foreground && "home".equals(page)) {
+            main.removeCallbacks(refreshHome);
+            main.postDelayed(refreshHome, Motion.enabled()?200:0);
+        }
+        searching=!term.trim().isEmpty();
+        if(searching)main.removeCallbacks(dateChanged);else if(foreground)scheduleDateRefresh();
+        updateSearch();
     }
+    private boolean searching;
     private void updateSearch(){
+        main.removeCallbacks(lookup);
+        lookup=()->{};
+        int ticket=++searchRevision;
         MainShellCompose target=shell;
         if(target==null||!"home".equals(page))return;
         String term=target.currentQuery().trim();
         java.util.ArrayList<MainSearchRow> matches=new java.util.ArrayList<>();
         if(term.isEmpty()){target.updateResults(matches);return;}
         String lower=term.toLowerCase(Locale.ROOT);
-        for(String[] cmd:COMMANDS)if((cmd[1]+cmd[2]+cmd[3]).toLowerCase(Locale.ROOT).contains(lower))
-            matches.add(new MainSearchRow(cmd[0],cmd[1],cmd[2],()->{hideKeyboard();go(cmd[0]);}));
+        List<String[]> commands=new java.util.ArrayList<>();
+        for(String[] cmd:COMMANDS)if((cmd[1]+" "+cmd[2]+" "+cmd[3]).toLowerCase(Locale.ROOT).contains(lower))commands.add(cmd);
+        commands.sort(java.util.Comparator.comparingInt(cmd->cmd[1].equalsIgnoreCase(term)?0:cmd[1].startsWith(term)?1:2));
+        for(String[] cmd:commands)
+            matches.add(new MainSearchRow("工具与操作",cmd[0],cmd[1],cmd[2],()->{hideKeyboard();go(cmd[0]);}));
         String lookupTerm=term.substring(0,Math.min(256,term.length()));
-        matches.add(new MainSearchRow("vault","在密码库中查找","搜索“"+lookupTerm+"”",()->{
+        matches.add(new MainSearchRow("密码库","vault","在密码库中查找","搜索“"+lookupTerm+"”",()->{
             hideKeyboard();startActivity(new Intent(this,VaultActivity.class).putExtra("startAction","lookup").putExtra("lookupQuery",lookupTerm));}));
+        matches.add(new MainSearchRow("RSS 阅读","rss","在本机文章中查找","搜索标题和正文",()->{
+            hideKeyboard();startActivity(new Intent(this,FeedActivity.class).putExtra("rssQuery",lookupTerm));}));
         target.updateResults(new java.util.ArrayList<>(matches));
-        int ticket=++searchRevision;io.execute(()->{
+        lookup=()->io.execute(()->{
             if(ticket!=searchRevision)return;
             try{List<Bookmarks.Row> found=Bookmarks.get(this).rows(lookupTerm,"",8);if(ticket!=searchRevision)return;
                 List<NotesStore.Row> notes=NotesStore.get(this).rows(lookupTerm,"",8);runOnUiThread(()->{
-                    if(ticket!=searchRevision||target!=shell||isDestroyed())return;
-                    for(NotesStore.Row r:notes)matches.add(new MainSearchRow("book-open-text",r.title,"笔记 · "+r.folder,()->{
+                    if(ticket!=searchRevision||target!=shell||isDestroyed()||!"home".equals(page)||!term.equals(target.currentQuery().trim()))return;
+                    for(NotesStore.Row r:notes)matches.add(new MainSearchRow("笔记","book-open-text",r.title,r.folder,()->{
                         hideKeyboard();startActivity(new Intent(this,KnowledgeActivity.class).putExtra(KnowledgeActivity.EXTRA_OPEN_KIND,"note").putExtra(KnowledgeActivity.EXTRA_OPEN_ID,r.id));}));
-                    for(Bookmarks.Row r:found)matches.add(new MainSearchRow("globe",r.title,"网页 · "+r.folder,()->{hideKeyboard();WebOpener.open(this,r.url);}));
+                    for(Bookmarks.Row r:found)matches.add(new MainSearchRow("网页收藏","globe",r.title,r.folder,()->{hideKeyboard();WebOpener.open(this,r.url);}));
                     target.updateResults(new java.util.ArrayList<>(matches));
                 });}catch(RuntimeException ignored){}
         });
+        main.postDelayed(lookup,80);
+    }
+    private boolean homeShows(String key) {
+        if(shell!=null&&!shell.currentQuery().trim().isEmpty())return false;
+        String layout=getSharedPreferences("dashboard",0).getString("layout","");
+        return layout==null || layout.isEmpty() || (","+layout).contains(","+key+":");
+    }
+    void dashboardChanged() {
+        noticeRevision++;timeRevision++;knowledgeRevision++;
+        refresh();scheduleDateRefresh();
     }
     private void refresh(){refreshNotifications();refreshTime();refreshKnowledge();}
     private void refreshNotifications(){
-        if(!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
+        if(!homeShows("inbox")||!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
         int ticket=++noticeRevision;LocalDate day=LocalDate.now();noticeDay=day;
         io.execute(()->{
             if(ticket!=noticeRevision)return;
@@ -245,7 +291,7 @@ public final class MainActivity extends MojiActivity {
         });
     }
     private void refreshTime(){
-        if(!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
+        if(!homeShows("time")||!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
         int ticket=++timeRevision;LocalDate day=LocalDate.now();
         io.execute(()->{
             if(ticket!=timeRevision)return;
@@ -298,7 +344,7 @@ public final class MainActivity extends MojiActivity {
         });
     }
     private void refreshKnowledge(){
-        if(!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
+        if(!homeShows("web")||!foreground||!"home".equals(page)||homeCompose==null||io.isShutdown())return;
         int ticket=++knowledgeRevision;
         io.execute(()->{
             if(ticket!=knowledgeRevision)return;

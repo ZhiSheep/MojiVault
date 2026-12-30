@@ -17,6 +17,8 @@ internal data class SnapshotVersion(val id: String,val created: Long,val size: L
 internal class VpsConflict(val revision: Long?) : IOException("远端版本已变化。请保留本机数据并查看服务器版本。")
 internal class VpsHttpError(val status: Int): IOException(when(status) {
     401,403 -> "配对码或设备凭据无效，请检查服务器授权"
+    404 -> "服务器未提供该接口或版本不存在（HTTP 404）"
+    507 -> "服务器存储空间或快照配额不足（HTTP 507）"
     413 -> "服务器拒绝了超出上限的文件"
     else -> "服务器请求未完成（HTTP "+status+"）"
 })
@@ -42,12 +44,12 @@ internal class VpsClient(origin: String, private val token: String="", private v
         }
     }
     private val base=origin(origin)+"/home/moji/v1"
-    private fun request(path:String,auth:Boolean=true):Request.Builder {
+    internal fun request(path:String,auth:Boolean=true):Request.Builder {
         val r=Request.Builder().url(base+path).header("Cache-Control","no-store")
         if(auth){require(token.isNotBlank());r.header("Authorization","Bearer "+token)}
         return r
     }
-    private fun <T> call(req:Request, vararg codes:Int, block:(Response)->T):T =
+    internal fun <T> call(req:Request, vararg codes:Int, block:(Response)->T):T =
         http.newCall(req).execute().use { r ->
             if(r.code==409) {
                 val value=runCatching { objectBody(r).optLong("revision",-1) }.getOrDefault(-1)
@@ -61,6 +63,7 @@ internal class VpsClient(origin: String, private val token: String="", private v
     fun pair(code:String):String = call(request("/pair",false).post(JSONObject().put("code",code.trim()).body()).build(),200,201) {
         objectBody(it).getString("token").also { v -> require(v.length in 1..8192 && v.all { ch -> ch.code in 33..126 }) { "配对回执无效" } }
     }
+    fun status():ServerReport = call(request("/status").get().build(),200) { ServerReport(objectBody(it)) }
     fun snapshots():List<SnapshotVersion> = call(request("/snapshots").get().build(),200) { r ->
         val rows=objectBody(r).getJSONArray("snapshots")
         (0 until rows.length()).map { i -> val o=rows.getJSONObject(i)

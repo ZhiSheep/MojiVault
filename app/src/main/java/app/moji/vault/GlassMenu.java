@@ -1,6 +1,6 @@
 package app.moji.vault;
 
-import android.animation.ValueAnimator;
+import android.view.ViewTreeObserver;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Rect;
@@ -71,7 +71,9 @@ final class GlassMenu {
         private final List<View> siblings=new ArrayList<>();
         private final List<Integer> importance=new ArrayList<>();
         private FrameLayout panel;
-        private boolean closed,closing;
+        private int preferredWidth,naturalHeight,lastX,lastY;
+        private boolean closed,closing,revealed;
+        private final ViewTreeObserver.OnGlobalLayoutListener reposition=this::placeAndReveal;
         private Runnable afterClose;
 
         Overlay(Activity activity,View anchor,FrameLayout host,int background,int surface,int raised,int foreground,int muted){
@@ -108,32 +110,51 @@ final class GlassMenu {
             int cap=activity.getResources().getConfiguration().fontScale>=1.3f?host.getWidth()-d(24):d(256);
             int width=Math.max(1,Math.min(Math.min(desiredWidth,cap),host.getWidth()-d(24)));
             FrameLayout.LayoutParams size=new FrameLayout.LayoutParams(width,-2,Gravity.TOP|Gravity.LEFT);
-            panel.setAlpha(0f);addView(panel,size);requestFocus();
-            panel.post(()->placeAndReveal());
+            preferredWidth=width;panel.setAlpha(0f);addView(panel,size);requestFocus();
+            getViewTreeObserver().addOnGlobalLayoutListener(reposition);
+            panel.post(this::placeAndReveal);
         }
         private void placeAndReveal(){
             if(closing)return;
-            if(closed||!anchor.isAttachedToWindow()||getWidth()==0||getHeight()==0){close();return;}
+            if(closed||!anchor.isAttachedToWindow()){close();return;}
+            if(panel.getWidth()==0||panel.getHeight()==0)return;
             int[] a=new int[2],h=new int[2];anchor.getLocationOnScreen(a);host.getLocationOnScreen(h);
             Rect visible=new Rect();host.getWindowVisibleDisplayFrame(visible);
             int left=Math.max(d(8),visible.left-h[0]+d(8));
             int right=Math.min(getWidth()-d(8),visible.right-h[0]-d(8));
             int top=Math.max(d(8),visible.top-h[1]+d(8));
             int bottom=Math.min(getHeight()-d(8),visible.bottom-h[1]-d(8));
-            if(right-left<panel.getWidth()){left=d(8);right=getWidth()-d(8);}
+            if(right<=left){left=d(8);right=getWidth()-d(8);}
             if(bottom<=top){top=d(8);bottom=getHeight()-d(8);}
             int anchorRight=a[0]-h[0]+anchor.getWidth(),anchorTop=a[1]-h[1];
+            int gap=d(8);
+            int aboveSpace=anchorTop-gap-top;
+            int belowSpace=bottom-anchorTop-anchor.getHeight()-gap;
+            int available=Math.max(aboveSpace,belowSpace);
+            int heightLimit=available>=d(104)?Math.min(bottom-top,available):bottom-top;
+            int widthLimit=Math.max(1,Math.min(preferredWidth,right-left));
+            LayoutParams params=(LayoutParams)panel.getLayoutParams();
+            if(naturalHeight==0)naturalHeight=panel.getHeight();
+            int desiredHeight=naturalHeight>heightLimit?Math.max(1,heightLimit):LayoutParams.WRAP_CONTENT;
+            if(params.width!=widthLimit||params.height!=desiredHeight){
+                params.width=widthLimit;params.height=desiredHeight;panel.setLayoutParams(params);return;
+            }
             int x=Math.max(left,Math.min(anchorRight-panel.getWidth(),right-panel.getWidth()));
             int above=anchorTop-d(8)-panel.getHeight();
             int below=anchorTop+anchor.getHeight()+d(8);
-            boolean useAbove=above>=top||below+panel.getHeight()>bottom;
+            boolean useAbove=above>=top || (below+panel.getHeight()>bottom && aboveSpace>belowSpace);
             int y=Math.max(top,Math.min(useAbove?above:below,bottom-panel.getHeight()));
             float anchorCenterX=a[0]-h[0]+anchor.getWidth()/2f;
             float anchorCenterY=anchorTop+anchor.getHeight()/2f;
+            if(revealed && x==lastX && y==lastY)return;
+            lastX=x;lastY=y;
+            if(revealed)panel.animate().cancel();
             panel.setX(x);panel.setY(y);
             panel.setPivotX(Math.max(0,Math.min(panel.getWidth(),anchorCenterX-x)));
             panel.setPivotY(useAbove?panel.getHeight():0);
-            if(ValueAnimator.areAnimatorsEnabled()){
+            if(revealed){panel.setScaleX(1f);panel.setScaleY(1f);return;}
+            revealed=true;
+            if(Motion.enabled()){
                 panel.setAlpha(1f);
                 animate().alpha(1f).setDuration(180).setInterpolator(Motion.EASE_OUT).start();
                 panel.setScaleX(.97f);panel.setScaleY(.97f);
@@ -161,6 +182,7 @@ final class GlassMenu {
         }
         void close(){
             if(closed)return;closed=true;
+            if(getViewTreeObserver().isAlive())getViewTreeObserver().removeOnGlobalLayoutListener(reposition);
             afterClose=null;if(panel!=null)panel.animate().cancel();animate().cancel();
             for(int i=0;i<siblings.size();i++)siblings.get(i).setImportantForAccessibility(importance.get(i));
             ViewParent parent=getParent();if(parent instanceof ViewGroup)((ViewGroup)parent).removeView(this);

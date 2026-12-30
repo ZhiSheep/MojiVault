@@ -26,6 +26,9 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="image/*"/></intent-filter>
         </activity>
+        <activity android:name=".CloudActivity" android:exported="false" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <provider android:name=".ClipImageProvider" android:authorities="${applicationId}.clipimage" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".FeedActivity" android:exported="false" android:enableOnBackInvokedCallback="true" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".VaultAccessSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
         <activity android:name=".ShareActivity" android:exported="true" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" android:label="保存到知识库">
@@ -54,6 +57,11 @@
         </service>
         <service android:name=".ListenerRecoveryJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver android:name=".DayWidget" android:exported="false" android:label="墨记 · 近期安排">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/day_widget"/>
+        </receiver>
+        <service android:name=".ArchiveJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".VpsSyncJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
         <service android:name=".RemotePushService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>

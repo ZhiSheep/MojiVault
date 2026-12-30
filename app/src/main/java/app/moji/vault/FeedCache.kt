@@ -1,0 +1,84 @@
+package app.moji.vault
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import android.util.AtomicFile
+import java.io.File
+
+internal object FeedCache {
+    private var revision = 0L
+    private var helper: SQLiteOpenHelper? = null
+    private const val INSERT = "INSERT INTO articles(feed,title,url,body,seen,saved,published) VALUES(?,?,?,?,?,?,?)"
+
+    // SQLiteOpenHelper wraps onCreate in a transaction. Only retire the JSON after commit.
+    private fun database(ctx: Context): SQLiteDatabase {
+        if (helper == null) {
+            val app = ctx.applicationContext
+            val legacy = AtomicFile(File(app.noBackupFilesDir, "reading-feed.json"))
+            val candidate = object : SQLiteOpenHelper(app, File(app.noBackupFilesDir, "feeds.db").path, null, 1) {
+                override fun onCreate(db: SQLiteDatabase) {
+                    db.execSQL("CREATE TABLE articles(feed TEXT NOT NULL,title TEXT NOT NULL,url TEXT NOT NULL,body TEXT NOT NULL,seen INTEGER NOT NULL,saved INTEGER NOT NULL,published INTEGER NOT NULL,PRIMARY KEY(feed,url))")
+                    db.execSQL("CREATE INDEX unread ON articles(seen)")
+                    if (legacy.baseFile.exists() || File(legacy.baseFile.path + ".bak").exists()) {
+                        for (r in FeedLogic.legacy(String(legacy.readFully(), Charsets.UTF_8))) {
+                            db.execSQL(INSERT, arrayOf<Any>(r.feed,r.title,r.url,r.body,r.read,r.saved,r.published))
+                        }
+                    }
+                }
+                override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = error("Unsupported feed schema")
+            }
+            candidate.writableDatabase
+            helper = candidate
+            legacy.delete()
+        }
+        return checkNotNull(helper).writableDatabase
+    }
+
+    @Synchronized fun unread(ctx: Context): Long =
+        android.database.DatabaseUtils.longForQuery(database(ctx), "SELECT count(*) FROM articles WHERE seen=0", null)
+
+    @Synchronized fun read(ctx: Context): Pair<Long,List<Story>> =
+        revision to database(ctx).rawQuery("SELECT feed,title,url,body,seen,saved,published FROM articles ORDER BY rowid", null).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) add(Story(cursor.getString(0), cursor.getString(1),
+                    cursor.getString(2), cursor.getString(3), cursor.getInt(4) != 0,
+                    cursor.getInt(5) != 0, cursor.getLong(6)))
+            }
+        }
+
+    // Compare against the screen snapshot so a second reader cannot overwrite newer edits.
+    @Synchronized fun commit(ctx: Context, before: List<Story>, after: List<Story>, expected: Long): Long {
+        FeedLogic.checkRevision(revision, expected)
+        if (before == after) return revision
+        require(after.size <= 1800)
+        val old = before.associateBy { it.key }
+        val next = after.associateBy { it.key }
+        check(next.size == after.size)
+        val db = database(ctx)
+        db.beginTransaction()
+        try {
+            for (s in before) if (s.key !in next) {
+                check(db.delete("articles", "feed=? AND url=? AND seen=? AND saved=?",
+                    arrayOf(s.feed, s.url, if (s.read) "1" else "0", if (s.saved) "1" else "0")) == 1)
+            }
+            for (s in after) {
+                val prior = old[s.key]
+                if (prior == s) continue
+                if (prior == null) {
+                    db.execSQL(INSERT, arrayOf<Any>(s.feed,s.title,s.url,s.body,s.read,s.saved,s.published))
+                } else {
+                    val fields = android.content.ContentValues()
+                    if (s.read != prior.read) fields.put("seen",s.read)
+                    if (s.saved != prior.saved) fields.put("saved",s.saved)
+                    if (s.title != prior.title) fields.put("title",s.title)
+                    if (s.body != prior.body) fields.put("body",s.body)
+                    if (s.published != prior.published) fields.put("published",s.published)
+                    check(db.update("articles",fields,"feed=? AND url=?",arrayOf(s.feed,s.url)) == 1)
+                }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+        return ++revision
+    }
+}

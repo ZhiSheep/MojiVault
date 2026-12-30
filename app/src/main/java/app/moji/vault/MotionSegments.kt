@@ -1,5 +1,6 @@
 package app.moji.vault
 
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -46,10 +47,10 @@ internal fun MotionSegments(
         Canvas(Modifier.matchParentSize()) {
             val width = size.width / labels.size
             val corner = indicatorRadius.toPx().coerceAtMost(size.height / 2f)
-            drawRoundRect(indicator, topLeft = Offset(width * position, 0f), size = Size(width, size.height),
+            drawRoundRect(indicator, topLeft = Offset(width * (if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) labels.lastIndex - position else position), 0f), size = Size(width, size.height),
                 cornerRadius = CornerRadius(corner, corner))
         }
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
             labels.forEachIndexed { index, label ->
                 val active = index == chosen
                 Box(Modifier.weight(1f).heightIn(min = minimumHeight).clip(RoundedCornerShape(indicatorRadius))

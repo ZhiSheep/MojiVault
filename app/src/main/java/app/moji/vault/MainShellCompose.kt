@@ -76,7 +76,7 @@ import java.util.function.Consumer
 import java.util.function.IntConsumer
 import kotlinx.coroutines.flow.collect
 
-internal class MainSearchRow(val icon: String, val title: String, val subtitle: String, val action: Runnable)
+internal class MainSearchRow(val group: String, val icon: String, val title: String, val subtitle: String, val action: Runnable)
 private data class MainBackPreview(val source: String, val target: String, val progress: Float, val fromRight: Boolean)
 
 /** Screen chrome and user controls live in Compose; legacy Glass only paints the dock backdrop. */
@@ -118,7 +118,7 @@ internal class MainShellCompose(
                 PageStack(currentPage, visitedPages, backPreview, onPreviewSettled = { source, target ->
                     if (backPreview?.source == source && backPreview?.target == target) backPreview = null
                 }) { screen ->
-                    ScreenBody(screen, home, searchState, rows, focusSerial, dismissSerial,
+                    ScreenBody(screen, screen == currentPage, home, searchState, rows, focusSerial, dismissSerial,
                         onText = { onQuery.accept(it) },
                         onSubmit = { dismissKeyboard() }, onCommand = { command.accept(it) },
                         onStyle = onStyle, onTheme = onTheme, initialPreview = initialPreview, onPreview = onPreview,
@@ -211,7 +211,7 @@ private fun PageStack(page: String, visited: List<String>, preview: MainBackPrev
                     else visited.filter { it != preview.source && it != preview.target } + preview.target + preview.source
         pages.forEach { screen ->
             key(screen) {
-                val alpha by transition.animateFloat(
+                val opacity by transition.animateFloat(
                     transitionSpec = { if (Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
                     label = "$screen visibility"
                 ) { selected -> if (selected == screen) 1f else 0f }
@@ -222,19 +222,22 @@ private fun PageStack(page: String, visited: List<String>, preview: MainBackPrev
                     if (selected == screen) 0f else order.indexOf(screen).compareTo(order.indexOf(selected)) * 12f
                 }
                 val active = screen == page
-                val placed = if (preview != null) screen == preview.source || screen == preview.target else active || alpha > .001f
                 val semantics = if (active) Modifier else Modifier.clearAndSetSemantics { }
                 Box(Modifier.fillMaxSize().then(semantics).layout { measurable, constraints ->
                     // Keep the previous page measured so a back gesture can reveal it immediately.
                     val placeable = measurable.measure(constraints)
-                    layout(placeable.width, placeable.height) { if (placed) placeable.place(0, 0) }
+                    layout(placeable.width, placeable.height) {
+                        val visible = if (preview != null) screen == preview.source || screen == preview.target
+                            else active || opacity > .001f
+                        if (visible) placeable.place(0, 0)
+                    }
                 }.graphicsLayer {
                     if (preview != null && (screen == preview.source || screen == preview.target)) {
                         val direction = if (preview.fromRight) -1f else 1f
                         this.alpha = 1f
                         translationX = if (screen == preview.source) direction * size.width * preview.progress
                             else -direction * 24.dp.toPx() * (1f - preview.progress)
-                    } else { this.alpha = alpha; translationX = offset.dp.toPx() }
+                    } else { this.alpha = opacity; translationX = offset.dp.toPx() }
                 }) {
                     content(screen)
                 }
@@ -244,9 +247,10 @@ private fun PageStack(page: String, visited: List<String>, preview: MainBackPrev
 }
 
 @Composable
-private fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
+internal fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
     val apple = MojiTheme.referenceIcons
     val resource = when (name) {
+        "reorder" -> if (apple) R.drawable.phosphor_list else R.drawable.koboyo_menu
         "home" -> if (apple) R.drawable.phosphor_house else R.drawable.koboyo_house
         "grid" -> if (apple) R.drawable.phosphor_squares_four else R.drawable.lucide_layout_grid
         "settings" -> if (apple) R.drawable.phosphor_sliders_horizontal else R.drawable.koboyo_sliders_horizontal
@@ -275,7 +279,7 @@ private fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextFieldState, results: List<MainSearchRow>,
+private fun ScreenBody(page: String, current: Boolean, home: HomeCardsCompose?, searchState: TextFieldState, results: List<MainSearchRow>,
                        focusSerial: Int, dismissSerial: Int, onText: (String) -> Unit,
                        onSubmit: () -> Unit, onCommand: (String) -> Unit,
                        onStyle: IntConsumer, onTheme: IntConsumer, initialPreview: Boolean,
@@ -285,7 +289,8 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val query = searchState.text.toString()
+    val maxSlide = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
+    val query = if (page == "home") searchState.text.toString() else ""
     if (page == "home") LaunchedEffect(searchState) { snapshotFlow { searchState.text.toString() }.collect { onText(it) } }
     if (page == "home") {
         var handledFocus by remember { mutableIntStateOf(0) }
@@ -312,12 +317,12 @@ private fun ScreenBody(page: String, home: HomeCardsCompose?, searchState: TextF
                 "home" -> {
                     SearchInput(searchState, focus, onSubmit)
                     AnimatedContent(targetState = query.isBlank(), transitionSpec = {
-                        if (android.animation.ValueAnimator.areAnimatorsEnabled())
-                            (fadeIn(tween(160, delayMillis = 30)) + slideInVertically(tween(190)) { it / 25 }) togetherWith fadeOut(tween(100))
+                        if (Motion.enabled())
+                            (fadeIn(tween(160, delayMillis = 30)) + slideInVertically(tween(190)) { minOf(it / 25, maxSlide) }) togetherWith fadeOut(tween(100))
                         else fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
                     }, label = "home search") { empty ->
                         Column(Modifier.fillMaxWidth()) {
-                            if (empty) home?.Content() else SearchRows(results)
+                            if (empty) home?.Content(onCommand, current && query.isBlank()) else SearchRows(results)
                         }
                     }
                 }
@@ -416,19 +421,14 @@ private fun SearchInput(state: TextFieldState, focus: FocusRequester, onSubmit: 
             })
         }
     }
-    val fieldShape = if (MojiTheme.onyx || MojiTheme.ivory) RoundedCornerShape(50) else RoundedCornerShape(MojiTheme.corner(19))
-    Row(Modifier.fillMaxWidth().padding(top = 13.dp).clip(fieldShape).background(c.surface)
-        .heightIn(min = 48.dp).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        MainIcon("search",c.muted,Modifier.size(20.dp)); Spacer(Modifier.width(9.dp))
+    SearchFrame(Modifier.padding(top = 13.dp), if (value.isEmpty()) null else ({ clearSearchState(state) })) {
         InterceptPlatformTextInput(privateInput) {
             BasicTextField(state = state, modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "搜索工具、账号或笔记" },
-                lineLimits = TextFieldLineLimits.SingleLine, textStyle = TextStyle(color = c.foreground,fontSize = 14.sp), cursorBrush = SolidColor(c.accent),
+                lineLimits = TextFieldLineLimits.SingleLine, textStyle = TextStyle(color = c.foreground,fontSize = 16.sp), cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false), onKeyboardAction = { onSubmit() },
-                decorator = { inner -> Box { if(value.isEmpty()) Text("搜索工具、账号或笔记",color = c.muted,fontSize = 14.sp); inner() } })
+                decorator = { inner -> Box { if(value.isEmpty()) Text("搜索工具、账号或笔记",color = c.muted,fontSize = 16.sp); inner() } })
         }
-        if(value.isNotEmpty()) Box(Modifier.size(48.dp).clickable { clearSearchState(state) }.semantics { contentDescription = "清除搜索" }, contentAlignment = Alignment.Center) {
-            MainIcon("close",c.muted,Modifier.size(16.dp))
-        } else Spacer(Modifier.width(12.dp))
+
     }
 }
 
@@ -439,21 +439,25 @@ private fun clearSearchState(state: TextFieldState) {
 @Composable
 private fun SearchRows(rows: List<MainSearchRow>) {
     val c = MojiTheme.colors
-    Spacer(Modifier.height(10.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(23))).background(c.surface).padding(horizontal = 12.dp)) {
-        rows.forEachIndexed { index, item ->
-            if(index > 0) Spacer(Modifier.fillMaxWidth().height(1.dp).background(c.line))
-            SettingsRow(item.icon,item.title,item.subtitle, {item.action.run()}, false)
+    rows.groupBy { it.group }.forEach { (name, group) ->
+        GroupTitle(if (group.size > 1) "$name  ·  ${group.size}" else name)
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(MojiTheme.corner(20)))
+            .background(c.surface).padding(horizontal = 12.dp)) {
+            group.forEachIndexed { index, item ->
+                if (index > 0) Spacer(Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(c.line))
+                SettingsRow(item.icon, item.title, item.subtitle, { item.action.run() }, false)
+            }
         }
     }
 }
-private data class ToolItem(val icon: String, val title: String, val subtitle: String, val key: String)
-private val tools = listOf(ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
-    ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("config","配置中心","规则文件与 AI 规范","config"),ToolItem("clock","时间记录","日期与倒计时","time"),
+internal data class ToolItem(val icon: String, val title: String, val subtitle: String, val key: String)
+private val defaultTools = listOf(ToolItem("book-open-text","云端资料库","笔记与网页同步","cloudKB"),ToolItem("vault","加密剪贴板","设备间安全传递","cloudClip"),ToolItem("globe","我的服务器","运行状态、提醒与迁移","server"),ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
+    ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("globe","RSS 阅读","未读与稍后阅读","rss"),ToolItem("clock","时间记录","日期与倒计时","time"),
     ToolItem("calendar","订阅日历","订阅、日历和账单","showcase"),ToolItem("receipt","小票机","把一天装进小票","receipt"),
     ToolItem("book-open-text","微信读书","书架与阅读记录","content"))
 @Composable
 private fun Tools(onCommand: (String)->Unit) {
+    val tools = OrderedTools(defaultTools)
     val c = MojiTheme.colors
     if (MojiTheme.designed) {
         Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -516,7 +520,8 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
         SettingsRow("shield","进入密码库时验证","选择直接进入或使用主密码",{onCommand("shield")})
     }
     GroupTitle("数据"); SettingsGroup {
-        SettingsRow("backup","备份与恢复","订阅、笔记、时间记录和密码库",{onCommand("backup")})
+        SettingsRow("backup","备份中心","本机版本、定时备份与 WebDAV",{onCommand("backup")})
+        Divider(); SettingsRow("globe","我的服务器","VPS、订阅提醒与 RSS 数据库",{onCommand("server")})
     }
     GroupTitle("隐私"); SettingsGroup {
         val c = MojiTheme.colors
@@ -536,7 +541,7 @@ private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Bool
     }
     GroupTitle("通知与知识库"); SettingsGroup {
         SettingsRow("bell","通知记录范围","选择应用、记录内容与推广处理",{onCommand("sources")})
-        Divider(); SettingsRow("bell","远程推送","Google 推送测试与设备注册",{onCommand("remotePush")})
+        Divider(); SettingsRow("bell","到期提醒","服务器同步与 Google 推送",{onCommand("server")})
         Divider(); SettingsRow("book-open-text","管理知识库","笔记、网页、文件夹与标签",{onCommand("bookmarks")})
         Divider()
         val activity=LocalActivity.current

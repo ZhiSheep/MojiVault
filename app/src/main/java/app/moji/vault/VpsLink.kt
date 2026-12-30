@@ -86,13 +86,17 @@ internal object VpsLink {
     fun events(c:Context,now:Instant,zone:ZoneId):JSONArray {
         val today=now.atZone(zone).toLocalDate()
         val snap=SubscriptionStore.get(c).load(YearMonth.from(today),today)
+        val rules=c.getSharedPreferences("subscription-alerts",0).all
         val paid=snap.payments.map { it.key() }.toHashSet()
         data class Due(val plan:SubscriptionMath.Plan,val date:LocalDate,val at:Long)
         val queue=PriorityQueue(compareBy<Due>{it.at}.thenBy{it.plan.id})
         fun enqueue(plan:SubscriptionMath.Plan,from:LocalDate) {
+            val lead=rules["lead-"+plan.id] as? Int ?: 0
+            if(lead<0)return
+            val minute=rules["minute-"+plan.id] as? Int ?: 540
             var d=SubscriptionMath.next(plan,from)
             while(d!=null && d.year<=2100) {
-                val at=d.atTime(9,0).atZone(zone).toEpochSecond()
+                val at=ReminderTiming.at(d,lead,minute,zone,now)
                 if(at>now.epochSecond && SubscriptionMath.key(plan.id,d) !in paid){queue.add(Due(plan,d,at));return}
                 d=SubscriptionMath.next(plan,d.plusDays(1))
             }
@@ -129,8 +133,12 @@ internal object VpsLink {
 
 /** The paired device owns its write baseline and reminder revision. A read never acknowledges a write. */
 internal class VpsDeviceState(private val p:SharedPreferences, private val api:VpsClient) {
-    fun upload(file:File) {
-        val parent=p.getString("base","none")!!
+    fun upload(file:File) = send(file,p.getString("base","none")!!)
+    fun appendConfirmed(file:File,parent:String) {
+        check(p.getString("outgoing",null)==file.name)
+        send(file,parent)
+    }
+    private fun send(file:File,parent:String) {
         // Keep the same encrypted bytes for an explicit retry after a lost acknowledgement.
         val waiting=p.getString("outgoing",null)
         if(waiting!=null && waiting!=file.name)

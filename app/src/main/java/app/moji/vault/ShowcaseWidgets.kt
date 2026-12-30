@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -57,7 +59,21 @@ internal fun SampleRichAmount(cents: Long, size: TextUnit, color: Color, modifie
         withStyle(SpanStyle(fontSize=size,fontWeight=FontWeight.Bold)){append(amount.substring(1,if(dot<0)amount.length else dot))}
         if(dot>=0)withStyle(SpanStyle(fontSize=size*.55f,fontWeight=FontWeight.SemiBold)){append(amount.substring(dot))}
     }
-    Text(formatted,modifier=modifier,color=color,maxLines=1,style=TextStyle(fontFeatureSettings="tnum"))
+    val direction = numberAscending(cents)
+    val style = TextStyle(color = color, fontFeatureSettings = "tnum")
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        if (!Motion.enabled() || dot < 1 || cents < 0 ||
+            measure.measure(formatted, style, maxLines = 1).size.width + amount.length > constraints.maxWidth) {
+            Text(formatted, maxLines = 1, style = style, overflow = TextOverflow.Ellipsis)
+        } else Row(Modifier.clearAndSetSemantics { contentDescription = amount }) {
+            Text("¥", Modifier.alignByBaseline(), style = style, fontSize = size*.55f, fontWeight = FontWeight.Medium)
+            RollingDigits(amount.substring(1,dot), style.copy(fontSize=size, fontWeight=FontWeight.Bold),
+                true, direction, Modifier.alignByBaseline())
+            RollingDigits(amount.substring(dot), style.copy(fontSize=size*.55f, fontWeight=FontWeight.SemiBold),
+                true, direction, Modifier.alignByBaseline())
+        }
+    }
 }
 
 @Composable
@@ -145,6 +161,7 @@ internal fun SampleReceipt(item:SubscriptionMath.Entry,wallets:List<Subscription
                 ReportBar("已确认",SubscriptionMath.amount(sum.confirmedCny,"CNY"),sum.confirmedCny/total,Color(0xff8baee9));Spacer(Modifier.height(14.dp))
                 ReportBar("待确认",SubscriptionMath.amount(sum.pendingCny(),"CNY"),sum.pendingCny()/total,Color(0xffe5a286))
             }
+            AnnualReport(state)
             Text("本月订阅",Modifier.padding(top=24.dp,bottom=10.dp),color=ink,fontSize=16.sp,fontWeight=FontWeight.SemiBold)
             if(entries.isEmpty())Text("这个月还没有记录",color=secondary,fontSize=13.sp)
             entries.sortedByDescending{it.cnyMinor?:0L}.forEach{item->SampleReceipt(item,state.wallets,Modifier.padding(bottom=8.dp)){state.dialog=ShowcaseDialog.Detail(item)}}
@@ -162,5 +179,40 @@ internal fun SampleReceipt(item:SubscriptionMath.Entry,wallets:List<Subscription
             if(state.wallets.isEmpty())Text("添加钱包，记录订阅使用的账户",color=Color.White.copy(alpha=.88f),fontSize=14.sp)
             state.wallets.forEach{w->SampleWalletCard(w.name,SubscriptionMath.amount(w.balanceMinor,w.currency),w.cnyMinor?.takeIf{w.currency!="CNY"}?.let{"参考 ${SubscriptionMath.amount(it,"CNY")}"}?:"手动记录的余额",w.dark,Modifier.fillMaxWidth(),w.brand){state.dialog=ShowcaseDialog.WalletEditor(w)};Spacer(Modifier.height(12.dp))}
         }
+    }
+}
+
+@Composable private fun AnnualReport(state:ShowcaseState){
+    val year=state.month.year
+    val chart=androidx.compose.runtime.produceState<List<SubscriptionMath.Summary>>(emptyList(),year,state.plans,state.payments){
+        val plans=state.plans
+        val payments=state.payments
+        value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default){
+            (1..12).map{month->SubscriptionMath.summarize(SubscriptionMath.inMonth(plans,payments,java.time.YearMonth.of(year,month)))}
+        }
+    }.value
+    if(chart.size!=12)return
+    Column(Modifier.fillMaxWidth().padding(top=14.dp).clip(RoundedCornerShape(23.dp)).background(Color.White.copy(alpha=.91f)).padding(18.dp)){
+        val total=chart.sumOf{it.totalCny}
+        val missing=chart.sumOf{it.unconverted}
+        Text("${year} 年预计总额 · 含已确认",color=secondary,fontSize=12.sp)
+        SampleRichAmount(total,26.sp,ink)
+        val peak=chart.maxOf{it.totalCny}.coerceAtLeast(1L)
+        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(3.dp)){
+            chart.forEachIndexed{index,sum->
+                val focused=index+1==state.month.monthValue
+                Column(Modifier.weight(1f).clickable(enabled=!state.busy){
+                    state.changeMonth((index+1-state.month.monthValue).toLong())
+                }.semantics{contentDescription="${index+1} 月 "+SubscriptionMath.amount(sum.totalCny,"CNY")},horizontalAlignment=Alignment.CenterHorizontally){
+                    Box(Modifier.fillMaxWidth().height(58.dp),contentAlignment=Alignment.BottomCenter){
+                        Spacer(Modifier.fillMaxWidth(.72f).height((2+56*sum.totalCny.toFloat()/peak).dp)
+                            .background(if(focused)Color(0xff496bbe) else Color(0xffccd6ea),RoundedCornerShape(4.dp)))
+                    }
+                    Text((index+1).toString(),color=if(focused)ink else secondary,fontSize=10.sp)
+                }
+            }
+        }
+        Text("已确认 "+SubscriptionMath.amount(chart.sumOf{it.confirmedCny},"CNY")+
+            if(missing>0)" · ${missing} 笔未换算" else "",Modifier.padding(top=9.dp),color=secondary,fontSize=12.sp)
     }
 }

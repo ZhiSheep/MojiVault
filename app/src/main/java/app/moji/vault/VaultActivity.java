@@ -270,7 +270,7 @@ public final class VaultActivity extends MojiActivity {
             @Override public void save(String service,String user,String password,String website,boolean remove){
                 Uri cleanup=sample!=null&&remove?sample.source:null;
                 change(open->VaultStore.save(VaultActivity.this,open,existing==null?null:existing.id,service,user,password,website,sample!=null?"截图导入":existing!=null?"手动更新":"手动录入"),id->{
-                    capture=null;editDirty=false;accountId=id;accountFrom=Page.LIBRARY;detail();say("已保存");
+                    capture=null;editDirty=false;accountId=id;accountFrom=Page.LIBRARY;detail();Ui.confirm(VaultActivity.this,"已保存");
                     if(cleanup!=null)ScreenshotCleanup.offer(VaultActivity.this,cleanup);
                 });
             }
@@ -295,7 +295,7 @@ public final class VaultActivity extends MojiActivity {
             @Override public void searchHistory(){scope=a.id;historyQuery="";secretSearch=false;visibleCount=60;historyOffset=0;history();}
             @Override public void remove(){
                 dialog=VaultUi.show(VaultUi.dialog(VaultActivity.this).setTitle("移除这个账号？").setMessage(a.service+" 的本机记录和全部历史版本都会移除。")
-                    .setNegativeButton("取消",null).setPositiveButton("移除",(d,w)->change(s->{VaultStore.remove(VaultActivity.this,s,a.id);return "";},id->{accountId="";library();})));
+                    .setNegativeButton("取消",null).setPositiveButton("移除",(d,w)->change(s->{VaultStore.remove(VaultActivity.this,s,a.id);return "";},id->{accountId="";library();Ui.confirm(VaultActivity.this,"已移除账号");})));
             }
         });
     }

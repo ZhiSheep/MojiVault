@@ -90,11 +90,7 @@ internal class NotificationSourcesCompose(private val owner: NotificationsActivi
             NText("应用来源",20,true,modifier=Modifier.weight(1f).semantics { heading() })
             if (rows != null) NText("$enabled / ${rows.size} 个已开启",12,color=c.muted)
         }
-        TextField(value=query,onValueChange=onQuery,modifier=Modifier.fillMaxWidth().padding(top=9.dp),singleLine=true,
-            placeholder={Text("搜索应用名称或包名")}, colors=TextFieldDefaults.colors(
-                focusedContainerColor=c.raised,unfocusedContainerColor=c.raised,focusedIndicatorColor=Color.Transparent,
-                unfocusedIndicatorColor=Color.Transparent,focusedTextColor=c.foreground,unfocusedTextColor=c.foreground),
-            shape=androidx.compose.foundation.shape.RoundedCornerShape(MojiTheme.corner(25)))
+        MojiSearch(query, onQuery, "搜索应用名称或包名", Modifier.padding(top = 9.dp))
         Spacer(Modifier.height(8.dp))
         when {
             failure -> NText("来源列表暂时无法读取，可使用规则文件导入。",12,color=c.muted)

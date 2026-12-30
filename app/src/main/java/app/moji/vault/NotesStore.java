@@ -46,6 +46,16 @@ final class NotesStore extends SQLiteOpenHelper {
         return all;
     }
     List<Row> rows(String query,String folder,int limit){
+        return rows(query,folder,limit,java.util.Collections.emptySet());
+    }
+    List<Row> rows(String query,String folder,int limit,java.util.Set<Long> pins){
+        String order="modified DESC,id DESC";
+        if(!pins.isEmpty()){
+            StringBuilder ids=new StringBuilder();
+            for(long id:pins){if(ids.length()>0)ids.append(',');ids.append(id);}
+            order="CASE WHEN id IN ("+ids+") THEN 0 ELSE 1 END,"+order;
+        }
+
         String selection=null;String[] args=null;
         if(!query.trim().isEmpty()){
             String term="%"+query.trim().replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
@@ -57,8 +67,11 @@ final class NotesStore extends SQLiteOpenHelper {
             args=args==null?new String[]{folder}:java.util.Arrays.copyOf(args,args.length+1);args[args.length-1]=folder;
         }
         List<Row> all=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().query("note",COLUMNS,selection,args,null,null,"modified DESC,id DESC",limit>0?String.valueOf(limit):null)){while(c.moveToNext())all.add(new Row(c));}
+        try(Cursor c=getReadableDatabase().query("note",COLUMNS,selection,args,null,null,order,limit>0?String.valueOf(limit):null)){while(c.moveToNext())all.add(new Row(c));}
         return all;
+    }
+    Row created(String token){
+        try(Cursor c=getReadableDatabase().query("note",COLUMNS,"creation_token=?",new String[]{token},null,null,null)){return c.moveToFirst()?new Row(c):null;}
     }
     Row find(long id){
         try(Cursor c=getReadableDatabase().query("note",COLUMNS,"id=?",new String[]{String.valueOf(id)},null,null,null)){return c.moveToFirst()?new Row(c):null;}

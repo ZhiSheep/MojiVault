@@ -114,15 +114,7 @@ internal class KnowledgeSearchCompose @JvmOverloads constructor(activity: Activi
     val view=ComposeView(activity).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
         setContent { MojiTheme(Ui.style(activity),Ui.theme(activity)) {
-            val c=MojiTheme.colors
-            Row(Modifier.fillMaxWidth().heightIn(min=49.dp).background(c.raised,RoundedCornerShape(MojiTheme.corner(16))).padding(start=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search),null,Modifier.size(21.dp),colorFilter=ColorFilter.tint(c.muted))
-                BasicTextField(value=searchText,onValueChange={ searchText=it; onChange.accept(it) },modifier=Modifier.weight(1f).padding(start=10.dp,top=12.dp,bottom=12.dp).semantics{contentDescription=description},
-                    singleLine=true,textStyle=TextStyle(color=c.foreground,fontSize=16.sp),cursorBrush=SolidColor(c.accent),
-                    keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={submit.run()}),
-                    decorationBox={inner->Box {if(searchText.isEmpty())Text(hint,color=c.muted,fontSize=16.sp);inner()}})
-                if(searchText.isNotEmpty()) Box(Modifier.size(48.dp).clickable { searchText="";onChange.accept("") }.semantics{contentDescription="清除搜索"},contentAlignment=Alignment.Center){Image(painterResource(if(Ui.referenceIcons(activity))R.drawable.phosphor_x else R.drawable.koboyo_x),null,Modifier.size(18.dp),colorFilter=ColorFilter.tint(c.muted))}
-            }
+            MojiSearch(searchText, ::setText, hint, description = description, submit = { submit.run() })
         } }
     }
     fun setText(value:String) {if(searchText!=value){searchText=value;onChange.accept(value)}}

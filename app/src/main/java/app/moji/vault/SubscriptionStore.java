@@ -52,7 +52,7 @@ final class SubscriptionStore extends SQLiteOpenHelper {
             while(c.moveToNext())wallets.add(new SubscriptionMath.Wallet(c.getLong(0),c.getString(1),c.getString(2),c.getLong(3),nullableLong(c,4),c.getString(5),c.getInt(6)!=0));
         }
         try(Cursor c=db.rawQuery("SELECT plan_id,due_day,amount,currency,cny FROM payment WHERE (due_day>=? AND due_day<?) OR due_day>=? ORDER BY due_day",
-                new String[]{month.atDay(1).toString(),month.plusMonths(1).atDay(1).toString(),today.toString()})) {
+                new String[]{month.atDay(1).withDayOfYear(1).toString(),month.atDay(1).withDayOfYear(1).plusYears(1).toString(),today.toString()})) {
             while(c.moveToNext())payments.add(new SubscriptionMath.Payment(c.getLong(0),LocalDate.parse(c.getString(1)),c.getLong(2),c.getString(3),nullableLong(c,4)));
         }
         return new Snapshot(plans,wallets,payments);

@@ -41,7 +41,9 @@ internal object LocalVersions {
         var removed = 0
         for (ext in listOf("mojibak", "mojirss")) {
             for (file in list(c).filter { it.extension == ext }.drop(KEEP)) {
-                if (file.name != queued) {
+                val transfers=c.getSharedPreferences("archive-delivery",0)
+                if (file.name != queued && transfers.getString(file.name+".1",null)==null &&
+                    transfers.getString(file.name+".2",null)==null) {
                     if (!file.delete()) throw IOException("部分旧版本未能删除，请重试")
                     removed++
                 }

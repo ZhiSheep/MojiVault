@@ -45,45 +45,20 @@ internal object NotificationSegments {
 }
 
 @Composable
-internal fun Segments(labels: Array<String>, selected: Int, select: IntConsumer) {
-    val colors = MojiTheme.colors
+internal fun Segments(labels: Array<String>, selected: Int, select: IntConsumer) =
+    Segments(labels, selected, select, true)
+
+@Composable
+internal fun Segments(labels: Array<String>, selected: Int, select: IntConsumer, enabled: Boolean) {
+    val c = MojiTheme.colors
     val apple = MojiTheme.style == 2
-    if (MojiTheme.style == 1 || MojiTheme.style == 3) {
-        MotionSegments(labels.toList(), selected, colors.raised, MojiTheme.subtleSelection,
-            colors.foreground, colors.muted, 14.dp, 10.dp, Role.Tab, 48.dp) { select.accept(it) }
-        return
-    }
-    val selectedColor = if (apple) {
-        if (MojiTheme.isDark) lerp(colors.raised, colors.foreground, .14f)
-        else colors.surface
-    } else colors.action
-    Row(
-        modifier = Modifier.fillMaxWidth().background(colors.raised, RoundedCornerShape(MojiTheme.corner(if (apple) 12 else 26)))
-            .padding(3.dp).selectableGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        labels.forEachIndexed { index, label ->
-            val on = index == selected
-            Box(
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (on) selectedColor else Color.Transparent, RoundedCornerShape(MojiTheme.corner(if (apple) 9 else 23)))
-                    .selectable(selected = on, role = Role.Tab, onClick = { select.accept(index) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp, vertical = 8.dp),
-                    style = TextStyle(
-                        color = if (on) { if (apple) colors.foreground else colors.onAction } else colors.muted,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
+    val subtle = apple || MojiTheme.style == 1 || MojiTheme.style == 3
+    val radius = MojiTheme.corner(if (apple) 12 else 20)
+    MotionSegments(labels.toList(), selected, c.raised,
+        when {
+            apple && !MojiTheme.isDark -> c.surface
+            subtle -> MojiTheme.subtleSelection
+            else -> c.action
+        }, if (subtle) c.foreground else c.onAction, c.muted,
+        radius, (radius - 4.dp).coerceAtLeast(4.dp), Role.Tab, 48.dp, enabled) { select.accept(it) }
 }

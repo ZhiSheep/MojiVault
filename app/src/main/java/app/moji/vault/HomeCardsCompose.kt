@@ -48,8 +48,8 @@ internal class HomeCardsCompose(
     private val onKnowledge: Runnable,
 ) {
     private var data by mutableStateOf(HomeSnapshot())
-    @Composable fun Content() {
-        HomeCards(data, onTime, onNotification, onKnowledge)
+    @Composable fun Content(go: (String) -> Unit, current: Boolean) {
+        Dashboard(data,go,onTime,current) { HomeCards(data, onTime, onNotification, onKnowledge) }
     }
 
     fun updateTime(name: String, caption: String, number: String, unit: String, description: String) {
@@ -74,7 +74,7 @@ internal class HomeCardsCompose(
     fun updateKnowledgeCaption(caption: String) { data = data.copy(knowledgeCaption = caption) }
 }
 
-private data class HomeSnapshot(
+internal data class HomeSnapshot(
     val name: String = "记录一个重要的日子", val caption: String = "日期、纪念日与倒计时",
     val number: String = "", val unit: String = "", val count: String = "—", val source: String = "正在读取",
     val notificationBars: List<Int> = emptyList(), val notificationHours: List<Int> = emptyList(),
@@ -222,8 +222,7 @@ private fun CoralHome(data: HomeSnapshot, onTime: Runnable, onNotification: Runn
             .padding(20.dp)) {
             Text("今日通知", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.Bottom) {
-                Text(data.count, color = c.foreground, fontSize = 44.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                MetricNumber(data.count, 44.sp, c.foreground, FontWeight.Bold)
                 if (data.count != "—") Text("条", Modifier.padding(start = 5.dp, bottom = 8.dp), color = c.muted, fontSize = 16.sp)
             }
             Text(data.source, color = c.muted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -270,8 +269,7 @@ private fun OnyxHome(data: HomeSnapshot, onTime: Runnable, onNotification: Runna
             .padding(top = 24.dp, bottom = 8.dp)) {
             Text("今日通知", color = c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Row(Modifier.padding(top = 5.dp), verticalAlignment = Alignment.Bottom) {
-                Text(data.count, color = c.foreground, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                MetricNumber(data.count, 48.sp, c.foreground, FontWeight.ExtraBold)
                 if (data.count != "—") Text("条", Modifier.padding(start = 5.dp, bottom = 9.dp),
                     color = c.muted, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
@@ -399,8 +397,7 @@ private fun WorkspaceMetric(title: String, value: String, unit: String, descript
         .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 7.dp)) {
         Text(title, color = c.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(Modifier.padding(top = 7.dp), verticalAlignment = Alignment.Bottom) {
-            Text(value, Modifier.weight(1f, fill = false), color = MojiTheme.numberColor, fontSize = if (value.length > 4) 19.sp else 23.sp,
-                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFeatureSettings = "tnum"))
+            MetricNumber(value, if (value.length > 4) 19.sp else 23.sp, MojiTheme.numberColor, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
             if (unit.isNotEmpty() && value != "—") Text(unit, Modifier.padding(start = 3.dp, bottom = 3.dp), color = c.muted, fontSize = 10.sp, maxLines = 1)
         }
     }
@@ -440,9 +437,7 @@ private fun HomeWidget(title: String, value: String, unit: String, caption: Stri
         Spacer(Modifier.height(if (minimal) 8.dp else 14.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
-                Text(value, Modifier.weight(1f, fill = false), color = c.foreground, fontSize = if (minimal) 24.sp else 30.sp,
-                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFeatureSettings = "tnum"))
+                MetricNumber(value, if (minimal) 24.sp else 30.sp, c.foreground, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
                 Text(unit, modifier = Modifier.padding(start = 5.dp, bottom = 4.dp), color = c.muted, fontSize = 12.sp)
             }
             if (showDistribution) {

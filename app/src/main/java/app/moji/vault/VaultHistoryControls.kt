@@ -71,17 +71,8 @@ internal object VaultHistoryControls {
                 Text(owner.user.ifEmpty { "未填写账号" }, Modifier.padding(top = 2.dp), color = c.muted, fontSize = 14.sp)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp).background(c.surface, RoundedCornerShape(MojiTheme.corner(17))).padding(3.dp)) {
-            for (choice in listOf(false, true)) {
-                val activeChoice = choice == secret
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).background(if (activeChoice) c.tint else androidx.compose.ui.graphics.Color.Transparent,
-                    RoundedCornerShape(MojiTheme.corner(14))).selectable(selected = activeChoice, role = Role.Tab) { if (!activeChoice) actions.mode(choice) },
-                    contentAlignment = Alignment.Center) {
-                    Text(if (choice) "按密码片段" else "按账号", color = if (activeChoice) c.accent else c.muted,
-                        fontSize = 14.sp, fontWeight = if (activeChoice) FontWeight.SemiBold else FontWeight.Normal)
-                }
-            }
-        }
+        Spacer(Modifier.height(12.dp))
+        Segments(arrayOf("按账号", "按密码片段"), if (secret) 1 else 0) { actions.mode(it == 1) }
         VaultPrivateTextInput {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 49.dp)
                 .background(c.raised, RoundedCornerShape(MojiTheme.corner(22))).padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.CenterStart) {

@@ -24,6 +24,17 @@ final class DavConnection {
         this.secret = secret;
     }
 
+    private static String alias(String profile) {
+        if ("scheduled-archive".equals(profile)) return "moji.scheduled.archive.v1";
+        return "webdav".equals(profile)?ALIAS:"moji.vps.pair.v1";
+    }
+
+    static synchronized void clearScheduleKey() throws Exception {
+        KeyStore store=KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        store.deleteEntry(alias("scheduled-archive"));
+    }
+
     private static SecretKey key(String alias,boolean create) throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -47,7 +58,7 @@ final class DavConnection {
         byte[] data = Base64.decode(stored, Base64.NO_WRAP);
         if (data.length < 29) throw new IOException("网盘连接设置已损坏，请重新设置。");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key("webdav".equals(profile)?ALIAS:"moji.vps.pair.v1",false), new GCMParameterSpec(128, data, 0, 12));
+        cipher.init(Cipher.DECRYPT_MODE, key(alias(profile),false), new GCMParameterSpec(128, data, 0, 12));
         byte[] bytes = cipher.doFinal(data, 12, data.length - 12);
         try {
             JSONArray values = new JSONArray(new String(bytes, StandardCharsets.UTF_8));
@@ -64,7 +75,7 @@ final class DavConnection {
     }
     private void write(Context context,String profile) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key("webdav".equals(profile)?ALIAS:"moji.vps.pair.v1",true));
+        cipher.init(Cipher.ENCRYPT_MODE, key(alias(profile),true));
         byte[] iv = cipher.getIV();
         if (iv.length != 12) throw new IOException("设备不支持此凭据加密方式。");
         byte[] bytes = new JSONArray().put(url).put(user).put(secret).toString().getBytes(StandardCharsets.UTF_8);

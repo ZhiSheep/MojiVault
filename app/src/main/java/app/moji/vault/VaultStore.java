@@ -267,6 +267,14 @@ final class VaultStore {
         }
     }
 
+    static int archiveCount(byte[] plain) throws IOException { return decode(plain).size(); }
+    static int previewLegacy(byte[] encrypted,char[] pass) throws Exception {
+        check(encrypted);
+        if(deviceFormat(encrypted))throw new IOException("设备专用文件无法作为旧版备份导入");
+        byte[] salt=Arrays.copyOfRange(encrypted,MAGIC.length,MAGIC.length+SALT);
+        try(Session source=derive(pass,salt)){return decrypt(encrypted,source).size();}
+    }
+
     /** Import the old portable vault format without replacing the current password or unrelated app data. */
     static synchronized int restoreLegacy(Context c,byte[] encrypted,char[] sourcePass,char[] localPass) throws Exception {
         check(encrypted);

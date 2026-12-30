@@ -70,27 +70,23 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
     var visibleLimit by remember { mutableIntStateOf(limit) }
     DisposableEffect(queryState) { onDispose { queryState.edit { replace(0, length, "") } } }
     val queryChange = remember(actions) { InputTransformation { visibleLimit = 60; actions.queryChanged(asCharSequence().toString()) } }
-    val found = remember(accounts, query, favorites) {
-        accounts.asSequence().filter { !favorites || it.favorite }
+    val repeated=remember(accounts){
+        val groups=accounts.groupBy{it.versions.firstOrNull()?.password}
+        groups.filter{!it.key.isNullOrEmpty() && it.value.size>1}.values.flatten().map{it.id}.toSet()
+    }
+    var onlyRepeated by remember { mutableStateOf(false) }
+    val found = remember(accounts, query, favorites, onlyRepeated) {
+        accounts.asSequence().filter { (!favorites || it.favorite) && (!onlyRepeated || it.id in repeated) }
             .map { it to VaultSearch.identity(query, it) }.filter { it.second > 0 }
             .sortedWith(compareByDescending<Pair<VaultStore.Account, Int>> { it.second }
                 .thenByDescending { it.first.versions.firstOrNull()?.at ?: 0L }).map { it.first }.toList()
     }
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().background(c.raised, RoundedCornerShape(MojiTheme.corner(22)))
-            .padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            VaultSymbol(if (MojiTheme.referenceIcons) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search,
-                c.muted, Modifier.size(20.dp))
-            VaultPrivateTextInput {
-                Box(Modifier.weight(1f).heightIn(min = 48.dp).padding(start = 9.dp), contentAlignment = Alignment.CenterStart) {
-                    if (query.isEmpty()) Text("搜索名称、账号或网址", color = c.muted, fontSize = 16.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BasicTextField(state = queryState, inputTransformation = InputTransformation.maxLength(160).then(queryChange),
-                        lineLimits = TextFieldLineLimits.SingleLine, textStyle = androidx.compose.ui.text.TextStyle(color = c.foreground, fontSize = 16.sp),
-                        cursorBrush = SolidColor(c.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
-                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索名称、账号或网址" })
-                }
-            }
+        SearchFrame(onClear = if (query.isEmpty()) null else ({
+            queryState.edit { replace(0, length, "") }
+            visibleLimit = 60
+            actions.queryChanged("")
+        }), trailing = {
             val star = if (MojiTheme.referenceIcons) R.drawable.phosphor_star else R.drawable.koboyo_star
             Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(22)))
                 .background(if (favorites) c.tint else Color.Transparent).clickable { actions.favoriteFilter() }
@@ -99,15 +95,26 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
                 VaultSymbol(star, if (favorites) c.accent else c.foreground, Modifier.size(18.dp))
                 Spacer(Modifier.width(5.dp)); Text("星标", color = c.foreground, fontSize = 14.sp)
             }
+        }) {
+            VaultPrivateTextInput {
+                Box(Modifier.weight(1f).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) Text("搜索名称、账号或网址", color = c.muted, fontSize = 16.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BasicTextField(state = queryState, inputTransformation = InputTransformation.maxLength(160).then(queryChange),
+                        lineLimits = TextFieldLineLimits.SingleLine, textStyle = androidx.compose.ui.text.TextStyle(color = c.foreground, fontSize = 16.sp),
+                        cursorBrush = SolidColor(c.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "搜索名称、账号或网址" })
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.background(c.surface, RoundedCornerShape(MojiTheme.corner(16))).padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            VaultNavItem("账号", true, {})
-            VaultNavItem("历史密码", false) { actions.history() }
-        }
+        Segments(arrayOf("账号", "历史密码"), 0) { if (it == 1) actions.history() }
+        if(repeated.isNotEmpty())Text(
+            if(onlyRepeated)"显示全部密码" else "${repeated.size} 个账号使用了重复密码 · 查看",
+            Modifier.fillMaxWidth().clickable{onlyRepeated=!onlyRepeated}.padding(vertical=12.dp),
+            color=c.accent,fontSize=14.sp)
         Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (favorites) "星标账号" else "全部账号", Modifier.weight(1f), color = c.foreground,
+            Text(if(onlyRepeated)"重复密码" else if (favorites) "星标账号" else "全部账号", Modifier.weight(1f), color = c.foreground,
                 fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text("${found.size} 个", color = c.muted, fontSize = 13.sp)
         }
@@ -133,15 +140,6 @@ private fun LibraryScreen(activity: VaultActivity, accounts: List<VaultStore.Acc
                 }
             }
         }
-    }
-}
-
-@Composable private fun RowScope.VaultNavItem(label: String, selected: Boolean, action: () -> Unit) {
-    val c = MojiTheme.colors
-    Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(MojiTheme.corner(24)))
-        .background(if (selected) c.tint else Color.Transparent).clickable { action() }
-        .padding(horizontal = 16.dp).semantics { this.selected = selected }, contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) c.accent else c.muted, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 

@@ -140,6 +140,7 @@ public final class TimeActivity extends MojiActivity {
     }
     @Override protected void onResume(){super.onResume();resumed=true;stateSaved=false;if(savePoll!=null){clock.removeCallbacks(savePoll);clock.post(savePoll);}if(page==LIST&&body!=null&&resumedBefore)loadList();else if(page==DETAIL&&detail!=null){
         if(detailSheet!=null&&detailSheet.isShowing())updateClock();else loadDetail(detail.id,detailIsPast&&detailOccurrence!=null?detailOccurrence.date:null);}resumedBefore=true;scheduleClock();}
+    @Override protected void onStop(){super.onStop();DayWidget.refresh(this);}
     @Override protected void onPause(){resumed=false;openSerial++;if(openPending){openPending=false;generation++;}GlassCalendar.dismiss(this);GlassMenu.dismiss(this);clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(scrollLayer!=null)scrollLayer.removeCallbacks(syncVisible);visibleSyncQueued=false;super.onPause();}
     @Override protected void onDestroy(){generation++;clock.removeCallbacks(tick);if(savePoll!=null)clock.removeCallbacks(savePoll);if(sheetMotion!=null){sheetMotion.dispose();sheetMotion=null;}detailPanel=null;if(detailSheet!=null){android.app.Dialog old=detailSheet;detailSheet=null;old.dismiss();}
         if(page==EDIT&&!isChangingConfigurations()&&!busy&&(editingId==0||!editingImage.equals(originalImage)))TimeVisuals.releaseAsync(getApplicationContext(),editingImage);
@@ -452,7 +453,7 @@ public final class TimeActivity extends MojiActivity {
         GlassDialogs.show(GlassDialogs.builder(this).setTitle("删除这个时间记录？").setMessage(row.cycle==DateMath.ONCE?"已添加到系统日历的事件不会被删除。":"将删除这条重复记录及其历史；系统日历中的事件不会被删除。")
             .setNegativeButton("取消",null).setPositiveButton("删除",(dialog,which)->{
                 if(busy)return;busy=true;io.execute(()->{boolean deleted=false;try{deleted=DateRecords.get(this).remove(row.id,row.revision);if(deleted)TimeVisuals.releaseIfUnused(this,row.imageUri);}catch(RuntimeException ignored){}
-                    boolean ok=deleted;runOnUiThread(()->{busy=false;if(isDestroyed()||isFinishing())return;if(ok)showList();else Toast.makeText(this,"记录已变更或删除失败",Toast.LENGTH_SHORT).show();});});
+                    boolean ok=deleted;runOnUiThread(()->{busy=false;if(isDestroyed()||isFinishing())return;if(ok){showList();Ui.confirm(this,"已删除时间记录");}else Toast.makeText(this,"记录已变更或删除失败",Toast.LENGTH_SHORT).show();});});
             }));
     }
     private void hideKeyboard(){InputMethodManager ime=getSystemService(InputMethodManager.class);View focus=getCurrentFocus();if(ime!=null&&focus!=null)ime.hideSoftInputFromWindow(focus.getWindowToken(),0);}

@@ -157,6 +157,24 @@ internal object PersonalArchive {
             return Stage(db,vault,id)
         } catch (e: Throwable) { vault?.fill(0); db.close(); throw e }
     }
+    @Synchronized fun preview(c:Context,file:File,pass:CharArray,rollback:Boolean):String {
+        if(rollback) require(file in rollbacks(c))
+        return stage(c,file,if(rollback) BackupCipher.DEVICE else BackupCipher.APP,pass).use { data ->
+            val counts = listOf("plan" to "订阅","wallet" to "钱包","payment" to "缴费",
+                "note" to "笔记","bookmark" to "网页","date_record" to "时间记录").joinToString(" · ") { (table,label) ->
+                "$label ${android.database.DatabaseUtils.queryNumEntries(data.db,table)}"
+            }
+            val vault = when {
+                rollback -> "密码库将回到当时状态（含访问方式）"
+                data.vault==null -> "未包含密码库，保留本机账号"
+                else -> "密码库 ${VaultStore.archiveCount(data.vault)} 个账号，将替换本机账号和历史"
+            }
+            "$counts\n$vault"
+        }
+    }
+    @Synchronized fun verify(c:Context,file:File,pass:CharArray) {
+        stage(c,file,BackupCipher.APP,pass).use { }
+    }
     private fun locked(c: Context, body: (List<SQLiteDatabase>)->Unit) {
         val dbs=helpers(c).map { it.writableDatabase }
         fun lock(i:Int) {

@@ -54,6 +54,7 @@ internal class ShowcaseActivity : MojiActivity() {
         outState.putInt("page",state.page);outState.putString("month",state.month.toString());outState.putInt("day",state.selectedDay);super.onSaveInstanceState(outState)
     }
     override fun onResume() { super.onResume();SecurityWindow.apply(this,window);state.refreshDate() }
+    override fun onStop(){super.onStop();DayWidget.refresh(this)}
     override fun onDestroy() { state.dispose(); super.onDestroy() }
 }
 

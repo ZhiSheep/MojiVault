@@ -20,6 +20,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -121,23 +122,26 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
     }
     val c = design.colors
     // Material controls use the action/onAction pair, keeping their labels readable.
-    val scheme = if (safeTheme == 0) darkColorScheme(
-        primary = c.action, onPrimary = c.onAction, background = c.background,
-        primaryContainer = c.tint, onPrimaryContainer = c.foreground,
-        secondary = c.accent, onSecondary = c.background,
-        secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
-        tertiary = c.accent, onTertiary = c.background,
-        onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
-        surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
-    ) else lightColorScheme(
-        primary = c.action, onPrimary = c.onAction, background = c.background,
-        primaryContainer = c.tint, onPrimaryContainer = c.foreground,
-        secondary = c.accent, onSecondary = Color.White,
-        secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
-        tertiary = c.accent, onTertiary = Color.White,
-        onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
-        surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
-    )
+    val scheme = remember(design) {
+        val base = if (safeTheme == 0) darkColorScheme() else lightColorScheme()
+        fun contrast(fill: Color) = if (fill.luminance() > .179f) Color.Black else Color.White
+        base.copy(
+            primary = c.action, onPrimary = c.onAction, background = c.background,
+            primaryContainer = c.tint, onPrimaryContainer = c.foreground,
+            secondary = c.accent, onSecondary = contrast(c.accent),
+            secondaryContainer = c.tint, onSecondaryContainer = c.foreground,
+            tertiary = c.accent, onTertiary = contrast(c.accent),
+            tertiaryContainer = c.tint, onTertiaryContainer = c.foreground,
+            onBackground = c.foreground, surface = c.surface, onSurface = c.foreground,
+            surfaceVariant = c.raised, onSurfaceVariant = c.muted, outline = c.line,
+            errorContainer = lerp(c.surface, c.danger, .12f), onErrorContainer = c.foreground,
+            onError = contrast(c.danger),
+            surfaceContainerLowest = c.background, surfaceContainerLow = c.surface,
+            surfaceContainer = c.surface, surfaceContainerHigh = c.raised,
+            surfaceContainerHighest = c.raised, surfaceTint = Color.Transparent,
+            outlineVariant = c.line, inverseSurface = c.foreground, inverseOnSurface = c.background,
+            inversePrimary = c.background, error = c.danger)
+    }
     fun shape(radius: Int): RoundedCornerShape = RoundedCornerShape(
         Ui.cornerRadius(safeStyle, radius).dp
     )

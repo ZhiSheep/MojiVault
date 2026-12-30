@@ -46,7 +46,12 @@ public final class LocalVersionsTest {
             VpsLink.INSTANCE.paired=true;
             ((Prefs) context.getSharedPreferences("upload",0)).data.put("outgoing",queued.getName());
             versions.setEnabled(context,true);
-            check(versions.trim(context)==3,"both types should be trimmed separately");
+            Prefs failed=(Prefs)context.getSharedPreferences("archive-delivery",0);
+            File retry=versions.list(context).stream().filter(f->f.getName().startsWith("1700000000001-") && f.getName().endsWith("mojibak")).findFirst().get();
+            failed.data.put(retry.getName()+".1","failed");
+            check(versions.trim(context)==2 && retry.exists(),"WebDAV retry must survive trimming");
+            failed.data.clear();
+            check(versions.trim(context)==1,"both types should be trimmed separately");
             check(versions.list(context).size()==21 && queued.exists(),"pending upload should be protected");
             check(part.exists() && other.exists() && Files.exists(link) && Files.exists(outside),"unrelated and symlink files must be preserved");
             try { versions.delete(context,queued.getName()); throw new AssertionError("deleted pending upload"); } catch(Exception expected) { check(expected instanceof IOException,"wrong delete error"); }
