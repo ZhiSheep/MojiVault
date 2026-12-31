@@ -45,7 +45,7 @@ final class FeedXml {
                 }
             }
             public void characters(char[] b,int start,int len){
-                if(entry>0&&text.length()<12000)text.append(b,start,Math.min(len,12000-text.length()));
+                if(entry>0&&text.length()<32768)text.append(b,start,Math.min(len,32768-text.length()));
             }
             public void endElement(String uri,String n,String q)throws SAXException{
                 if(depth==1&&!feed)throw new SAXException();

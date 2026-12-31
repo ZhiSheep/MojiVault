@@ -64,7 +64,7 @@ public final class KnowledgeActivity extends MojiActivity {
         PendingIcon(ImageView target,View fallback,String url){this.target=target;this.fallback=fallback;this.url=url;}
     }
     private static final class Item {
-        boolean pinned;long id,modified;String kind,title,body,folder,tags,revision,url;
+        String syncState="仅本机";boolean pinned;long id,modified;String kind,title,body,folder,tags,revision,url;
         static Item note(NotesStore.Row r){Item i=new Item();i.id=r.id;i.modified=r.modified;i.kind="note";i.title=r.title;i.body=r.body;i.folder=r.folder;i.tags=r.tags;i.revision=r.revision;i.url="";return i;}
         static Item link(Bookmarks.Row r){Item i=new Item();i.id=r.id;i.modified=r.modified;i.kind="web";i.title=r.title;i.body=r.note;i.folder=r.folder;i.tags=r.tags;i.revision=r.revision;i.url=r.url;return i;}
     }
@@ -78,6 +78,7 @@ public final class KnowledgeActivity extends MojiActivity {
             if(restored==DETAIL&&getIntent().hasExtra(EXTRA_SHARED_KIND)){openShared();return;}
             list();return;
         }
+        if(getIntent().hasExtra("fromCloud"))query=getIntent().getStringExtra("fromCloud");
         if(getIntent().hasExtra(EXTRA_SHARED_KIND)){external=true;openShared();return;}
         String link=WebAddress.absolute(getIntent().getStringExtra(EXTRA_EDIT_URL));
         if(link!=null){external=true;loadByUrl(link);return;}
@@ -113,6 +114,7 @@ public final class KnowledgeActivity extends MojiActivity {
     void useRule(String term,String group,int type){
         query=term;folder=group;filter=type;limit=BATCH;list();
     }
+    void openCloud(){if(getIntent().hasExtra("fromCloud"))finish();else CloudActivity.library(this,query);}
     void storeRule(){
         if(query.trim().isEmpty()&&folder.isEmpty()&&filter==0){Ui.confirm(this,"请先输入关键词或选择分类");return;}
         java.util.Set<String> rules=new java.util.HashSet<>(shortcuts().getStringSet("rules",Collections.emptySet()));
@@ -123,6 +125,7 @@ public final class KnowledgeActivity extends MojiActivity {
     }
     private void list(){
         creationToken="";hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
+        Ui.add(content,KnowledgeRules.locationsView(this),4);
         KnowledgeSearchCompose searchControl=new KnowledgeSearchCompose(this,query,value->{query=value;limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);},()->{hideKeyboard();refresh();});
         Ui.add(content,searchControl.getView(),2);
         filterControls=new KnowledgeFilterCompose(this,filter,this::setFilter,this::setFolder);
@@ -170,6 +173,10 @@ public final class KnowledgeActivity extends MojiActivity {
                 if(selected!=1)for(Bookmarks.Row r:links.rows(term,current,max+1,pw)){Item item=Item.link(r);item.pinned=pw.contains(r.id);items.add(item);}
                 Collections.sort(items,(a,b)->{if(a.pinned!=b.pinned)return a.pinned?-1:1;int c=Long.compare(b.modified,a.modified);if(c!=0)return c;c=a.kind.compareTo(b.kind);return c!=0?c:Long.compare(b.id,a.id);});
                 boolean more=items.size()>max;if(more)items=new ArrayList<>(items.subList(0,max));final List<Item> finalItems=items;
+                try{
+                    android.content.SharedPreferences state=LibraryDevice.links(this);
+                    if(state!=null)for(Item item:finalItems)item.syncState=LibraryDevice.label(state,item.kind.equals("web")?-item.id:item.id,item.revision);
+                }catch(Exception ignored){}
                 runOnUiThread(()->{if(ticket!=generation||isDestroyed()||isFinishing()||page!=LIST)return;folder=current;renderFolders(new ArrayList<>(names));renderItems(finalItems,more);});
             }catch(RuntimeException failure){runOnUiThread(()->{if(ticket!=generation||results==null||isDestroyed())return;results.removeAllViews();Ui.add(results,KnowledgeMessagesCompose.create(this,"","暂时无法读取知识库","重试",this::refresh),12);});}
         });
@@ -191,7 +198,7 @@ public final class KnowledgeActivity extends MojiActivity {
             String preview;
             if(web){String host=android.net.Uri.parse(item.url).getHost();preview=host==null||host.isEmpty()?item.url:host;}
             else preview=item.body.trim().isEmpty()?"暂无正文":item.body.trim();
-            String meta=DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
+            String meta=item.syncState+" · "+DateFormat.getDateInstance(DateFormat.SHORT).format(item.modified)+(item.folder.isEmpty()?"":"  ·  "+item.folder)+(item.tags.trim().isEmpty()?"":"  ·  #"+item.tags);
             rows.add(new KnowledgeEntry((item.pinned?"置顶 · ":"")+item.title,preview,meta,web,item.url));
         }
         KnowledgeEntries.attach(this,results,rows,new KnowledgeEntriesActions(){
@@ -201,7 +208,8 @@ public final class KnowledgeActivity extends MojiActivity {
                 new GlassMenu(KnowledgeActivity.this,anchor,scrollLayer).title("记录操作")
                     .item("book-open-text",item.pinned?"取消置顶":"置顶",()->pin(item))
                     .item("book-open-text",web?"查看网页笔记":"查看笔记",()->detail(item.kind,item.id))
-                    .item("globe","同步到云端…",()->CloudActivity.send(KnowledgeActivity.this,item.title,item.url,item.body,web?0L:item.id,item.revision,item.tags))
+                    .item("book-open-text","用 AI 整理…",()->StudioActivity.review(KnowledgeActivity.this,item.title,item.body,item.url))
+                    .item("globe","同步到云端…",()->CloudActivity.send(KnowledgeActivity.this,item.title,item.url,item.body,web?-item.id:item.id,item.revision,item.tags))
                     .item("pen-tool","编辑记录",()->edit(item.kind,item.id,item.revision,formOf(item))).show();
             }
             @Override public void iconAttached(ImageView target,View fallback,String url){

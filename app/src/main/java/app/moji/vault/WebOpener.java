@@ -47,7 +47,7 @@ final class WebOpener {
         openBrowser(owner,Uri.parse(url));
     }
 
-    private static void openBrowser(Activity owner, Uri url) {
+    static void openBrowser(Activity owner, Uri url) {
         PackageManager pm = owner.getPackageManager();
         // Resolve a generic web URL, not the target URL: an app link must not
         // hijack the preferred browser and its login session.

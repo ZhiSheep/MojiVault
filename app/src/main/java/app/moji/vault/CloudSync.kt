@@ -62,7 +62,12 @@ internal object ClipCipher {
     }
 }
 
-internal class CloudSync(private val api:VpsClient,val clip:Boolean) {
+internal class CloudSync @JvmOverloads constructor(private val api:VpsClient,val clip:Boolean,
+    private val revoked:()->Unit={}) {
+    private fun <T> authorized(block:()->T):T=try{block()}catch(e:VpsHttpError){
+        if(e.status==401 || e.status==403)revoked()
+        throw e
+    }
     private val root=if(clip) "/sync/clip" else "/sync/kb"
     private val hex=Regex("[0-9a-f]{1,128}")
     private val revision=Regex("[0-9a-f]{64}")
@@ -70,11 +75,11 @@ internal class CloudSync(private val api:VpsClient,val clip:Boolean) {
     private fun fetch(path:String,body:JSONObject?=null):JSONObject {
         val req=api.request(path)
         if(body!=null) req.post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-        return api.call(req.build(),200) { r->
+        return authorized { api.call(req.build(),200) { r->
             val source=requireNotNull(r.body).source()
             require(!source.request(36L*1024*1024+1))
             JSONObject(source.readUtf8())
-        }
+        } }
     }
     fun authorize(code:String) {
         require(code.length==32)
@@ -87,24 +92,29 @@ internal class CloudSync(private val api:VpsClient,val clip:Boolean) {
         else require(row.getString("kind") in listOf("note","bookmark"))
         return row
     }
-    fun list():JSONObject = fetch(root).also { result->
+    fun list():JSONObject = list("")
+    fun list(since:String):JSONObject {
+        require(since.isEmpty() || hex.matches(since))
+        return fetch(if(since.isEmpty())root else "$root?since=$since").also { result->
         val a=result.getJSONArray("items")
         require(a.length()<=5000)
         val seen=hashSetOf<String>()
         for(i in 0 until a.length()) require(seen.add(checked(a.getJSONObject(i)).getString("id")))
+        }
     }
     fun detail(key:String)=checked(fetch("$root/${id(key)}").getJSONObject("item"),key)
     fun image(key:String):ByteArray {
         require(!clip)
-        return api.call(api.request("$root/${id(key)}/image").build(),200) {
+        return authorized { api.call(api.request("$root/${id(key)}/image").build(),200) {
             WebDavClient.readLimited(requireNotNull(it.body).byteStream(),24*1024*1024)
-        }
+        } }
     }
     fun save(key:String,rev:String,fields:JSONObject):JSONObject {
         require(revision.matches(rev) || (rev.isEmpty() && key.length==if(clip)24 else 20))
         val allowed=if(clip) setOf("iv","ct_b64","pinned","ttl_secs","burn_after_read")
-            else setOf("kind","title","url","content","summary","tags","pinned")
+            else setOf("kind","title","url","content","summary","tags","pinned","image_data","image_text")
         require(fields.keys().asSequence().all { it in allowed })
+        if (!clip && fields.has("image_data")) validatePhoto(fields.getString("image_data"))
         if(!clip && (fields.optString("kind")=="bookmark" || fields.optString("url").isNotEmpty()))
             fields.getString("url").toHttpUrl()
         if(clip && (fields.has("iv") || fields.has("ct_b64"))){

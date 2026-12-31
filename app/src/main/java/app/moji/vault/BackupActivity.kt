@@ -41,6 +41,8 @@ internal class BackupActivity : MojiActivity() {
     private var message by mutableStateOf("")
     private var tab by mutableStateOf(0)
     private var reportData by mutableStateOf<ServerReport?>(null)
+    private var cloudDraftCount by mutableIntStateOf(0)
+    private var sampled by mutableLongStateOf(0L)
     private var reportError by mutableStateOf("")
     private var pairedId by mutableStateOf("")
     private var lastDelivery by mutableStateOf("")
@@ -103,6 +105,7 @@ internal class BackupActivity : MojiActivity() {
             val webdav=runCatching { DavConnection.read(this) }.getOrNull()
             val webdavFolder=webdav?.let { runCatching { WebDavClient.destinationUrl(it.url) }.getOrDefault(it.url) }.orEmpty()
             val link=result.getOrNull();val p=link?.let { VpsLink.prefs(this,it) }
+            val draftCount=link?.let{LibraryDevice.pendingCount(this,it)}?:0
             val pending=p?.getString("outgoing",null)
             val saved=pending?.let { name -> files.find { it.name==name } }
             val delivery=getSharedPreferences(ArchiveDelivery.PROFILE,0)
@@ -115,7 +118,8 @@ internal class BackupActivity : MojiActivity() {
             val status=p?.getString("status",null).orEmpty()
             val on=p?.getBoolean("send",false)==true
             runOnUiThread { if(!isDestroyed){
-                if(pairedId!=link?.user.orEmpty()){reportData=null;reportError="";remote=emptyList();pairedId=link?.user.orEmpty()}
+                if(pairedId!=link?.user.orEmpty()){reportData=null;sampled=0;reportError="";remote=emptyList();pairedId=link?.user.orEmpty()}
+                cloudDraftCount=draftCount
                 lastDelivery=summary;pendingTransfers=waiting
                 scheduleStatus=currentPlan;local=files;keepTen=retention;undo=rollbacks;paired=link?.url.orEmpty();sending=on;pushStatus=status;outgoing=saved;pendingName=pending
                 davEndpoint=webdavFolder;davUser=webdav?.user.orEmpty()
@@ -309,7 +313,7 @@ internal class BackupActivity : MojiActivity() {
             runOnUiThread { reportError=error;reportData=null }
             return@run error
         }
-        runOnUiThread { reportError="";reportData=report }
+        runOnUiThread { reportError="";reportData=report;sampled=report["sampled_at"]?:0L }
         report.freshness(Instant.now().epochSecond)
     }
     private fun trimStatus():String = try { LocalVersions.trimIfEnabled(this);"" }
@@ -350,9 +354,8 @@ internal class BackupActivity : MojiActivity() {
     @Composable private fun BackupPages(modifier: Modifier) {
         val c=MojiTheme.colors
         val scroll=key(tab){rememberScrollState()}
-        Column(modifier.verticalScroll(scroll).padding(horizontal=20.dp,vertical=16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            TextButton(onClick={finish()},contentPadding=PaddingValues(0.dp)) { Text("‹  返回",color=c.accent,fontSize=15.sp) }
-            Text(listOf("备份中心","我的服务器","RSS 维护")[tab],color=MojiTheme.titleColor,fontSize=28.sp,fontWeight=MojiTheme.titleWeight)
+        Column(modifier.verticalScroll(scroll).padding(horizontal=DesignTokens.HORIZONTAL_MARGIN_DP.dp,vertical=6.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            SectionHeader(listOf("备份中心","我的服务器","RSS 维护")[tab], { finish() })
             Segments(arrayOf("备份","服务器","RSS 维护"), tab, java.util.function.IntConsumer {
                 tab=it; dav=emptyList(); message=""
             }, enabled = !busy)
@@ -510,18 +513,30 @@ internal class BackupActivity : MojiActivity() {
         }
     }
     @Composable private fun Overview(){
-        val r=reportData
+        val manager=remember{getSystemService(android.net.ConnectivityManager::class.java)}
+        fun connected()=runCatching{manager.activeNetwork!=null}.getOrDefault(false)
+        var online by remember{mutableStateOf(connected())}
+        var now by remember(reportData){mutableLongStateOf(Instant.now().epochSecond)}
+        LaunchedEffect(reportData){while(true){
+            online=connected()
+            if(!online && reportData!=null){reportData=null;reportError="网络已断开，请联网后刷新"}
+            now=Instant.now().epochSecond
+            kotlinx.coroutines.delay(5000)
+        }}
+        val r=reportData.takeIf{online}
         Group("运行状态"){
             Caption(paired)
             Action("刷新状态"){statusRefresh()}
-            if(r==null)Caption(reportError.ifEmpty{"尚未读取，请手动刷新"})
+            if(r==null){
+                Caption(if(!online)"当前离线" else reportError.ifEmpty{"尚未读取，请手动刷新"})
+                if(sampled>0)Caption("上次采集 · "+time(sampled*1000))
+            }
             else {
-                var now by remember(r){mutableLongStateOf(Instant.now().epochSecond)}
-                LaunchedEffect(r){while(true){kotlinx.coroutines.delay(30000);now=Instant.now().epochSecond}}
+
                 fun date(key:String)=r[key]?.let{time(it*1000)}?:"未知"
                 fun count(key:String)=r[key]?.toString()?:"未知"
                 fun bytes(key:String)=ServerReport.bytes(r[key])
-                Caption(r.freshness(now)+" · "+date("sampled_at"))
+                Caption(r.freshness(now)+" · 采集于 "+date("sampled_at"))
                 Caption("CPU "+(r.cpu?.let{"$it%"}?:"未知")+" · 出口 "+(r.exit?:"未知"))
                 Caption("内存  "+r.usage("memory"))
                 Caption("磁盘  "+r.usage("disk"))
@@ -536,13 +551,14 @@ internal class BackupActivity : MojiActivity() {
                 Caption("推送 "+r.state("push_registered","已注册","未注册")+" · 提醒 "+count("reminder_count"))
             }
         }
+        if (paired.isNotEmpty()) Group("独立服务") { ServiceLinks(this@BackupActivity,paired) }
         Group("云端工作台"){
             Caption("首次使用可在设备页点「开启同步」，或输入一次性配对码。剪贴板在本机解密。")
             Action("资料库 · "+(r?.get("kb_count")?.toString()?:"未知")){CloudActivity.launch(this@BackupActivity,false)}
             Action("加密剪贴板 · 未过期 "+(r?.get("clip_count")?.toString()?:"未知")){CloudActivity.launch(this@BackupActivity,true)}
             Action("RSS 数据库备份与暂存"){tab=2;dav=emptyList()}
         }
-        if(r!=null)Group("服务 · 采样时状态"){
+        if(r!=null && r.freshness(now)=="已连接")Group("服务 · 采样时状态"){
             mapOf("rss" to "RSS","reminders" to "提醒","backup_timer" to "灾备计划","proxy" to "代理","cpa" to "CPA","memos" to "Memos","vaultwarden" to "Vaultwarden").forEach{(key,name)->
                 Row(Modifier.fillMaxWidth().padding(vertical=6.dp)){
                     Text(name,Modifier.weight(1f),color=MojiTheme.colors.foreground)
@@ -552,6 +568,10 @@ internal class BackupActivity : MojiActivity() {
         }
     }
     @Composable private fun Server(){
+        val configured=com.google.firebase.FirebaseApp.getApps(this).isNotEmpty()
+        if(!configured)Group("Google 推送不可用"){
+            Caption("此安装包未配置 Firebase，无法注册 FCM 或接收服务器推送。本地提醒与备份仍可使用。")
+        }
         if(paired.isEmpty())Group("配对设备"){
             Caption("配对后可查看状态、进入云端资料库和加密剪贴板。迁移请填写新源站并使用新配对码。")
             Action("可选 · 打开 work.sleepyqing.cv 配对页"){WebOpener.open(this@BackupActivity,"https://work.sleepyqing.cv/home/mobile")}
@@ -570,15 +590,17 @@ internal class BackupActivity : MojiActivity() {
                 Caption("通过 VPS 与 Google 推送。默认到期日 09:00，可在每笔订阅的详情页调整。最多同步 256 期，仅发送事件编号和时间。")
                 if(pushStatus.isNotBlank())Caption(pushStatus)
                 Action("设置 Google 推送"){startActivity(Intent(this@BackupActivity,RemotePushActivity::class.java))}
-                Action(if(sending)"关闭订阅提醒" else "启用订阅提醒"){run("保存中…"){VpsLink.configure(this@BackupActivity,!sending);"已保存，联网后同步"}}
+                if(configured || sending)Action(if(sending)"关闭订阅提醒" else "启用订阅提醒"){run("保存中…"){VpsLink.configure(this@BackupActivity,!sending);"已保存，联网后同步"}}
                 Action("立即同步提醒"){run("同步中…"){VpsLink.synchronize(this@BackupActivity);"同步检查完成"}}
             }
+            val warning=if(cloudDraftCount>0)"当前有 ${cloudDraftCount} 份未同步草稿。取消后可回到云端资料库处理。确认后无法找回。\n" else ""
             Group("迁移服务器"){
+                if(cloudDraftCount>0)Action("处理未同步草稿 · $cloudDraftCount"){CloudActivity.launch(this@BackupActivity,false)}
                 Caption("先导出加密快照和 RSS 备份。解除旧配对后再绑定新源站，重新设置自动备份。旧凭据不会发送给新服务器。")
-            Action("解除配对"){prompt("解除配对","清除这台手机的配对凭据。已上传的备份由服务器保留。",false){_,_->
+            Action("解除配对"){prompt("解除配对",warning+"将清除配对凭据、云端缓存和未同步草稿，请先处理待同步内容。本机知识库及服务器备份保留。",false){_,_->
                 VpsLink.unbind(this@BackupActivity);runOnUiThread { remote=emptyList() };"已解除配对"
             }}
-            Action("旧服务器已不可用"){prompt("仅移除本机配对","用于服务器损坏或迁移。旧服务器尚能运行时，需要在其工作台撤销设备提醒。",false){_,_->
+            Action("旧服务器已不可用"){prompt("仅移除本机配对",warning+"将清除本机云端缓存和未同步草稿，请先处理待同步内容。旧服务器尚能运行时，需要在其工作台撤销设备提醒。",false){_,_->
                 VpsLink.unbind(this@BackupActivity,true);runOnUiThread { remote=emptyList() };"本机配对已移除"
             }}
         }

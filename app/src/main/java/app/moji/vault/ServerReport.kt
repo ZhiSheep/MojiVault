@@ -24,7 +24,7 @@ internal class ServerReport(data: JSONObject) {
         exit=(data.opt("exit_name") as? String)?.takeIf { it.length in 1..64 && it.all { ch ->
             ch.isLetterOrDigit() || ch in " .(),-·"
         }}
-        for(key in listOf("backup_ok","push_registered"))
+        for(key in listOf("backup_ok","push_registered","stale"))
             (data.opt(key) as? Boolean)?.let { flags[key]=it }
         val services=data.optJSONObject("services")
         for(key in listOf("rss","reminders","backup_timer","proxy","cpa","memos","vaultwarden"))
@@ -34,8 +34,9 @@ internal class ServerReport(data: JSONObject) {
     fun state(key:String,yes:String="正常",no:String="异常") =
         when(flags[key]) { true->yes; false->no; null->"未知" }
     fun freshness(now:Long):String {
+        if(flags["stale"]==true)return "采样已过期"
         val age=now-(this["sampled_at"] ?: return "采样时间未知")
-        return when { age < -60 -> "设备与服务器时间有偏差"; age>300 -> "采样已过期"; else -> "已连接" }
+        return when { age < -60 -> "设备与服务器时间有偏差"; age>240 -> "采样已过期"; else -> "已连接" }
     }
     fun usage(kind:String):String {
         val used=this[kind+"_used_bytes"]

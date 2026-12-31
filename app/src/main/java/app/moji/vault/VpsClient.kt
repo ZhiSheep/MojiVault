@@ -15,10 +15,17 @@ import java.util.concurrent.TimeUnit
 
 internal data class SnapshotVersion(val id: String,val created: Long,val size: Long)
 internal class VpsConflict(val revision: Long?) : IOException("远端版本已变化。请保留本机数据并查看服务器版本。")
-internal class VpsHttpError(val status: Int): IOException(when(status) {
+internal class VpsHttpError @JvmOverloads constructor(val status: Int,reason:String=""): IOException(when(status) {
     401,403 -> "配对码或设备凭据无效，请检查服务器授权"
     404 -> "服务器未提供该接口或版本不存在（HTTP 404）"
-    507 -> "服务器存储空间或快照配额不足（HTTP 507）"
+    507 -> when(reason){
+        "snapshot_quota_exceeded"->"快照配额已满，请整理服务器快照"
+        "storage_full"->"服务器磁盘空间不足"
+        "restore_staging_full"->"恢复暂存区空间不足"
+        "clip_full"->"加密剪贴板空间已满"
+        "kb_full"->"云端资料库空间已满"
+        else->"服务器存储空间或快照配额不足"
+    }+"（HTTP 507）"
     413 -> "服务器拒绝了超出上限的文件"
     else -> "服务器请求未完成（HTTP "+status+"）"
 })
@@ -44,6 +51,7 @@ internal class VpsClient(origin: String, private val token: String="", private v
         }
     }
     private val base=origin(origin)+"/home/moji/v1"
+    internal fun mediaCall(request:Request):Call = http.newBuilder().readTimeout(100,TimeUnit.SECONDS).callTimeout(100,TimeUnit.SECONDS).build().newCall(request)
     internal fun request(path:String,auth:Boolean=true):Request.Builder {
         val r=Request.Builder().url(base+path).header("Cache-Control","no-store")
         if(auth){require(token.isNotBlank());r.header("Authorization","Bearer "+token)}
@@ -55,6 +63,7 @@ internal class VpsClient(origin: String, private val token: String="", private v
                 val value=runCatching { objectBody(r).optLong("revision",-1) }.getOrDefault(-1)
                 throw VpsConflict(value.takeIf { it>=0 })
             }
+            if(r.code==507)throw VpsHttpError(507,runCatching{objectBody(r).optString("error")}.getOrDefault(""))
             if(r.code !in codes)throw VpsHttpError(r.code)
             block(r)
         }

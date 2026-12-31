@@ -14,6 +14,17 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 
 internal object KnowledgeRules {
+    @Composable fun locations(cloud:Boolean,onSwitch:()->Unit){
+        val c=MojiTheme.colors
+        val chosen=if(cloud)1 else 0
+        MotionSegments(listOf("本机","云端"),chosen,c.raised,c.surface,c.foreground,c.muted,
+            MojiTheme.corner(16),MojiTheme.corner(12),androidx.compose.ui.semantics.Role.Tab,42.dp){
+            if(it!=chosen)onSwitch()
+        }
+    }
+    @JvmStatic fun locationsView(owner:KnowledgeActivity)=ComposeView(owner).apply{
+        setContent{MojiTheme(Ui.style(owner),Ui.theme(owner)){locations(false,owner::openCloud)}}
+    }
     @JvmStatic fun view(owner:KnowledgeActivity)=ComposeView(owner).apply {
         val prefs=owner.getSharedPreferences("knowledge-shortcuts",0)
         setContent {

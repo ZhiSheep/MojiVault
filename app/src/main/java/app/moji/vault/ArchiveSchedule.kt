@@ -30,7 +30,7 @@ internal object ArchiveSchedule {
         val p=prefs(c)
         try {
             DavConnection(target?.url.orEmpty(),target?.user.orEmpty(),String(pass)).persist(c,PROFILE)
-            check(p.edit().putString("vpsIdentity",extra).remove("run").putInt("dest",dest).putInt("days",days).putBoolean("charging",charging)
+            check(p.edit().putString("vpsIdentity",extra).remove("run").remove("retryName").remove("retryMask").remove("attempt").putInt("dest",dest).putInt("days",days).putBoolean("charging",charging)
                 .putBoolean("unmetered",wifi).putString("status","已开启，等待系统调度").commit())
             check(c.getSystemService(JobScheduler::class.java).schedule(job)==JobScheduler.RESULT_SUCCESS){"系统未接受备份计划"}
         }catch(e:Exception){disable(c);throw e}
@@ -63,12 +63,44 @@ internal object ArchiveSchedule {
                 3 -> mapOf(1 to ArchiveDelivery.originId(config), 2 to requireNotNull(p.getString("vpsIdentity",null)))
                 else -> mapOf(dest to ArchiveDelivery.originId(config))
             }
-            val pass=config.secret.toCharArray()
-            try {
-                ArchiveDelivery.create(c,dest,true,pass,CharArray(0),ids)
-            } finally { pass.fill('\u0000') }
+            // Retry only a scheduled transfer, never a manual backup or a different target.
+            val name=p.getString("retryName",null)
+            val file=name?.let{LocalVersions.list(c).find{f->f.name==name}}
+            val attempt=p.getInt("attempt",0)
+            var mask=0
+            var retryFile:File?=null
+            fun queue(f:File,d:Int){
+                retryFile=f
+                mask=mask or d
+            }
+            val summary=if(file!=null){
+                val waiting=c.getSharedPreferences(ArchiveDelivery.PROFILE,0)
+                val previous=p.getInt("retryMask",0) and dest
+                val results=mutableListOf<String>()
+                for(d in listOf(1,2)){
+                    if(previous and d==0 || !waiting.contains(file.name+".$d"))continue
+                    val label=try{
+                        ArchiveDelivery.send(c,file,d,requireNotNull(ids[d]))
+                        "成功"
+                    }catch(e:Exception){
+                        if(ArchiveDelivery.retryable(e) && attempt<3)queue(file,d)
+                        ArchiveDelivery.failure(e)
+                    }
+                    ArchiveDelivery.record(c,file,d,label)
+                    results.add(ArchiveDelivery.label(d)+" · "+label)
+                }
+                if(results.isEmpty())"原重试已处理" else "原文件重试 · "+results.joinToString("，")
+            }else{
+                val pass=config.secret.toCharArray()
+                try { ArchiveDelivery.create(c,dest,true,pass,CharArray(0),ids,::queue) }
+                finally {pass.fill('\u0000')}
+            }
+            retry=mask!=0
+            check(p.edit().putString("retryName",retryFile?.name).putInt("retryMask",mask)
+                .putInt("attempt",if(!retry)0 else if(file==null)1 else attempt+1).commit())
+            summary+if(retry)" · 等待联网重试原文件" else ""
         }catch(e:Exception){
-            retry=e is java.io.IOException
+            retry=false
             when {
                 e is IllegalStateException && e.message?.startsWith("请")==true->e.message!!
                 locked(c)->"需要手动输入主密码"

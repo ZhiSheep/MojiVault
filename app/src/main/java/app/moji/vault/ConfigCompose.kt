@@ -58,7 +58,7 @@ internal object ConfigCompose {
     @JvmStatic fun home(activity: Activity,bound: Boolean,enabled: Boolean,name: String,status: String,
                         select: Runnable,check: Runnable,pause: Runnable,change: Runnable,unbind: Runnable,
                         guide: Runnable,importConfig: Runnable,export: Runnable,events: List<ConfigEventRow>): ComposeView = view(activity) {
-        Screen("配置中心") {
+        Screen(activity,"配置中心") {
             Muted("让外部 AI 按同一份规范修改通知记录和广告移除设置。",4)
             Card(15) {
                 Muted(if(bound) { if(enabled) "●  正在监听" else "○  已暂停" } else "●  未绑定",0)
@@ -103,17 +103,17 @@ internal object ConfigCompose {
     }
 
     @JvmStatic fun event(activity: Activity,title: String,date: String,lines: List<ConfigLine>,more: String): ComposeView = view(activity) {
-        Screen("应用记录") { Heading(title,24);Muted(date,4);if(lines.isNotEmpty())Card(13){lines.forEachIndexed { i,d -> if(i>0)Divider();Diff(d) }};if(more.isNotEmpty())Muted(more,8) }
+        Screen(activity,"应用记录") { Heading(title,24);Muted(date,4);if(lines.isNotEmpty())Card(13){lines.forEachIndexed { i,d -> if(i>0)Divider();Diff(d) }};if(more.isNotEmpty())Muted(more,8) }
     }
 
     @JvmStatic fun imports(activity: Activity,open: Runnable,edit: Runnable): ComposeView = view(activity) {
-        Screen("导入配置") { Group { Entry("打开 JSON 文件","从系统文件选择器读取单次配置",open);Divider();Entry("粘贴或编写规则","使用 AI 生成的内容或手动输入",edit) } }
+        Screen(activity,"导入配置") { Group { Entry("打开 JSON 文件","从系统文件选择器读取单次配置",open);Divider();Entry("粘贴或编写规则","使用 AI 生成的内容或手动输入",edit) } }
     }
 
     @JvmStatic fun editor(activity: Activity,initial: String,limit: Int,changed: Consumer<String>,submit: Runnable): ComposeView = view(activity) {
         var text by remember { mutableStateOf(initial) }
         val c=MojiTheme.colors
-        Screen("编写规则") {
+        Screen(activity,"编写规则") {
             BasicTextField(value=text,onValueChange={ if(it.length<=limit){text=it;changed.accept(it)} },
                 modifier=Modifier.fillMaxWidth().heightIn(min=210.dp).background(c.raised,RoundedCornerShape(MojiTheme.corner(12))).padding(14.dp),
                 textStyle=TextStyle(color=c.foreground,fontSize=16.sp,fontFamily=FontFamily.Monospace),cursorBrush=SolidColor(c.accent),
@@ -125,7 +125,7 @@ internal object ConfigCompose {
     @JvmStatic fun review(activity: Activity,title: String,source: String,lines: List<ConfigLine>,hint: String,
                           button: String,busy: ConfigBusy,apply: Runnable): ComposeView = view(activity) {
         var count by remember { mutableStateOf(24) }
-        Screen("规则预览") {
+        Screen(activity,"规则预览") {
             Heading(title,25);Muted(source,4)
             if(lines.isNotEmpty()) Card(12) {
                 lines.take(count).forEachIndexed { i,d -> if(i>0)Divider();Diff(d) }
@@ -137,7 +137,7 @@ internal object ConfigCompose {
     }
 
     @JvmStatic fun guide(activity: Activity,intro: String,sample: String,copy: Runnable,schema: Runnable): ComposeView = view(activity) {
-        Screen("给 AI 的规范") {
+        Screen(activity,"给 AI 的规范") {
             Heading("通知规则 · v1",25);Muted(intro,7);Section("JSON 示例","")
             Card(8) { SelectionContainer { Text(sample,color=MojiTheme.colors.foreground,fontSize=14.sp,fontFamily=FontFamily.Monospace) } }
             Row(Modifier.padding(top=13.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) { Action("复制说明和示例",true,copy);Action("保存 Schema",false,schema) }
@@ -145,13 +145,13 @@ internal object ConfigCompose {
     }
 }
 
-@Composable private fun Screen(title: String,content: @Composable () -> Unit) {
+@Composable private fun Screen(activity: Activity,title: String,content: @Composable () -> Unit) {
     val c=MojiTheme.colors
     Column(Modifier.fillMaxSize().background(c.background)) {
-        if(MojiTheme.style==3) Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
-            WorkspaceHeadingMark();Text(title,Modifier.semantics{heading()},color=MojiTheme.titleColor,fontSize=21.sp,fontWeight=MojiTheme.titleWeight)
-        } else Text(title,Modifier.fillMaxWidth().heightIn(min=56.dp).padding(start=18.dp,end=18.dp,top=15.dp).semantics{heading()},color=c.foreground,fontSize=21.sp,fontWeight=FontWeight.Bold)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=18.dp,end=18.dp,top=14.dp,bottom=30.dp)) { content() }
+        androidx.compose.foundation.layout.Box(Modifier.padding(horizontal=DesignTokens.HORIZONTAL_MARGIN_DP.dp)) {
+            SectionHeader(title, { activity.onBackPressed() })
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start=20.dp,end=20.dp,top=14.dp,bottom=30.dp)) { content() }
     }
 }
 @Composable private fun Heading(s: String,size: Int){Text(s,Modifier.semantics{heading()},color=MojiTheme.colors.foreground,fontSize=size.sp,fontWeight=FontWeight.Bold)}

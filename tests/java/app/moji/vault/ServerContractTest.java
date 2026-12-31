@@ -49,6 +49,8 @@ public class ServerContractTest {
         ok(report.usage("disk").contains("25.0%") && report.get("reminder_count")==0);
         ok(ServerReport.Companion.bytes(report.get("rx_bps")).equals("1.0 KiB"));
         ok(report.state("backup_ok","ok","failed").equals("failed") && report.state("rss","yes","no").equals("yes"));
+        ok(report.freshness(1240).equals("已连接") && report.freshness(1241).contains("过期"));
+        ok(new ServerReport(new JSONObject(response).put("stale",true)).freshness(1001).contains("过期"));
         ok(report.freshness(1400).contains("过期") && report.freshness(1001).equals("已连接"));
         response="{\"version\":1,\"cpu_percent\":null,\"rx_bps\":-1,\"exit_name\":null,\"services\":{\"rss\":null}}";
         report=api.status();
@@ -64,6 +66,13 @@ public class ServerContractTest {
                 if(code==507)ok(e.getMessage().contains("配额"));
             }
         }
+        status=507;
+        for(var entry:Map.of("snapshot_quota_exceeded","快照配额","storage_full","磁盘","restore_staging_full","暂存","clip_full","剪贴板","kb_full","资料库").entrySet()){
+            response=new JSONObject().put("error",entry.getKey()).toString();
+            try{api.status();throw new AssertionError();}catch(Exception e){ok(e.getMessage().contains(entry.getValue()) && !ArchiveDelivery.INSTANCE.retryable(e));}
+        }
+        ok(ArchiveDelivery.INSTANCE.retryable(new java.net.SocketTimeoutException()));
+        ok(!ArchiveDelivery.INSTANCE.retryable(new VpsConflict(null)));
         for(String url:List.of("http://mock.invalid","https://mock.invalid/home","https://me@mock.invalid","https://mock.invalid?q=secret")){
             try{VpsClient.Companion.origin(url);throw new AssertionError();}catch(IllegalArgumentException expected){}
         }

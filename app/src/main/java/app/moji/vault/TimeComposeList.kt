@@ -286,13 +286,20 @@ internal fun TimeGridBackdrop(fraction: Float, anniversary: Boolean, past: Boole
     Canvas(modifier.semantics { contentDescription = description }) {
         val columns = 24; val rows = 6; val cells = columns * rows
         val gap = 2.dp.toPx(); val width = (size.width - gap * (columns - 1)) / columns; val height = (size.height - gap * (rows - 1)) / rows
-        if (width > 0 && height > 0) repeat(cells) { index ->
-            val remaining = if (fraction.isNaN()) .45f else (index + 1 - progress * cells).coerceIn(0f, 1f)
-            val column = index % columns
+        if (width <= 0 || height <= 0) return@Canvas
+        val elapsed = entrance.value * 500f
+        val cell = Size(width, height)
+        val radius = CornerRadius(3.dp.toPx())
+        for (column in 0 until columns) {
             val fade = ((column.toFloat() / (columns - 1) - .10f) / .90f).coerceIn(0f, 1f)
-            val reveal = ((entrance.value * 500f - column * 12f) / 180f).coerceIn(0f, 1f)
-            val position = Offset(column * (width + gap), (index / columns) * (height + gap))
-            drawRoundRect(ink.copy(alpha = (.025f + remaining * .09f) * fade * reveal), position, Size(width, height), CornerRadius(3.dp.toPx()))
+            val reveal = ((elapsed - column * 12f) / 180f).coerceIn(0f, 1f)
+            if (fade == 0f || reveal == 0f) continue
+            for (row in 0 until rows) {
+                val index = row * columns + column
+                val remaining = if (fraction.isNaN()) .45f else (index + 1 - progress * cells).coerceIn(0f, 1f)
+                val position = Offset(column * (width + gap), row * (height + gap))
+                drawRoundRect(ink.copy(alpha = (.025f + remaining * .09f) * fade * reveal), position, cell, radius)
+            }
         }
     }
 }

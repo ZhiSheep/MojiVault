@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Typography
 
 /** The existing UI remains the source of truth for persisted appearance values. */
 @Immutable
@@ -150,8 +152,20 @@ fun MojiTheme(style: Int, theme: Int, content: @Composable () -> Unit) {
         large = shape(16), extraLarge = shape(28),
     ) }
     CompositionLocalProvider(LocalMojiDesign provides design) {
+        val title = MojiTheme.titleWeight
+        val section = MojiTheme.sectionWeight
+        val typography = remember(title, section) {
+            val base = Typography()
+            base.copy(
+                titleLarge = base.titleLarge.copy(fontSize = 21.sp, lineHeight = 28.sp, fontWeight = title),
+                titleMedium = base.titleMedium.copy(fontSize = DesignTokens.SECTION_TITLE_SP.sp,
+                    lineHeight = 24.sp, fontWeight = section),
+                bodyLarge = base.bodyLarge.copy(fontSize = DesignTokens.ROW_TITLE_SP.sp, lineHeight = 24.sp),
+                labelLarge = base.labelLarge.copy(fontWeight = section, letterSpacing = 0.sp)
+            )
+        }
         if (safeStyle == 2 || safeStyle >= DesignTokens.ONYX) CompositionLocalProvider(LocalIndication provides ApplePressIndication, LocalRippleConfiguration provides null) {
-            MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
-        } else MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+            MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
+        } else MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }

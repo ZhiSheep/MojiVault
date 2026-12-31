@@ -44,8 +44,16 @@ internal object ArchiveDelivery {
         } else VpsLink.upload(c,file)
     }
 
+    fun retryable(e:Exception):Boolean=when(e){
+        is VpsConflict,is javax.net.ssl.SSLException->false
+        is VpsHttpError->e.status in listOf(408,429,500,502,503,504)
+        is java.net.SocketException,is java.net.UnknownHostException,is java.net.SocketTimeoutException,
+        is java.io.EOFException->true
+        else->false
+    }
+
     fun create(c:Context, mask:Int, keep:Boolean, pass:CharArray, master:CharArray,
-               expected:Map<Int,String> = emptyMap()):String = VpsLink.withArchiveLock {
+               expected:Map<Int,String> = emptyMap(), onRetry:(File,Int)->Unit={_,_->}):String = VpsLink.withArchiveLock {
         require(keep || mask!=0)
         check(!PersonalArchive.hasPending(c)){"请先完成上一次恢复"}
         val p=c.getSharedPreferences(PROFILE,0)
@@ -61,6 +69,7 @@ internal object ArchiveDelivery {
                 record(c,f,dest,"成功")
             } catch(e:Exception) {
                 record(c,f,dest,failure(e))
+                if(retryable(e))onRetry(f,dest)
                 throw e
             }
         }

@@ -77,7 +77,10 @@ import java.util.function.IntConsumer
 import kotlinx.coroutines.flow.collect
 
 internal class MainSearchRow(val group: String, val icon: String, val title: String, val subtitle: String, val action: Runnable)
-private data class MainBackPreview(val source: String, val target: String, val progress: Float, val fromRight: Boolean)
+// Only graphicsLayer observes movement. Keep the page stack and its effects stable throughout a drag.
+private class MainBackPreview(val source: String, val target: String, val fromRight: Boolean) {
+    var progress by mutableFloatStateOf(0f)
+}
 
 /** Screen chrome and user controls live in Compose; legacy Glass only paints the dock backdrop. */
 internal class MainShellCompose(
@@ -149,23 +152,25 @@ internal class MainShellCompose(
     fun startBackPreview(target: String, fromRight: Boolean) {
         cancelBackPreview()
         if (target !in visitedPages) visitedPages.add(target)
-        backPreview = MainBackPreview(currentPage, target, 0f, fromRight)
+        backPreview = MainBackPreview(currentPage, target, fromRight)
     }
     fun updateBackPreview(progress: Float) {
-        backPreview = backPreview?.copy(progress = progress.coerceIn(0f, 1f))
+        backPreview?.progress = progress.coerceIn(0f, 1f)
     }
     fun finishBackPreview(commit: Boolean, done: Runnable) {
         val preview = backPreview ?: return
         val destination = if (commit) 1f else 0f
         val animator = ValueAnimator.ofFloat(preview.progress, destination).apply {
-            duration = if (commit) 190L else 170L
+            val distance = kotlin.math.abs(destination - preview.progress)
+            duration = if (!Motion.enabled() || distance < .001f) 0L
+                else (70L + (if (commit) 120f else 100f) * distance).toLong()
             interpolator = Motion.EASE_OUT
             addUpdateListener { updateBackPreview(it.animatedValue as Float) }
             addListener(object : AnimatorListenerAdapter() {
                 private var cancelled = false
                 override fun onAnimationCancel(animation: Animator) { cancelled = true }
                 override fun onAnimationEnd(animation: Animator) {
-                    if (cancelled || backPreview?.source != preview.source) return
+                    if (cancelled || backPreview !== preview) return
                     backAnimator = null
                     if (!commit) { backPreview = null; return }
                     done.run()
@@ -212,11 +217,11 @@ private fun PageStack(page: String, visited: List<String>, preview: MainBackPrev
         pages.forEach { screen ->
             key(screen) {
                 val opacity by transition.animateFloat(
-                    transitionSpec = { if (Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
+                    transitionSpec = { if (preview == null && Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
                     label = "$screen visibility"
                 ) { selected -> if (selected == screen) 1f else 0f }
                 val offset by transition.animateFloat(
-                    transitionSpec = { if (Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
+                    transitionSpec = { if (preview == null && Motion.enabled()) tween(220, easing = CubicBezierEasing(.2f,.72f,.2f,1f)) else snap() },
                     label = "$screen position"
                 ) { selected ->
                     if (selected == screen) 0f else order.indexOf(screen).compareTo(order.indexOf(selected)) * 12f
@@ -322,7 +327,10 @@ private fun ScreenBody(page: String, current: Boolean, home: HomeCardsCompose?, 
                         else fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
                     }, label = "home search") { empty ->
                         Column(Modifier.fillMaxWidth()) {
-                            if (empty) home?.Content(onCommand, current && query.isBlank()) else SearchRows(results)
+                            if (empty) {
+                                StudioShortcuts(onCommand)
+                                home?.Content(onCommand, current && query.isBlank())
+                            } else SearchRows(results)
                         }
                     }
                 }
@@ -451,7 +459,10 @@ private fun SearchRows(rows: List<MainSearchRow>) {
     }
 }
 internal data class ToolItem(val icon: String, val title: String, val subtitle: String, val key: String)
-private val defaultTools = listOf(ToolItem("book-open-text","云端资料库","笔记与网页同步","cloudKB"),ToolItem("vault","加密剪贴板","设备间安全传递","cloudClip"),ToolItem("globe","我的服务器","运行状态、提醒与迁移","server"),ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
+private val defaultTools = listOf(
+    ToolItem("plus","快捷记录","文字、照片与语音","capture"),
+    ToolItem("book-open-text","AI 对话","整理笔记与文章","chat"),
+    ToolItem("book-open-text","云端资料库","笔记与网页同步","cloudKB"),ToolItem("vault","加密剪贴板","设备间安全传递","cloudClip"),ToolItem("globe","我的服务器","运行状态、提醒与迁移","server"),ToolItem("vault","密码库","账号与历史版本","vault"),ToolItem("bell","通知助手","统计与通知记录","inbox"),
     ToolItem("book-open-text","知识库","笔记与网页记录","web"),ToolItem("globe","RSS 阅读","未读与稍后阅读","rss"),ToolItem("clock","时间记录","日期与倒计时","time"),
     ToolItem("calendar","订阅日历","订阅、日历和账单","showcase"),ToolItem("receipt","小票机","把一天装进小票","receipt"),
     ToolItem("book-open-text","微信读书","书架与阅读记录","content"))

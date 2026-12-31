@@ -211,16 +211,8 @@ private fun RemotePushScreen(owner: RemotePushActivity) {
         else -> "等待设备注册"
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(RoundedCornerShape(MojiTheme.corner(12))).clickable { owner.finish() }
-                .semantics { contentDescription = "返回" }, contentAlignment = Alignment.Center) {
-                Image(painterResource(if (MojiTheme.referenceIcons) R.drawable.phosphor_arrow_left else R.drawable.koboyo_arrow_left),
-                    contentDescription = null, colorFilter = ColorFilter.tint(c.foreground), modifier = Modifier.size(21.dp))
-            }
-            WorkspaceHeadingMark()
-            Text("远程推送", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 21.sp, fontWeight = MojiTheme.titleWeight)
-        }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DesignTokens.HORIZONTAL_MARGIN_DP.dp)) {
+        SectionHeader("远程推送", { owner.finish() })
         Spacer(Modifier.height(12.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(20))).background(c.surface).padding(18.dp)) {
             Text("Google 推送", color = c.muted, fontSize = 13.sp)
@@ -230,7 +222,8 @@ private fun RemotePushScreen(owner: RemotePushActivity) {
                 Text(status, Modifier.padding(start = 8.dp), color = c.foreground, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.height(8.dp))
-            Text(if (enabled && identifier.isNotEmpty()) "设备标识已就绪，通知是否送达仍取决于网络和系统设置。"
+            Text(if (!configured) "当前安装包未配置 Firebase，无法接收 FCM 推送。重新授权通知不能解决此问题。"
+                else if (enabled && identifier.isNotEmpty()) "设备标识已就绪，通知是否送达仍取决于网络和系统设置。"
                 else "开启后，墨记会向 Firebase 注册此设备，用于接收远程通知。",
                 color = c.muted, fontSize = 13.sp, lineHeight = 19.sp)
             if (owner.feedback.isNotEmpty()) {

@@ -39,13 +39,33 @@ internal object FeedCache {
         android.database.DatabaseUtils.longForQuery(database(ctx), "SELECT count(*) FROM articles WHERE seen=0", null)
 
     @Synchronized fun read(ctx: Context): Pair<Long,List<Story>> =
-        revision to database(ctx).rawQuery("SELECT feed,title,url,body,seen,saved,published FROM articles ORDER BY rowid", null).use { cursor ->
+        revision to database(ctx).rawQuery("SELECT feed,title,url,substr(body,1,180),seen,saved,published,length(body)>180 FROM articles ORDER BY rowid", null).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) add(Story(cursor.getString(0), cursor.getString(1),
                     cursor.getString(2), cursor.getString(3), cursor.getInt(4) != 0,
-                    cursor.getInt(5) != 0, cursor.getLong(6)))
+                    cursor.getInt(5) != 0, cursor.getLong(6), cursor.getInt(7) != 0))
             }
         }
+
+    @Synchronized fun fullBody(ctx: Context, story: Story): String =
+        android.database.DatabaseUtils.stringForQuery(database(ctx),
+            "SELECT body FROM articles WHERE feed=? AND url=?", arrayOf(story.feed, story.url))
+
+    // Read long articles one at a time. Never materialize the full library for a search.
+    @Synchronized fun bodyMatches(ctx: Context, term: String, source: String, checkActive: () -> Unit): Set<String> {
+        val sql = "SELECT feed,url,body FROM articles WHERE length(body)>180" +
+            if (source.isEmpty()) "" else " AND feed=?"
+        val args = if (source.isEmpty()) null else arrayOf(source)
+        return database(ctx).rawQuery(sql, args).use { cursor ->
+            buildSet {
+                while (cursor.moveToNext()) {
+                    checkActive()
+                    if (cursor.getString(2).contains(term, ignoreCase = true))
+                        add(cursor.getString(0) + "\n" + cursor.getString(1))
+                }
+            }
+        }
+    }
 
     // Compare against the screen snapshot so a second reader cannot overwrite newer edits.
     @Synchronized fun commit(ctx: Context, before: List<Story>, after: List<Story>, expected: Long): Long {
@@ -72,7 +92,7 @@ internal object FeedCache {
                     if (s.read != prior.read) fields.put("seen",s.read)
                     if (s.saved != prior.saved) fields.put("saved",s.saved)
                     if (s.title != prior.title) fields.put("title",s.title)
-                    if (s.body != prior.body) fields.put("body",s.body)
+                    if (!s.previewOnly && (prior.previewOnly || s.body != prior.body)) fields.put("body",s.body)
                     if (s.published != prior.published) fields.put("published",s.published)
                     check(db.update("articles",fields,"feed=? AND url=?",arrayOf(s.feed,s.url)) == 1)
                 }

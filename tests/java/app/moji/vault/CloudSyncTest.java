@@ -17,6 +17,7 @@ public class CloudSyncTest {
     static JSONObject body;
     static void contract(boolean clip){
         var mock=new OkHttpClient.Builder().addInterceptor(chain->{
+            if(status==-1)throw new java.net.SocketTimeoutException("offline");
             var req=chain.request();
             ok(req.url().toString().equals("https://mock.invalid/home/moji/v1/sync/"+path));
             ok(req.method().equals(method));
@@ -30,17 +31,27 @@ public class CloudSyncTest {
             return new Response.Builder().protocol(Protocol.HTTP_1_1).request(req).message("mock")
                 .code(status).body(ResponseBody.create(null,response)).build();
         }).build();
-        var api=new CloudSync(new VpsClient("https://mock.invalid","fixture",mock),clip);
+        var revoked=new java.util.concurrent.atomic.AtomicInteger();
+        var api=new CloudSync(new VpsClient("https://mock.invalid","fixture",mock),clip,()->{
+            revoked.incrementAndGet();
+            return kotlin.Unit.INSTANCE;
+        });
         String root=clip?"clip":"kb", id=CloudSyncKt.cloudId(clip),rev="b".repeat(64);
         ok(id.matches("[a-f0-9]{"+(clip?24:20)+"}"));
         method="GET";path=root;response="{}";
-        for(int code:new int[]{401,403,404,302}){
+        for(int code:new int[]{403,401,404,302}){
             status=code;
             try{api.list();throw new AssertionError();}catch(Exception ex){ok(ex instanceof VpsHttpError e && e.getStatus()==code);}
         }
+        status=-1;
+        reject(java.net.SocketTimeoutException.class,()->api.list());
+        ok(revoked.get()==2);
         // Device-page grant: retry the same authenticated GET with no code.
         status=200;response="{\"items\":[]}";
         ok(api.list().getJSONArray("items").length()==0);
+        path=root+"?since=fe01";
+        ok(api.list("fe01").getJSONArray("items").length()==0);
+        reject(IllegalArgumentException.class,()->api.list("bad&extra"));
         method="POST";path="authorize";status=200;response="{\"ok\":true}";
         reject(IllegalArgumentException.class,()->api.authorize("bad"));
         api.authorize("a".repeat(32)); ok(body.length()==1 && body.getString("code").length()==32);

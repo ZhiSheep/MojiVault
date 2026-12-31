@@ -33,6 +33,14 @@ public final class FeedLogicTest {
         for(int i=0;i<60;i++)fresh.add(new Story("A","entry","p"+i,"",false,false,0));
         var retained=logic.merge(List.of(previous,reading),Map.of("A",fresh),reading.getKey());
         expect(retained.size()==62 && retained.contains(previous) && retained.contains(reading));
+        var longStory = new Story("A","Title","url","x".repeat(9000),true,true,1000L);
+        var preview = longStory.preview();
+        expect(preview.getBody().length()==180 && preview.getPreviewOnly());
+        expect(logic.merge(List.of(preview),Map.of("A",List.of(update)),"").get(0).getPreviewOnly());
+        expect(!logic.merge(List.of(preview),Map.of("A",List.of(longStory)),"").get(0).getPreviewOnly());
+        var text = "a".repeat(1199)+"📖"+"b".repeat(2500);
+        var blocks = logic.blocks(text);
+        expect(String.join("",blocks).equals(text) && blocks.get(0).length()==1199);
         logic.checkRevision(2L,2L);
         try { logic.checkRevision(3L,2L); throw new AssertionError(); }
         catch (ConcurrentModificationException expected) {}

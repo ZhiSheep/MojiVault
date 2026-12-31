@@ -39,6 +39,8 @@ public final class MainActivity extends MojiActivity {
         {"cloudKB","云端资料库","网页与笔记","云端 同步"},
         {"cloudClip","加密剪贴板","本机解密","云端 剪贴板"},
         {"server","我的服务器","配对、快照与提醒","VPS 服务 同步 到期 提前 通知"},
+        {"capture","快捷记录","图文与语音速记","拍照 图片 语音 OCR"},
+        {"chat","AI 对话","总结与整理","AI 聊天 摘要"},
         {"rss","RSS 阅读","订阅源、未读与稍后阅读","订阅 阅读 文章 rss atom"},
         {"rssBackup","RSS 备份","服务器数据库","RSS 备份 恢复 暂存"}
     };
@@ -155,6 +157,8 @@ public final class MainActivity extends MojiActivity {
             case "cloudClip":CloudActivity.launch(this,true);break;
             case "server":start(BackupActivity.class,"server");break;
             case "rssBackup":start(BackupActivity.class,"rss");break;
+            case "capture":start(StudioActivity.class,null);break;
+            case "chat":start(StudioActivity.class,"chat");break;
             case "rss":start(FeedActivity.class,null);break;
             case "backup":start(BackupActivity.class,null);break;
             case "config":start(ConfigActivity.class,null);break;

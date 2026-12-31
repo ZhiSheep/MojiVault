@@ -45,3 +45,7 @@ print("PASS isolated flags, indexed unread count, duplicate and rollback")
 print("Synthetic 1200 items, median ms (Python JSON vs in-memory SQLite):",
       measure(lambda: sum(not row[4] for row in json.loads(legacy))),
       measure(lambda: db.execute(unread).fetchone()))
+preview = db.execute(statement("SELECT feed,title,url,substr")).fetchall()
+assert len(preview) == len(rows) and all(len(r[3]) == 180 and r[7] for r in preview)
+assert db.execute(statement("SELECT body FROM articles"), (rows[3][0],rows[3][2])).fetchone()[0] == rows[3][3]
+print("List body characters, original / previews:", sum(len(r[3]) for r in rows), sum(len(r[3]) for r in preview))

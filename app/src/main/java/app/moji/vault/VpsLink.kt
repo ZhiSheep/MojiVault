@@ -41,6 +41,7 @@ internal object VpsLink {
             sync(c,link)
         }
         check(c.getSharedPreferences(PROFILE,0).edit().clear().commit())
+        LibraryDevice.clear(c,link)
         p.edit().clear().apply()
         val jobs=c.getSystemService(JobScheduler::class.java)
         jobs.cancel(IMMEDIATE);jobs.cancel(PERIODIC)

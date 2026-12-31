@@ -122,10 +122,8 @@ public final class OcrActivity extends MojiActivity {
     private void fail(int job,String message){
         runOnUiThread(()->{if(active(job)){source=null;chooseScreen(message);}});
     }
-    private void decodeAndRead(Uri uri,int job){
-        Bitmap image;
-        try{
-            image=ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(),uri),(decoder,info,src)->{
+    static Bitmap decodeImage(android.content.ContentResolver resolver,Uri uri) throws IOException {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver,uri),(decoder,info,src)->{
                 Size size=info.getSize();
                 int w=size.getWidth(),h=size.getHeight();
                 if(w<=0||h<=0||w>32000||h>32000||(long)w*h>160_000_000L)
@@ -134,11 +132,19 @@ public final class OcrActivity extends MojiActivity {
                 decoder.setTargetSize(Math.max(1,(int)(w*scale)),Math.max(1,(int)(h*scale)));
                 decoder.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
             });
+    }
+    static TextRecognizer recognizer(){
+        return TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+    }
+    private void decodeAndRead(Uri uri,int job){
+        Bitmap image;
+        try{
+            image=decodeImage(getContentResolver(),uri);
         }catch(IOException|RuntimeException|OutOfMemoryError error){
             fail(job,"图片无法读取或尺寸过大，请选择较小的截图。");return;
         }
         TextRecognizer detector;
-        try {detector=TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());}
+        try {detector=recognizer();}
         catch(RuntimeException|LinkageError error){image.recycle();fail(job,"本机文字识别组件未能启动。可以重新选择或返回手动录入。");return;}
         try{
             detector.process(InputImage.fromBitmap(image,0)).addOnCompleteListener(task->{
@@ -159,7 +165,7 @@ public final class OcrActivity extends MojiActivity {
     }
     // Recognition may place labels in one block and their values in a second column.
     // Reconstruct visual rows before interpreting username and password labels.
-    private static List<String> readingOrder(Text recognized) {
+    static List<String> readingOrder(Text recognized) {
         List<Text.Line> parts=new ArrayList<>();
         List<String> fallback=new ArrayList<>();
         boolean hasGeometry=true;
