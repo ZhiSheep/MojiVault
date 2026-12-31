@@ -5,6 +5,13 @@ final class DesignTokens {
     static final int ONYX = 4;
     static final int IVORY = 5;
     static final int CORAL = 6;
+    static final int MIST = 7;
+    static final int MIST_MARGIN = 22;
+    static final int MIST_GROUP = 26;
+    private static final int[][] MIST_PALETTE = {
+        {0xff191a1d,0xff232429,0xff303137,0xffecebe8,0xffb9bbc3,0xffa9bfe9,0xffa9bfe9,0xff19263c},
+        {0xfff4f3f0,0xfffcfbf8,0xffeae9e6,0xff28292d,0xff61636b,0xff485f86,0xff485f86,0xfffcfbf8}
+    };
 
     static final int DARK_PAGE = 0xff000000;
     static final int DARK_SHEET = 0xff17171a;
@@ -43,28 +50,8 @@ final class DesignTokens {
     static final int RAIL_HEIGHT_DP = 4;
     static final int RAIL_GAP_DP = 4;
 
-    // Ui palette order: page, sheet, key, text, secondary text, accent, action, on-action.
-    private static final int[][] PALETTE = {
-        {DARK_PAGE, DARK_SHEET, DARK_KEY, DARK_INK, DARK_INK_SECONDARY, DARK_INK, DARK_INK, DARK_PAGE},
-        {LIGHT_PAGE, LIGHT_SHEET, LIGHT_KEY, LIGHT_INK, LIGHT_INK_SECONDARY, LIGHT_INK, LIGHT_INK, LIGHT_SHEET}
-    };
-    private static final int[][] IVORY_PALETTE = {
-        {0xff17161a, 0xff17161a, 0xff2a2928, 0xfff2eee6, 0xffb4aea3, 0xfff2eee6, 0xfff2eee6, 0xff17161a},
-        {0xfffaf8f3, 0xfffaf8f3, 0xffffffff, 0xff1f1e1b, 0xff6b675f, 0xff1f1e1b, 0xff1f1e1b, 0xfffaf8f3}
-    };
-    private static final int[][] CORAL_PALETTE = {
-        {0xff141312, 0xff1f1e1c, 0xff2a2826, 0xfff6f3ee, 0xffbcb6ac, 0xffff9b85, CORAL_ACTION, CORAL_ON_ACTION},
-        {0xfff7f5f2, 0xffffffff, 0xffefedea, 0xff141414, 0xff69655f, 0xffb63d22, CORAL_ACTION, CORAL_ON_ACTION}
-    };
-
     private DesignTokens() {}
-
-    static int palette(int theme, int role) { return PALETTE[theme][role]; }
-    static int palette(int style, int theme, int role) {
-        if (style == IVORY) return IVORY_PALETTE[theme][role];
-        if (style == CORAL) return CORAL_PALETTE[theme][role];
-        return PALETTE[theme][role];
-    }
+    static int palette(int theme,int role){ return MIST_PALETTE[theme][role]; }
     static int lift(int theme) { return theme == 0 ? DARK_LIFT : LIGHT_LIFT; }
     static int tertiary(int theme) { return theme == 0 ? DARK_INK_TERTIARY : LIGHT_INK_TERTIARY; }
     static int coralTint(int theme) { return theme == 0 ? CORAL_TINT_DARK : CORAL_TINT_LIGHT; }

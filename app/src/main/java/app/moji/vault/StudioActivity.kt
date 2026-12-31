@@ -265,8 +265,9 @@ internal class StudioActivity : MojiActivity() {
         val c=MojiTheme.colors
         val ready=busy.isEmpty() && !stopping
         val scroll=rememberScrollState()
-        Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=20.dp)) {
-            SectionHeader(if(chat)"AI 对话" else "快捷记录",{finish()}){
+        val voiceFirst=intent.getStringExtra("startAction")=="voice"
+        Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=if(MojiTheme.mist)22.dp else 20.dp)) {
+            SectionHeader(if(chat)"AI 对话" else if(voiceFirst)"语音速记" else "快捷记录",{finish()}){
                 if(chat) TextButton(enabled=ready,onClick={work("AI 历史"){
                     val api=connect()
                     history=withContext(Dispatchers.IO){api.history()}
@@ -284,8 +285,14 @@ internal class StudioActivity : MojiActivity() {
                     if(partial.isNotEmpty()) Reply(Turn("assistant",partial))
                     LaunchedEffect(partial,history){if(partial.isNotEmpty() || history.isNotEmpty())scroll.scrollTo(scroll.maxValue)}
                 } else {
+                    if(voiceFirst) VoiceCapture(this@StudioActivity,ready,{message=it},{transcribe(it)})
+                    if(MojiTheme.mist) {
+                        MistField(heading,{heading=it.take(160)},"标题",ready)
+                        MistField(url,{url=it.take(4096)},"网址（可选）",ready)
+                    } else {
                     OutlinedTextField(heading,{heading=it.take(160)},Modifier.fillMaxWidth(),enabled=ready,singleLine=true,label={Text("标题")})
                     OutlinedTextField(url,{url=it.take(4096)},Modifier.fillMaxWidth(),enabled=ready,singleLine=true,label={Text("网址（可选）")})
+                    }
                     Row(Modifier.horizontalScroll(rememberScrollState())){
                         TextButton(enabled=ready,onClick={shoot()}){Text("拍照")}
                         TextButton(enabled=ready,onClick={runCatching{gallery.launch("image/*")}.onFailure{message="无法打开相册"}}){Text("选择图片")}
@@ -297,10 +304,11 @@ internal class StudioActivity : MojiActivity() {
                     photo?.let { Image(it.asImageBitmap(),"待保存图片",Modifier.fillMaxWidth().heightIn(max=240.dp)) }
                 }
                 val max=if(chat)16000 else if(url.isNotBlank())14000 else 50000
-                OutlinedTextField(text,{text=it},Modifier.fillMaxWidth(),enabled=ready,minLines=4,maxLines=10,
+                if(MojiTheme.mist && !chat) MistField(text,{text=it},"正文",ready,max)
+                else OutlinedTextField(text,{text=it},Modifier.fillMaxWidth(),enabled=ready,minLines=4,maxLines=10,
                     label={Text(if(chat)"检查后发送" else "正文")},isError=text.length>max,
                     supportingText={Text("${text.length} / $max")})
-                VoiceCapture(this@StudioActivity,ready,{message=it},{transcribe(it)})
+                if(!voiceFirst) VoiceCapture(this@StudioActivity,ready,{message=it},{transcribe(it)})
                 if(chat) {
                     Text("请勿发送密码、验证码或其他敏感信息。语音转写后需手动发送。",color=c.muted,fontSize=13.sp)
                     Button(onClick={send()},enabled=ready && text.isNotBlank() && text.length<=max,modifier=Modifier.fillMaxWidth()){Text("发送给 AI")}

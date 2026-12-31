@@ -1,0 +1,5 @@
+<resources>
+    <color name="mist_window">#191A1D</color>
+    <color name="mist_action">#A9BFE9</color>
+    <bool name="mist_light_bars">false</bool>
+</resources>

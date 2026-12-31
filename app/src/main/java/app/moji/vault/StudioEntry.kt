@@ -55,18 +55,6 @@ class CaptureShare : Activity() {
     }
 }
 
-@Composable internal fun StudioShortcuts(command: (String)->Unit) {
-    Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-        for ((key,label) in listOf("capture" to "快捷记录","chat" to "AI 对话")) {
-            FilledTonalButton(onClick={command(key)},modifier=Modifier.weight(1f).heightIn(min=48.dp)) {
-                MainIcon(if(key=="chat")"book-open-text" else "plus",MojiTheme.colors.foreground,Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(label)
-            }
-        }
-    }
-}
-
 @Composable internal fun ServiceLinks(owner:Activity, origin:String) {
     val prefs = remember(owner) { owner.getSharedPreferences("independent-services",0) }
     val c = MojiTheme.colors

@@ -45,10 +45,8 @@ import java.util.concurrent.TimeUnit;
 /** The isolated reader never exposes native objects to web content. */
 public class ReaderActivity extends MojiActivity {
     static final String EXTRA_URL = "reader.url";
-    static final String EXTRA_PALETTE = "reader.palette";
-    static final String EXTRA_COLOR = "reader.chrome";
+    static final String EXTRA_MODE = "reader.colorMode";
     static final String EXTRA_SAVED = "reader.saved";
-    static final String EXTRA_STYLE = "reader.style";
     private static final String STATE_URL = "reader.currentUrl";
     private static final String STATE_INTERRUPTED = "reader.rendererInterrupted";
     private static final String STATE_PAGE = "reader.webViewState";
@@ -76,19 +74,15 @@ public class ReaderActivity extends MojiActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        Ui.runtimeStyle(getIntent().getIntExtra(EXTRA_STYLE,-1));
         current = state == null ? null : WebAddress.absolute(state.getString(STATE_URL));
         if (current == null) current = WebAddress.absolute(getIntent().getStringExtra(EXTRA_URL));
         if (current == null) { finish(); return; }
         if (state != null) pageTitle = state.getString(STATE_TITLE,"");
-        chrome = getIntent().getIntExtra(EXTRA_COLOR,0xff101113);
-        boolean light = ReaderViews.light(chrome);
-        ink = light ? 0xff202124 : 0xfff2f4f6;
-        muted = light ? 0xff565c65 : 0xffb5bcc6;
-        surface = light ? 0xfff1f2f4 : 0xff292c31;
-        accent = light ? 0xff282828 : 0xffededed;
-        int[] palette=getIntent().getIntArrayExtra(EXTRA_PALETTE);
-        if(palette!=null&&palette.length==4){surface=palette[0];ink=palette[1];muted=palette[2];accent=palette[3];}
+        chrome=Ui.bg(this);
+        ink=Ui.fg(this);
+        muted=Ui.mutedColor(this);
+        accent=Ui.accent(this);
+        surface=Ui.surface(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);

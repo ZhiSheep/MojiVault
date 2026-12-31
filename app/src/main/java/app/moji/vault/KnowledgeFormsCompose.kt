@@ -196,9 +196,15 @@ internal class KnowledgeHeaderCompose(private val activity:Activity, private val
         setContent { MojiTheme(Ui.style(activity),Ui.theme(activity)) {
             val c=MojiTheme.colors
             Row(Modifier.fillMaxWidth().heightIn(min=60.dp).padding(horizontal=18.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(MojiTheme.mist) {
+                    androidx.compose.material3.IconButton(onClick={activity.onBackPressed()},
+                        modifier=Modifier.size(48.dp).semantics { contentDescription="返回" }) {
+                        MainIcon("back",c.foreground,Modifier.size(22.dp))
+                    }
+                }
                 WorkspaceHeadingMark()
                 Text(heading,Modifier.weight(1f).semantics { heading() },color=MojiTheme.titleColor,
-                    fontSize=if(list&&MojiTheme.designed)DesignTokens.PAGE_TITLE_SP.sp else if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,
+                    fontSize=if(MojiTheme.mist)22.sp else if(list&&MojiTheme.designed)DesignTokens.PAGE_TITLE_SP.sp else if(list&&Ui.apple(activity))28.sp else if(list)25.sp else 22.sp,
                     fontFamily=if(MojiTheme.ivory)androidx.compose.ui.text.font.FontFamily.Serif else androidx.compose.ui.text.font.FontFamily.Default,
                     fontWeight=MojiTheme.titleWeight,maxLines=1,overflow=TextOverflow.Ellipsis)
                 if(list){

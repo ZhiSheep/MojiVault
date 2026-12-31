@@ -3,12 +3,12 @@
     <item name="moji_page_transition" type="id" />
     <style name="VaultTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#101113</item>
-        <item name="android:colorAccent">#D8D8D8</item>
-        <item name="android:statusBarColor">#101113</item>
-        <item name="android:navigationBarColor">#101113</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowBackground">@color/mist_window</item>
+        <item name="android:colorAccent">@color/mist_action</item>
+        <item name="android:statusBarColor">@color/mist_window</item>
+        <item name="android:navigationBarColor">@color/mist_window</item>
+        <item name="android:windowLightStatusBar">@bool/mist_light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/mist_light_bars</item>
         <item name="android:windowAnimationStyle">@style/MojiWindowTransitions</item>
     </style>
     <style name="MojiWindowTransitions">

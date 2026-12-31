@@ -23,6 +23,10 @@ import java.time.ZoneId
 internal fun ReadingLocation(cloud: Boolean, switch: () -> Unit) {
     val c = MojiTheme.colors
     val index = if (cloud) 1 else 0
+    if(MojiTheme.mist) {
+        MistReadingTabs(listOf("本机订阅","Fusion 云阅读"),index){ if(it!=index) switch() }
+        return
+    }
     MotionSegments(listOf("本机订阅", "Fusion 云阅读"), index, c.raised, c.surface, c.foreground, c.muted,
         MojiTheme.corner(16), MojiTheme.corner(12), androidx.compose.ui.semantics.Role.Tab, 42.dp) {
         if (it != index) switch()
@@ -114,8 +118,8 @@ internal fun FusionReader(owner: FeedActivity, size: Int, resize: (Int) -> Unit,
         }
         if (paired && selected == 0L && !busy) refresh()
     }
-    Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=DesignTokens.HORIZONTAL_MARGIN_DP.dp)) {
-        SectionHeader(if (active == null) "RSS 阅读" else "阅读", { back() }) {
+    Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=if(MojiTheme.mist)22.dp else DesignTokens.HORIZONTAL_MARGIN_DP.dp)) {
+        SectionHeader(if (active == null && !MojiTheme.mist) "RSS 阅读" else "阅读", { back() }) {
             if (paired && identity != null) TextButton(enabled = !busy, onClick = { if (active == null) refresh() else open(active) }) {
                 Text("刷新", color=if (busy) c.muted else c.accent)
             }
@@ -150,8 +154,11 @@ internal fun FusionReader(owner: FeedActivity, size: Int, resize: (Int) -> Unit,
         Text("${visible.size} 篇  ·  已打开的正文可离线阅读",Modifier.padding(vertical=12.dp),color=c.muted,fontSize=13.sp)
         LazyColumn(state=list,verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=32.dp)) {
             if (visible.isEmpty() && !busy) item { Text("暂无符合条件的文章",color=c.muted) }
-            items(visible,key={it.id}) { row ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(DesignTokens.ROW_RADIUS_DP)))
+            itemsIndexed(visible,key={_,row->row.id}) { index,row ->
+                if(MojiTheme.mist) {
+                    MistStory(Story(row.feed,row.title,row.url,"",!row.unread,row.saved),
+                        remember(row){row.byline()},index==0,!busy){open(row)}
+                } else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(DesignTokens.ROW_RADIUS_DP)))
                     .background(if(MojiTheme.ivory)c.raised else c.surface)
                     .clickable(enabled=!busy){open(row)}.padding(16.dp)) {
                     Text(remember(row){(if(row.unread)"●  未读  ·  " else "")+row.byline()},

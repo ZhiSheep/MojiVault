@@ -37,9 +37,7 @@ final class WebOpener {
         if (!browserTabs(owner)) {
             Intent reader = new Intent(owner,ReaderActivity.class)
                     .putExtra(ReaderActivity.EXTRA_URL,url)
-                    .putExtra(ReaderActivity.EXTRA_COLOR,Ui.bg(owner))
-                    .putExtra(ReaderActivity.EXTRA_PALETTE,new int[]{Ui.surface(owner),Ui.fg(owner),Ui.mutedColor(owner),Ui.accent(owner)})
-                    .putExtra(ReaderActivity.EXTRA_STYLE,Ui.style(owner));
+                    .putExtra(ReaderActivity.EXTRA_MODE,Ui.colorMode(owner));
             if (saved != null) reader.putExtra(ReaderActivity.EXTRA_SAVED,saved);
             owner.startActivity(reader);
             return;

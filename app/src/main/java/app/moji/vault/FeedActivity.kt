@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -90,8 +91,9 @@ internal class FeedActivity:MojiActivity(){
         var fullText by remember(selected) { mutableStateOf<String?>(null) }
         var bodyFailure by remember(selected) { mutableStateOf(false) }
         var retry by remember { mutableIntStateOf(0) }
-        LaunchedEffect(selected, active?.body, retry, refreshing) {
+        LaunchedEffect(selected, active?.body, active?.previewOnly, retry, refreshing) {
             val article = active ?: return@LaunchedEffect
+            if (refreshing && fullText != null) return@LaunchedEffect
             bodyFailure = false
             try {
                 fullText = if (!article.previewOnly) article.body else withContext(Dispatchers.IO) {
@@ -100,11 +102,22 @@ internal class FeedActivity:MojiActivity(){
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { bodyFailure = true }
         }
+        LaunchedEffect(active?.key) {
+            val story = active ?: return@LaunchedEffect
+            withContext(Dispatchers.IO) {
+                try { FeedCache.rememberLast(applicationContext, story) }
+                catch (_: android.database.SQLException) { /* Reading remains available. */ }
+            }
+        }
         var textSize by remember { mutableIntStateOf(getPreferences(0).getInt("readerSp",17).coerceIn(15,23)) }
 
         suspend fun reload() {
             try {
                 val snapshot = withContext(Dispatchers.IO) { FeedCache.read(applicationContext) }
+                if (intent.getBooleanExtra("resumeStory",false)) {
+                    intent.removeExtra("resumeStory")
+                    selected = withContext(Dispatchers.IO) { FeedCache.lastArticle(applicationContext)?.first.orEmpty() }
+                }
                 revision = snapshot.first
                 rows = snapshot.second
                 if (rows.none { it.feed == source }) source = ""
@@ -202,6 +215,7 @@ internal class FeedActivity:MojiActivity(){
             catch (_: Exception) { visible = emptyList(); message = "未能搜索本机缓存，请重试" }
             filtering = false
         }
+        val hasUnread = remember(visible) { visible.any { !it.read } }
         var anchor by remember { mutableStateOf("") }
         var offset by remember { mutableIntStateOf(0) }
         fun leaveArticle() {
@@ -225,11 +239,11 @@ internal class FeedActivity:MojiActivity(){
             return
         }
         BackHandler(enabled=active!=null||panel){if(active!=null)leaveArticle() else panel=false}
-        Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=DesignTokens.HORIZONTAL_MARGIN_DP.dp)){
+        Column(Modifier.fillMaxSize().background(c.background).padding(horizontal=if(MojiTheme.mist)22.dp else DesignTokens.HORIZONTAL_MARGIN_DP.dp)){
             val title = when {
                 active != null -> "阅读"
                 panel || (ready && feeds.isEmpty()) -> "订阅源"
-                source.isEmpty() -> "RSS 阅读"
+                source.isEmpty() -> if(MojiTheme.mist) "阅读" else "RSS 阅读"
                 else -> android.net.Uri.parse(source).host.orEmpty()
             }
             SectionHeader(title, { when { active!=null -> leaveArticle(); panel -> panel=false; else -> finish() } }) {
@@ -275,8 +289,8 @@ internal class FeedActivity:MojiActivity(){
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment=Alignment.CenterVertically) {
                     Text(if(filtering) "筛选中…" else "${visible.size} 篇",color=c.muted,fontSize=13.sp)
                     TextButton(onClick={reverse=!reverse}) { Text(if(reverse) "最早优先 ↑" else "最新优先 ↓",color=c.accent) }
-                    TextButton(enabled=!filtering && !busy && !refreshing && visible.any{!it.read},onClick={markAll=true}) {
-                        Text("全部标为已读")
+                    TextButton(enabled=!filtering && !busy && !refreshing && hasUnread,onClick={markAll=true}) {
+                        Text("全部标为已读",color=if(!filtering && !busy && !refreshing && hasUnread)c.accent else c.muted)
                     }
                 }
                 if (markAll) AlertDialog(
@@ -298,14 +312,17 @@ internal class FeedActivity:MojiActivity(){
                     TextButton(onClick={query="";filter=0}) { Text("查看全部文章") }
                 }
                 LazyColumn(state=listState,verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=30.dp)){
-                    items(visible,key={it.key}){story->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(DesignTokens.ROW_RADIUS_DP))).background(if(MojiTheme.ivory)c.raised else c.surface)
-                            .clickable(enabled=!busy && !filtering){
+                    itemsIndexed(visible,key={_,story->story.key}){index,story->
+                        val open: ()->Unit = {
                                 anchor = visible.getOrNull(listState.firstVisibleItemIndex)?.key.orEmpty()
                                 offset = listState.firstVisibleItemScrollOffset
                                 selected=story.key
                                 if(!story.read)update(story.copy(read=true))
-                            }.padding(16.dp)){
+                        }
+                        if(MojiTheme.mist) {
+                            MistStory(story,remember(story){story.byline()},index==0,!busy && !filtering,open)
+                        } else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(MojiTheme.corner(DesignTokens.ROW_RADIUS_DP))).background(if(MojiTheme.ivory)c.raised else c.surface)
+                            .clickable(enabled=!busy && !filtering,onClick=open).padding(16.dp)){
                             Text(remember(story) { (if(story.read) "" else "●  未读  ·  ") + story.byline() },color=if(story.read)c.muted else c.accent,fontSize=12.sp)
                             Text(story.title,Modifier.padding(vertical=6.dp),color=if(story.read)c.muted else c.foreground,style=MaterialTheme.typography.titleMedium,maxLines=3,overflow=TextOverflow.Ellipsis)
                             if(story.body.isNotEmpty())Text(remember(story.body) { story.body.take(160).replace(Regex("\\s+"), " ") },color=c.muted,maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp)

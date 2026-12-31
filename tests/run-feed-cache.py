@@ -49,3 +49,19 @@ preview = db.execute(statement("SELECT feed,title,url,substr")).fetchall()
 assert len(preview) == len(rows) and all(len(r[3]) == 180 and r[7] for r in preview)
 assert db.execute(statement("SELECT body FROM articles"), (rows[3][0],rows[3][2])).fetchone()[0] == rows[3][3]
 print("List body characters, original / previews:", sum(len(r[3]) for r in rows), sum(len(r[3]) for r in preview))
+
+# Upgrade an existing populated cache. Resuming must resolve by both feed and URL.
+position = statement("CREATE TABLE IF NOT EXISTS reading_position")
+remember = statement("INSERT OR REPLACE INTO reading_position")
+resume = statement("SELECT p.feed,p.url,a.title")
+with db:
+    db.execute(position)
+    db.execute(position)
+    assert db.execute(resume).fetchone() is None
+    for row in (rows[3], rows[-1]):
+        db.execute(remember, (row[0], row[2]))
+        assert db.execute(resume).fetchall() == [(row[0], row[2], row[1])]
+    assert db.execute("SELECT COUNT(*) FROM reading_position").fetchone() == (1,)
+    db.execute("DELETE FROM articles WHERE feed=?", (rows[-1][0],))
+    assert db.execute(resume).fetchone() is None
+print("PASS reading pointer after upgrade, replacement and removal")

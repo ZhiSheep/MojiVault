@@ -24,57 +24,42 @@ import android.widget.TextView;
 
 /** View primitives shared by all native tools. Colors follow functional roles. */
 public final class Ui {
-    static final String[] THEMES={"深色","浅色"};
-    static final String[] STYLES={"系统玻璃","黑白极简","苹果灵感","炭黑工作台","曜黑章节","象牙潮汐","珊瑚韵律"};
-    // background, card, raised, primary text, secondary text, accent, selected, on selected
-    private static final int[][] PALETTES={
-        {0xff101010,0xff202020,0xff303030,0xfff5f5f5,0xffb6b6b6,0xffededed,0xfff0f0f0,0xff161616},
-        {0xfff7f7f7,0xffffffff,0xffeaeaea,0xff171717,0xff626262,0xff282828,0xff202020,0xffffffff}
-    };
-    private static final int[][] MINIMAL_PALETTES={
-        {0xff090909,0xff1b1b1b,0xff292929,0xfff1f1f1,0xffb3b3b3,0xffeaeaea,0xffe6e6e6,0xff121212},
-        {0xfffafafa,0xffffffff,0xfff1f1f1,0xff222222,0xff6c6c6c,0xff222222,0xff252525,0xffffffff}
-    };
-    // Grouped surfaces and system-blue actions with high-contrast labels.
-    private static final int[][] APPLE_PALETTES={
-        {0xff000000,0xff1c1c1e,0xff2c2c2e,0xfff5f5f7,0xffb5b5bb,0xff0a84ff,0xff0a84ff,0xff001b36},
-        {0xfff2f2f7,0xffffffff,0xffe8e8ed,0xff1c1c1e,0xff626269,0xff007aff,0xff007aff,0xff0c1218}
-    };
-    // Opaque workspace surfaces avoid backdrop sampling in protected windows.
-    private static final int[][] WORKBENCH_PALETTES={
-        {0xff19191b,0xff222224,0xff28282c,0xffceced0,0xffa1a1a5,0xff52c889,0xffdbdbd9,0xff19191b},
-        {0xfff3f5f3,0xffffffff,0xffe8ece9,0xff202522,0xff606c65,0xff237449,0xff202522,0xffffffff}
-    };
-    private static int runtimeStyle=-1;
     private Ui() {}
-    static int theme(Context c){int i=c.getSharedPreferences("appearance",0).getInt("theme",0);return i==1||i==3?1:0;}
-    static void theme(Context c,int i){if(i>=0&&i<THEMES.length)c.getSharedPreferences("appearance",0).edit().putInt("theme",i).apply();}
-    static int style(Context c){int value=runtimeStyle>=0?runtimeStyle:c.getSharedPreferences("appearance",0).getInt("style",DesignTokens.ONYX);return value>=0&&value<STYLES.length?value:DesignTokens.ONYX;}
-    static void style(Context c,int value){if(value>=0&&value<STYLES.length)c.getSharedPreferences("appearance",0).edit().putInt("style",value).apply();}
-    /** Reader runs in a separate process; receive the current style with the launching intent. */
-    static void runtimeStyle(int value){runtimeStyle=value>=0&&value<STYLES.length?value:-1;}
-    static int sample(int i){return PALETTES[i][5];}
-    static final String[] DESCRIPTIONS={"黑色底面 · 浅色文字","白色底面 · 深色文字"};
-    static int palette(int theme,int role){return PALETTES[theme][role];}
-    static int palette(int style,int theme,int role){
-        if(style>=DesignTokens.ONYX&&style<=DesignTokens.CORAL)return DesignTokens.palette(style,theme,role);
-        return (style==1?MINIMAL_PALETTES:style==2?APPLE_PALETTES:style==3?WORKBENCH_PALETTES:PALETTES)[theme][role];
+    static final int SYSTEM=-1, DARK=0, LIGHT=1;
+    static String colorLabel(int mode){
+        return mode==DARK?"深色":mode==LIGHT?"浅色":"跟随系统";
     }
-    static boolean apple(Context c){return style(c)==2;}
-    static boolean referenceIcons(Context c){return apple(c)||style(c)>=DesignTokens.ONYX;}
-    static boolean flat(Context c){return style(c)==1||style(c)==3||style(c)>=DesignTokens.ONYX;}
+    static int colorMode(Context c){
+        // The WebView process may have a stale SharedPreferences cache.
+        if(c instanceof ReaderActivity && ((ReaderActivity)c).getIntent().hasExtra(ReaderActivity.EXTRA_MODE))
+            return ((ReaderActivity)c).getIntent().getIntExtra(ReaderActivity.EXTRA_MODE,SYSTEM);
+        int saved=c.getSharedPreferences("appearance",0).getInt("theme",SYSTEM);
+        // Legacy values 2 and 3 also encoded dark and light respectively.
+        return saved==0||saved==2?DARK:saved==1||saved==3?LIGHT:SYSTEM;
+    }
+    static int theme(Context c){
+        int mode=colorMode(c);
+        if(mode!=SYSTEM)return mode;
+        int night=c.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night==android.content.res.Configuration.UI_MODE_NIGHT_YES?DARK:LIGHT;
+    }
+    static void theme(Context c,int mode){
+        if(mode>=SYSTEM && mode<=LIGHT)
+            c.getSharedPreferences("appearance",0).edit().putInt("theme",mode).apply();
+    }
+    // Ignore legacy style IDs while retaining their original preferences for older builds.
+    static int style(Context c){return DesignTokens.MIST;}
+    static int palette(int style,int theme,int role){return DesignTokens.palette(theme,role);}
+    static boolean apple(Context c){return false;}
+    static boolean referenceIcons(Context c){return true;}
+    static boolean flat(Context c){return true;}
     static int mix(int a,int b,float amount){return android.graphics.Color.rgb(
             Math.round(Color.red(a)+(Color.red(b)-Color.red(a))*amount),
             Math.round(Color.green(a)+(Color.green(b)-Color.green(a))*amount),
             Math.round(Color.blue(a)+(Color.blue(b)-Color.blue(a))*amount));}
-    static int lineFor(int style,int theme){
-        if(style==DesignTokens.ONYX)return DesignTokens.lift(theme);
-        if(style==DesignTokens.IVORY)return theme==0?0xff2c2a27:0xffe9e5dc;
-        if(style==DesignTokens.CORAL)return theme==0?0xff33312e:0xffe8e4de;
-        return style==3?(theme==0?0xff303033:0xffd9dfda):mix(palette(style,theme,1),palette(style,theme,3),.115f);
-    }
-    static int titleFor(int style,int theme){return style==3&&theme==0?0xffd9d9db:palette(style,theme,3);}
-    static int numberFor(int style,int theme){return style==3&&theme==0?0xffdedee0:palette(style,theme,3);}
+    static int lineFor(int style,int theme){return theme==0?0xff3b3c43:0xffe0dfdc;}
+    static int titleFor(int style,int theme){return palette(style,theme,3);}
+    static int numberFor(int style,int theme){return palette(style,theme,3);}
     static int line(Context c){return lineFor(style(c),theme(c));}
     static int tint(Context c){return mix(surface(c),action(c),.23f);}
     static GradientDrawable outline(Context c,int color,int radius,int border){
@@ -93,23 +78,7 @@ public final class Ui {
     static void pad(View v,int l,int t,int r,int b){Context c=v.getContext();v.setPadding(dp(c,l),dp(c,t),dp(c,r),dp(c,b));}
     // Keep the same softly rounded scale in View and Compose components.
     static int cornerRadius(int style,int radius){
-        if(style==DesignTokens.CORAL&&radius>0&&radius<40){
-            if(radius<=5)return 4;
-            if(radius<=10)return 10;
-            if(radius<=16)return 16;
-            if(radius<=23)return 20;
-            return 24;
-        }
-        if(style==DesignTokens.ONYX&&radius>0&&radius<40){
-            if(radius<=5)return 5;
-            if(radius<=10)return 10;
-            if(radius<=14)return DesignTokens.KEY_RADIUS_DP;
-            if(radius<=20)return DesignTokens.ROW_RADIUS_DP;
-            if(radius<=23)return DesignTokens.TILE_RADIUS_DP;
-            if(radius<=26)return DesignTokens.STAGE_RADIUS_DP;
-            return DesignTokens.CARD_RADIUS_DP;
-        }
-        return style==3?Math.min(radius,12):style==1&&radius>0?Math.max(4,Math.round(radius*.64f)):radius;
+        return radius<=6||radius>=40?radius:radius<=12?10:radius<=18?14:18;
     }
     static GradientDrawable shape(Context c,int color,int radius){
         int corner=cornerRadius(style(c),radius);

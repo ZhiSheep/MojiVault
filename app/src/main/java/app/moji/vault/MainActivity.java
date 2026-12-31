@@ -33,7 +33,7 @@ public final class MainActivity extends MojiActivity {
         {"content","微信读书","书架、划线与想法","微信 读书 书架 划线 阅读 笔记"},
         {"history","查找历史密码","按服务、时间或密码线索查找","版本 相似 模糊 历史"},
         {"scan","从截图保存账号","识别图片中的账号与密码","截图 图片 导入 OCR"},
-        {"palette","主题外观","选择颜色与界面风格","主题 样式 外观"},
+        {"palette","外观","跟随系统、浅色或深色","主题 样式 外观"},
         {"shield","密码库验证","选择进入密码库的方式","安全 验证 解锁 主密码 免密"},
         {"backup","备份中心","本机与 WebDAV","加密 备份 恢复 网盘 webdav"},
         {"cloudKB","云端资料库","网页与笔记","云端 同步"},
@@ -46,8 +46,7 @@ public final class MainActivity extends MojiActivity {
     };
     private String page="home";
     private int lastTheme,lastStyle;
-    private boolean previewVault,foreground,resumedBefore;
-    private String previousPage="";
+    private boolean foreground,resumedBefore;
     // Keep the in-flight indicator position when a rapid tab tap rebuilds the shell.
     private float navIndicator=Float.NaN;
     float navIndicatorStart(float fallback){return Float.isNaN(navIndicator)?fallback:navIndicator;}
@@ -157,6 +156,7 @@ public final class MainActivity extends MojiActivity {
             case "cloudClip":CloudActivity.launch(this,true);break;
             case "server":start(BackupActivity.class,"server");break;
             case "rssBackup":start(BackupActivity.class,"rss");break;
+            case "voice":start(StudioActivity.class,"voice");break;
             case "capture":start(StudioActivity.class,null);break;
             case "chat":start(StudioActivity.class,"chat");break;
             case "rss":start(FeedActivity.class,null);break;
@@ -175,7 +175,7 @@ public final class MainActivity extends MojiActivity {
     }
     private void route(String next){
         if(next.equals(page))return;
-        hideKeyboard();previousPage=page;page=next;
+        hideKeyboard();page=next;
         if(shell!=null)shell.showPage(next);
         main.removeCallbacks(dateChanged);main.removeCallbacks(refreshHome);main.removeCallbacks(lookup);searchRevision++;
         if("home".equals(page)){
@@ -187,12 +187,10 @@ public final class MainActivity extends MojiActivity {
         MainShellCompose previous=shell;if(previous!=null)previous.cancelBackPreview();shell=null;
         noticeDestination="inbox";timeDestination="time";webDestination="web";lastTheme=Ui.theme(this);lastStyle=Ui.style(this);
         if(homeCompose==null)homeCompose=new HomeCardsCompose(
-                ()->go(timeDestination),()->go(noticeDestination),()->go(webDestination));
-        shell=new MainShellCompose(this,page,previousPage,lastStyle,lastTheme,homeCompose,
+                ()->go(timeDestination));
+        shell=new MainShellCompose(this,page,lastStyle,lastTheme,homeCompose,
                 this::go,this::searchChanged,
-                value->{if(value!=lastStyle){Ui.style(this,value);draw();refresh();scheduleDateRefresh();}},
-                value->{if(value!=lastTheme){Ui.theme(this,value);draw();refresh();scheduleDateRefresh();}},
-                previewVault,value->previewVault=value);
+                value->{if(value!=Ui.colorMode(this)){Ui.theme(this,value);draw();refresh();scheduleDateRefresh();}});
         FrameLayout root=new FrameLayout(this);
         root.addView(shell.getContent(),new FrameLayout.LayoutParams(-1,-1));
         root.addView(shell.getChrome(),new FrameLayout.LayoutParams(-1,-1));
@@ -252,6 +250,7 @@ public final class MainActivity extends MojiActivity {
     private boolean homeShows(String key) {
         if(shell!=null&&!shell.currentQuery().trim().isEmpty())return false;
         String layout=getSharedPreferences("dashboard",0).getString("layout","");
+        if(Ui.style(this)==DesignTokens.MIST && (layout==null||layout.isEmpty()))return "time".equals(key);
         return layout==null || layout.isEmpty() || (","+layout).contains(","+key+":");
     }
     void dashboardChanged() {

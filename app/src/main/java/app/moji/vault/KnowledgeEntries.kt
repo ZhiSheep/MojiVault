@@ -9,6 +9,7 @@ import android.widget.LinearLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -125,7 +126,7 @@ internal object KnowledgeEntries {
                                 EntryRow(activity, entry, index, actions, iconTracker)
                             }
                         } else EntryRow(activity, entry, index, actions, iconTracker)
-                        if (MojiTheme.ivory && index < rows.lastIndex)
+                        if ((MojiTheme.ivory || MojiTheme.mist) && index < rows.lastIndex)
                             Spacer(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
                     }
                 }
@@ -157,7 +158,7 @@ internal object KnowledgeEntries {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).heightIn(min = 64.dp).clickable { actions.open(index) }
                 .semantics { contentDescription = "${entry.title}，${if (entry.web) "网页，点击打开" else "笔记，点击查看"}，${entry.preview}" }
-                .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 2.dp),
+                .padding(if(MojiTheme.mist) PaddingValues(vertical=12.dp) else PaddingValues(start=14.dp,top=8.dp,bottom=8.dp,end=2.dp)),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (entry.web) {
                     ComposeSiteIcon(activity, entry.url, iconTracker)

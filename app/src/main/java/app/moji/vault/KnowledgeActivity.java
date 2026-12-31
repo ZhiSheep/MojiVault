@@ -124,7 +124,7 @@ public final class KnowledgeActivity extends MojiActivity {
         list();
     }
     private void list(){
-        creationToken="";hideKeyboard();begin(LIST,"知识库",this::finish);Ui.pad(content,18,7,18,104);
+        creationToken="";hideKeyboard();boolean mist=Ui.style(this)==DesignTokens.MIST;begin(LIST,mist?"收藏":"知识库",this::finish);int edge=mist?22:18;Ui.pad(content,edge,7,edge,104);
         Ui.add(content,KnowledgeRules.locationsView(this),4);
         KnowledgeSearchCompose searchControl=new KnowledgeSearchCompose(this,query,value->{query=value;limit=BATCH;generation++;main.removeCallbacks(search);main.postDelayed(search,180);},()->{hideKeyboard();refresh();});
         Ui.add(content,searchControl.getView(),2);

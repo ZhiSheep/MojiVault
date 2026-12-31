@@ -28,12 +28,23 @@ internal object FeedCache {
                 }
                 override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = error("Unsupported feed schema")
             }
-            candidate.writableDatabase
+            candidate.writableDatabase.execSQL("CREATE TABLE IF NOT EXISTS reading_position(id INTEGER PRIMARY KEY, feed TEXT NOT NULL,url TEXT NOT NULL)")
             helper = candidate
             legacy.delete()
         }
         return checkNotNull(helper).writableDatabase
     }
+
+    // Store just one pointer in the same private database. Never copy article text into preferences.
+    @Synchronized fun rememberLast(ctx: Context, story: Story) {
+        database(ctx).execSQL("INSERT OR REPLACE INTO reading_position(id,feed,url) VALUES(1,?,?)",
+            arrayOf(story.feed,story.url))
+    }
+
+    @Synchronized fun lastArticle(ctx: Context): Pair<String,String>? =
+        database(ctx).rawQuery("SELECT p.feed,p.url,a.title FROM reading_position p JOIN articles a ON a.feed=p.feed AND a.url=p.url WHERE p.id=1",null).use {
+            if(it.moveToFirst()) (it.getString(0)+"\n"+it.getString(1)) to it.getString(2) else null
+        }
 
     @Synchronized fun unread(ctx: Context): Long =
         android.database.DatabaseUtils.longForQuery(database(ctx), "SELECT count(*) FROM articles WHERE seen=0", null)
@@ -79,6 +90,7 @@ internal object FeedCache {
         db.beginTransaction()
         try {
             for (s in before) if (s.key !in next) {
+                db.delete("reading_position","feed=? AND url=?",arrayOf(s.feed,s.url))
                 check(db.delete("articles", "feed=? AND url=? AND seen=? AND saved=?",
                     arrayOf(s.feed, s.url, if (s.read) "1" else "0", if (s.saved) "1" else "0")) == 1)
             }

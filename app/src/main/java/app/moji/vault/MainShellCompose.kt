@@ -82,20 +82,16 @@ private class MainBackPreview(val source: String, val target: String, val fromRi
     var progress by mutableFloatStateOf(0f)
 }
 
-/** Screen chrome and user controls live in Compose; legacy Glass only paints the dock backdrop. */
+/** The shell keeps visited pages for interactive back navigation. */
 internal class MainShellCompose(
     private val activity: MainActivity,
     page: String,
-    previousPage: String,
     private val style: Int,
     private val theme: Int,
     private val home: HomeCardsCompose?,
     private val command: Consumer<String>,
     private val onQuery: Consumer<String>,
-    private val onStyle: IntConsumer,
     private val onTheme: IntConsumer,
-    private val initialPreview: Boolean,
-    private val onPreview: Consumer<Boolean>,
 ) {
     // Deliberately not rememberSaveable: search text can contain account clues.
     private val searchState = TextFieldState()
@@ -106,7 +102,6 @@ internal class MainShellCompose(
     private var browserTabs by mutableStateOf(WebOpener.browserTabs(activity))
     private var secure by mutableStateOf(SecurityWindow.enabled(activity))
     private var currentPage by mutableStateOf(page)
-    private var lastPage by mutableStateOf(previousPage)
     private var backPreview by mutableStateOf<MainBackPreview?>(null)
     private var backAnimator: ValueAnimator? = null
     // Retain visited page compositions, including their scroll state, until the shell is rebuilt.
@@ -124,7 +119,7 @@ internal class MainShellCompose(
                     ScreenBody(screen, screen == currentPage, home, searchState, rows, focusSerial, dismissSerial,
                         onText = { onQuery.accept(it) },
                         onSubmit = { dismissKeyboard() }, onCommand = { command.accept(it) },
-                        onStyle = onStyle, onTheme = onTheme, initialPreview = initialPreview, onPreview = onPreview,
+                        onTheme = onTheme,
                         secure = secure, onSecure = { secure = it; SecurityWindow.enabled(activity,it) },
                         browserTabs = browserTabs, onBrowser = { browserTabs = it; WebOpener.browserTabs(activity,it) })
                 }
@@ -136,7 +131,7 @@ internal class MainShellCompose(
         setContent {
             MojiTheme(style, theme) {
                 if (navVisible && currentPage != "appearance") {
-                    BottomChrome(activity, content, currentPage, lastPage) { command.accept(it) }
+                    MistDock(currentPage) { command.accept(it) }
                 }
             }
         }
@@ -146,7 +141,6 @@ internal class MainShellCompose(
         val preview = backPreview
         if (preview != null && !(preview.target == page && preview.progress >= .999f)) cancelBackPreview()
         if (page !in visitedPages) visitedPages.add(page)
-        lastPage = currentPage
         currentPage = page
     }
     fun startBackPreview(target: String, fromRight: Boolean) {
@@ -266,6 +260,8 @@ internal fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) 
         "receipt" -> R.drawable.moji_receipt
         "search" -> if (apple) R.drawable.phosphor_magnifying_glass else R.drawable.koboyo_search
         "close" -> if (apple) R.drawable.phosphor_x else R.drawable.koboyo_x
+        "bookmark" -> R.drawable.phosphor_bookmark_simple
+        "write" -> R.drawable.phosphor_pen_nib
         "plus" -> if (apple) R.drawable.phosphor_plus else R.drawable.koboyo_plus
         "clock", "time" -> if (apple) R.drawable.phosphor_clock else R.drawable.koboyo_clock
         "calendar" -> if (apple) R.drawable.phosphor_calendar_blank else R.drawable.koboyo_calendar_days
@@ -287,8 +283,8 @@ internal fun MainIcon(name: String, tint: Color, modifier: Modifier = Modifier) 
 private fun ScreenBody(page: String, current: Boolean, home: HomeCardsCompose?, searchState: TextFieldState, results: List<MainSearchRow>,
                        focusSerial: Int, dismissSerial: Int, onText: (String) -> Unit,
                        onSubmit: () -> Unit, onCommand: (String) -> Unit,
-                       onStyle: IntConsumer, onTheme: IntConsumer, initialPreview: Boolean,
-                       onPreview: Consumer<Boolean>, secure: Boolean, onSecure: (Boolean) -> Unit,
+                       onTheme: IntConsumer,
+                       secure: Boolean, onSecure: (Boolean) -> Unit,
                        browserTabs: Boolean, onBrowser: (Boolean) -> Unit) {
     val c = MojiTheme.colors
     val focus = remember { FocusRequester() }
@@ -313,11 +309,12 @@ private fun ScreenBody(page: String, current: Boolean, home: HomeCardsCompose?, 
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, top = 15.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (MojiTheme.designed) HeaderIcon("back", "返回设置") { onCommand("settings") }
                 WorkspaceHeadingMark()
-                Text("主题外观", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 21.sp, fontWeight = MojiTheme.titleWeight)
+                Text("外观", Modifier.semantics { heading() }, color = MojiTheme.titleColor, fontSize = 21.sp, fontWeight = MojiTheme.titleWeight)
             }
-        } else Header(page, onCommand)
+        } else MistHeader(page,onCommand)
+        val margin = if (MojiTheme.mist) DesignTokens.MIST_MARGIN.dp else 17.dp
         Column(Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState()).padding(start = 17.dp, end = 17.dp, top = 12.dp, bottom = 100.dp)) {
+            .verticalScroll(rememberScrollState()).padding(start = margin, end = margin, top = 12.dp, bottom = 100.dp)) {
             when (page) {
                 "home" -> {
                     SearchInput(searchState, focus, onSubmit)
@@ -328,83 +325,20 @@ private fun ScreenBody(page: String, current: Boolean, home: HomeCardsCompose?, 
                     }, label = "home search") { empty ->
                         Column(Modifier.fillMaxWidth()) {
                             if (empty) {
-                                StudioShortcuts(onCommand)
+                                MistCapture(onCommand)
                                 home?.Content(onCommand, current && query.isBlank())
                             } else SearchRows(results)
                         }
                     }
                 }
                 "tools" -> Tools(onCommand)
-                "appearance" -> AppearancePage(MojiTheme.style, if (MojiTheme.isDark) 0 else 1,
-                    onStyle, onTheme, initialPreview, onPreview)
+                "appearance" -> AppearancePage(onTheme)
                 else -> Settings(onCommand, secure, onSecure, browserTabs, onBrowser)
             }
         }
     }
 }
 
-@Composable
-private fun Header(page: String, onCommand: (String) -> Unit) {
-    val c = MojiTheme.colors
-    if (MojiTheme.designed) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(start = DesignTokens.HORIZONTAL_MARGIN_DP.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "墨记",
-                Modifier.weight(1f).semantics { heading() }, color = c.foreground,
-                fontSize = DesignTokens.PAGE_TITLE_SP.sp, fontWeight = if (MojiTheme.ivory) FontWeight.SemiBold else FontWeight.ExtraBold,
-                fontFamily = if (MojiTheme.ivory) androidx.compose.ui.text.font.FontFamily.Serif else androidx.compose.ui.text.font.FontFamily.Default)
-            HeaderIcon("images", "片刻：图片和短句") { onCommand("moment") }
-            if (page == "home") {
-                HeaderIcon("scan", "从截图保存账号") { onCommand("scan") }
-                HeaderIcon("history", "查找历史密码") { onCommand("history") }
-            } else HeaderIcon("search", "搜索工具、账号或笔记") { onCommand("search") }
-        }
-        return
-    }
-    if (MojiTheme.style == 3) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 18.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            WorkspaceHeadingMark()
-            Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "墨记",
-                Modifier.weight(1f).semantics { heading() }, color = MojiTheme.titleColor, fontSize = 21.sp, fontWeight = MojiTheme.titleWeight)
-            HeaderIcon("images", "片刻：图片和短句") { onCommand("moment") }
-            if (page == "home") {
-                HeaderIcon("scan", "从截图保存账号") { onCommand("scan") }
-                HeaderIcon("history", "查找历史密码") { onCommand("history") }
-            } else HeaderIcon("search", "搜索工具、账号或笔记") { onCommand("search") }
-        }
-        return
-    }
-    if (MojiTheme.style == 2) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 20.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(if (page == "settings") "设置" else if (page == "tools") "工具" else "首页",
-                Modifier.weight(1f).semantics { heading() }, color = c.foreground, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Box(Modifier.size(48.dp).clickable { onCommand("moment") }.semantics { contentDescription = "片刻：图片和短句" },
-                contentAlignment = Alignment.Center) { MainIcon("images", c.accent, Modifier.size(21.dp)) }
-        }
-        return
-    }
-    Box(Modifier.fillMaxWidth().height(50.dp)) {
-        Text("墨记", Modifier.align(Alignment.Center), color = c.foreground, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        HeaderAction("images", "片刻", "片刻：图片和短句", Modifier.align(Alignment.CenterStart).padding(start = 14.dp)) { onCommand("moment") }
-        if (page == "home") {
-            Row(Modifier.align(Alignment.CenterEnd).padding(end = 14.dp).clip(RoundedCornerShape(50)).background(c.surface), verticalAlignment = Alignment.CenterVertically) {
-                HeaderIcon("scan", "从截图保存账号") { onCommand("scan") }
-                HeaderIcon("history", "查找历史密码") { onCommand("history") }
-            }
-        } else HeaderAction("search", "", "搜索工具、账号或笔记", Modifier.align(Alignment.CenterEnd).padding(end = 14.dp)) { onCommand("search") }
-    }
-}
-@Composable
-private fun HeaderAction(icon: String, title: String, description: String, modifier: Modifier, action: () -> Unit) {
-    val c = MojiTheme.colors
-    val showTitle=title.isNotEmpty() && LocalConfiguration.current.fontScale < 2f
-    Row(modifier.clip(RoundedCornerShape(50)).background(c.surface).clickable(onClick = action)
-        .semantics { contentDescription = description }.heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        MainIcon(icon, c.foreground, Modifier.size(18.dp))
-        if (showTitle) { Spacer(Modifier.width(5.dp)); Text(title, color = c.foreground, fontSize = 13.sp, fontWeight = FontWeight.Medium) }
-    }
-}
 @Composable
 private fun HeaderIcon(icon: String, description: String, action: () -> Unit) {
     val c = MojiTheme.colors
@@ -522,19 +456,38 @@ private fun Tools(onCommand: (String)->Unit) {
 }
 @Composable
 private fun Settings(onCommand: (String)->Unit, secure: Boolean, onSecure: (Boolean)->Unit, browserTabs: Boolean, onBrowser: (Boolean)->Unit) {
+    if (MojiTheme.mist) SettingsGroup {
+        SettingsRow("grid","全部工具","", {onCommand("tools")})
+        Divider(); SettingsRow("calendar","添加日期","", {onCommand("timeAdd")})
+        Divider(); SettingsRow("globe","打开网址","", {onCommand("address")})
+    }
+    GroupTitle("密码库")
+    SettingsGroup {
+        SettingsRow("vault","密码库","", {onCommand("vault")})
+        Divider(); SettingsRow("scan","从截图导入账号","", {onCommand("scan")})
+        Divider(); SettingsRow("plus","手动添加账号","", {onCommand("add")})
+        Divider(); SettingsRow("history","密码历史","", {onCommand("history")})
+        Divider(); SettingsRow("shield","进入密码库时验证","选择直接进入或使用主密码",{onCommand("shield")})
+    }
     GroupTitle("外观与配置")
     SettingsGroup {
-        SettingsRow("palette","主题外观",Ui.STYLES[MojiTheme.style]+" · "+Ui.THEMES[if(MojiTheme.isDark)0 else 1],{onCommand("palette")})
+        SettingsRow("palette","外观",Ui.colorLabel(Ui.colorMode(androidx.compose.ui.platform.LocalContext.current)),{onCommand("palette")})
         Divider(); SettingsRow("config","配置中心","规则文件与 AI 规范",{onCommand("config")})
-    }
-    GroupTitle("密码库"); SettingsGroup {
-        SettingsRow("shield","进入密码库时验证","选择直接进入或使用主密码",{onCommand("shield")})
     }
     GroupTitle("数据"); SettingsGroup {
         SettingsRow("backup","备份中心","本机版本、定时备份与 WebDAV",{onCommand("backup")})
         Divider(); SettingsRow("globe","我的服务器","VPS、订阅提醒与 RSS 数据库",{onCommand("server")})
     }
     GroupTitle("隐私"); SettingsGroup {
+        if(MojiTheme.mist) {
+            val prefs=androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("appearance",0)
+            var show by remember {mutableStateOf(prefs.getBoolean("mistTitles",true))}
+            SettingsRow("book-open-text","今天页显示记录标题",if(show)"已开启 · 笔记、收藏、安排和阅读" else "已隐藏",{
+                show=!show
+                prefs.edit().putBoolean("mistTitles",show).apply()
+            },false)
+            Divider()
+        }
         val c = MojiTheme.colors
         Row(Modifier.fillMaxWidth().heightIn(min=61.dp).clickable {onSecure(!secure)}.padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
             MainIcon("shield",c.foreground,Modifier.size(35.dp).padding(7.dp))
@@ -597,81 +550,12 @@ private fun Divider() { val c=MojiTheme.colors; if (MojiTheme.onyx) Spacer(Modif
 private fun SettingsRow(icon:String,title:String,subtitle:String,action:()->Unit, showArrow:Boolean=true) {
     val c=MojiTheme.colors
     Row(Modifier.fillMaxWidth().heightIn(min=61.dp).clickable(onClick=action).padding(start=2.dp,top=9.dp,end=1.dp,bottom=9.dp),verticalAlignment=Alignment.CenterVertically) {
-        val back = if (MojiTheme.ivory) Color.Transparent else if (MojiTheme.designed) c.raised else if(MojiTheme.style==1 || MojiTheme.style==2 || MojiTheme.style==3) Color.Transparent else c.raised
+        val back = if (MojiTheme.mist || MojiTheme.ivory) Color.Transparent else if (MojiTheme.designed) c.raised else if(MojiTheme.style==1 || MojiTheme.style==2 || MojiTheme.style==3) Color.Transparent else c.raised
         Box(Modifier.size(35.dp).clip(if (MojiTheme.designed) RoundedCornerShape(50) else RoundedCornerShape(MojiTheme.corner(12))).background(back),contentAlignment=Alignment.Center) {MainIcon(icon,c.foreground,Modifier.size(if(MojiTheme.style==2)20.dp else 18.dp))}
         Column(Modifier.weight(1f).padding(start=11.dp,end=5.dp)) {
             Text(title,color=c.foreground,fontSize=15.sp,fontWeight=FontWeight.SemiBold)
             if(subtitle.isNotEmpty())Text(subtitle,Modifier.padding(top=3.dp),color=c.muted,fontSize=12.sp,maxLines=3,overflow=TextOverflow.Ellipsis)
         }
         if(showArrow)MainIcon("forward",c.muted,Modifier.size(19.dp))
-    }
-}
-@Composable
-private fun BottomChrome(activity: MainActivity, safeSource: View, page: String, previousPage: String, onCommand: (String)->Unit) {
-    val c=MojiTheme.colors
-    val minimal=MojiTheme.style==1 || MojiTheme.style==3 || MojiTheme.designed
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val navWidth = (maxWidth - 104.dp).coerceIn(144.dp,420.dp)
-        val nav=listOf(Triple("home","home","首页"),Triple("tools","grid","工具"),Triple("settings","settings","设置"))
-        val selectedIndex=nav.indexOfFirst { it.first == page }.coerceAtLeast(0)
-        val oldIndex=nav.indexOfFirst { it.first == previousPage }.let { if(it<0) selectedIndex else it }
-        val lens = remember { Animatable(activity.navIndicatorStart(oldIndex.toFloat())) }
-        val designed = MojiTheme.designed
-        LaunchedEffect(page) {
-            if(Motion.enabled())
-                lens.animateTo(selectedIndex.toFloat(),if (designed) spring(dampingRatio = .86f, stiffness = 520f) else tween(260,easing=CubicBezierEasing(.32f,.72f,0f,1f))) { activity.rememberNavIndicator(value) }
-            else { lens.snapTo(selectedIndex.toFloat()); activity.rememberNavIndicator(selectedIndex.toFloat()) }
-        }
-        Row(Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=18.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            val navShape=RoundedCornerShape(50)
-            Box(Modifier.width(navWidth).height(62.dp).clip(navShape)) {
-                if(minimal) Box(Modifier.matchParentSize().background(if (MojiTheme.ivory) c.raised else c.surface))
-                else AndroidView(factory={context->FrameLayout(context).apply {Glass.dock(this,safeSource,Ui.mix(Ui.surface(context),Ui.raised(context),.27f),36)}},modifier=Modifier.matchParentSize())
-                val tabWidth=(navWidth-8.dp)/nav.size
-                val selectedFill=if (MojiTheme.onyx) MojiTheme.subtleSelection else if(minimal) androidx.compose.ui.graphics.lerp(c.surface,c.foreground,.14f) else c.tint
-                Box(Modifier.offset(x=4.dp+tabWidth*lens.value,y=4.dp).width(tabWidth).height(54.dp).clip(navShape).background(selectedFill))
-                Row(Modifier.fillMaxSize().padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                    nav.forEach { (key,icon,title) ->
-                        val selected=key==page
-                        Column(Modifier.weight(1f).fillMaxHeight().clip(navShape)
-                            .clickable{if(!selected)onCommand(key)}
-                            .semantics{this.selected=selected;contentDescription=title},verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally) {
-                            val selectedColor=if(MojiTheme.style==3)c.foreground else c.accent
-                            MainIcon(icon,if(selected)selectedColor else c.muted,Modifier.size(22.dp))
-                            Text(title,color=if(selected)selectedColor else c.muted,fontSize=11.sp,fontWeight=if(selected)FontWeight.SemiBold else FontWeight.Normal)
-                        }
-                    }
-                }
-            }
-            QuickAdd(activity,safeSource,onCommand)
-        }
-    }
-}
-
-@Composable
-private fun QuickAdd(activity:MainActivity,safeSource:View,onCommand:(String)->Unit){
-    val c=MojiTheme.colors
-    val minimal=MojiTheme.style==1 || MojiTheme.style==3 || MojiTheme.designed
-    var anchor by remember{mutableStateOf<View?>(null)}
-    Box {
-        val shape=RoundedCornerShape(50)
-        val fill = when { MojiTheme.designed -> c.action; minimal -> c.raised; else -> Color.Transparent }
-        Box(Modifier.size(60.dp).clip(shape).background(fill)
-            .then(if(minimal && !MojiTheme.designed) Modifier.border(1.dp,c.line,shape) else Modifier).clickable{
-            anchor?.let { view ->
-                GlassMenu(activity,view,safeSource).title("快捷操作")
-                    .item("clock","添加日期"){onCommand("timeAdd")}
-                    .item("scan","从截图保存账号"){onCommand("scan")}
-                    .item("key-round","手动添加账号"){onCommand("add")}
-                    .item("globe","打开网址"){onCommand("address")}.show()
-            }
-        }.semantics{contentDescription="快捷操作"},contentAlignment=Alignment.Center) {
-            AndroidView(factory={context->FrameLayout(context).apply {
-                importantForAccessibility=View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                if(!minimal) Glass.dock(this,safeSource,Ui.action(context),31)
-                anchor=this
-            }},modifier=Modifier.matchParentSize())
-            MainIcon("plus",if(MojiTheme.coral)Color.White else if(MojiTheme.designed)c.onAction else if(minimal)c.foreground else c.onAction,Modifier.size(27.dp))
-        }
     }
 }
